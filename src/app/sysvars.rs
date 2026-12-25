@@ -29,12 +29,28 @@ pub(crate) const APP_VARS: &[AppVar] = &[
         run: setvar_dynpiformat,
     },
     AppVar {
+        names: &["DYNDIGRIP", "DYNDIVIS"],
+        run: setvar_dyndigrip,
+    },
+    AppVar {
         names: &["ZOOMWHEEL"],
         run: setvar_zoomwheel,
     },
     AppVar {
         names: &["PLANLOCK"],
         run: setvar_planlock,
+    },
+    AppVar {
+        names: &["LINETYPE3DPLINE"],
+        run: setvar_linetype_3d_pline,
+    },
+    AppVar {
+        names: &["LWDEFAULT"],
+        run: setvar_lwdefault,
+    },
+    AppVar {
+        names: &["REBUILD2DCV", "REBUILD2DDEGREE", "REBUILD2DOPTION"],
+        run: setvar_rebuild_2d,
     },
     AppVar {
         names: &["MBUTTONPAN"],
@@ -400,6 +416,30 @@ fn setvar_dynpiformat(
     }
 }
 
+/// The dimensions of a hot grip: which ones show (DYNDIGRIP) and how many at
+/// once (DYNDIVIS).
+fn setvar_dyndigrip(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    let (setting, max) = match name.as_str() {
+        "DYNDIGRIP" => (&mut app.prefs.dyn_grip_dimensions, 31),
+        _ => (&mut app.prefs.dyn_grip_visible, 2),
+    };
+    match &value {
+        Some(v) => match v.trim().parse::<u8>() {
+            Ok(v) if v <= max => {
+                *setting = v;
+                Ok((format!("{name} = {v}"), true))
+            }
+            _ => Err(format!("SETVAR: integer from 0 to {max} required.")),
+        },
+        None => Ok((format!("{name} = {setting}"), false)),
+    }
+}
+
 /// ZOOMWHEEL.
 fn setvar_zoomwheel(
     app: &mut OpenCADStudio,
@@ -440,6 +480,141 @@ fn setvar_planlock(
         None => Ok((format!("PLANLOCK = {}", app.plan_lock_on(i) as i32), false)),
     }
 }
+
+/// REBUILD2DCV (2–32767), REBUILD2DDEGREE (1–11) and REBUILD2DOPTION (0/1):
+/// what CVREBUILD offers for a spline.
+fn setvar_rebuild_2d(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    let (slot, range) = match name.as_str() {
+        "REBUILD2DCV" => (&mut app.prefs.rebuild_2d_cv, 2..=i16::MAX),
+        "REBUILD2DDEGREE" => (&mut app.prefs.rebuild_2d_degree, 1..=11),
+        _ => (&mut app.prefs.rebuild_2d_option, 0..=1),
+    };
+    match value {
+        Some(v) => match v.trim().parse::<i16>().ok().filter(|v| range.contains(v)) {
+            Some(v) => {
+                *slot = v;
+                Ok((format!("{name} = {v}"), true))
+            }
+            None => Err(format!(
+                "SETVAR: {name} requires an integer between {} and {}.",
+                range.start(),
+                range.end()
+            )),
+        },
+        None => Ok((format!("{name} = {}", *slot), false)),
+    }
+}
+
+/// LINETYPE3DPLINE.
+fn setvar_linetype_3d_pline(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match &value {
+        Some(v) => match parse_bool(v) {
+            Some(on) => {
+                app.set_linetype_3d_pline(on);
+                Ok((format!("LINETYPE3DPLINE = {}", on as i32), true))
+            }
+            None => Err("SETVAR: 0 or 1 required.".into()),
+        },
+        None => Ok((
+            format!("LINETYPE3DPLINE = {}", app.prefs.linetype_3d_pline as i32),
+            false,
+        )),
+    }
+}
+
+/// The widths a lineweight can have, in hundredths of a millimetre.
+const LINEWEIGHTS: [i16; 24] = [
+    0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200,
+    211,
+];
+
+/// LWDEFAULT, in hundredths of a millimetre. Like CELWEIGHT it takes the
+/// standard lineweights only.
+fn setvar_lwdefault(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    let Some(value) = value else {
+        return Ok((format!("LWDEFAULT = {}", app.prefs.default_lineweight), false));
+    };
+    let weight = value
+        .trim()
+        .parse::<i16>()
+        .ok()
+        .filter(|weight| LINEWEIGHTS.contains(weight))
+        .ok_or_else(|| {
+            String::from(
+                "SETVAR: LWDEFAULT must be a standard lineweight in hundredths of a millimetre \
+                 (0, 5, 9, 13, ... 200, 211).",
+            )
+        })?;
+    app.set_default_lineweight(weight);
+    Ok((format!("LWDEFAULT = {weight}"), true))
+}
+
+impl OpenCADStudio {
+    /// LWDEFAULT, a profile setting: the width of everything drawn with the
+    /// Default lineweight. Every drawing is drawn again.
+    pub(crate) fn set_default_lineweight(&mut self, weight: i16) {
+        if self.prefs.default_lineweight == weight {
+            return;
+        }
+        self.prefs.default_lineweight = weight;
+        self.sync_display_options();
+        for tab in &mut self.tabs {
+            tab.scene.bump_geometry();
+        }
+        self.save_config();
+    }
+
+    /// LINETYPE3DPLINE, a profile setting: 3D polylines draw their linetype,
+    /// or stay continuous. Every drawing is drawn again.
+    pub(crate) fn set_linetype_3d_pline(&mut self, on: bool) {
+        if self.prefs.linetype_3d_pline == on {
+            return;
+        }
+        self.prefs.linetype_3d_pline = on;
+        self.sync_display_options();
+        for tab in &mut self.tabs {
+            tab.scene.bump_geometry();
+        }
+        self.save_config();
+    }
+}
+
+/// LINETYPE3DPLINEON / LINETYPE3DPLINEOFF.
+fn start_linetype_3d_pline(
+    app: &mut OpenCADStudio,
+    command_text: &str,
+    _i: usize,
+) -> Option<Task<Message>> {
+    let on = !command_text
+        .trim()
+        .trim_start_matches(['_', '.'])
+        .to_ascii_uppercase()
+        .starts_with("LINETYPE3DPLINEOFF");
+    app.set_linetype_3d_pline(on);
+    app.command_line
+        .push_output(&format!("LINETYPE3DPLINE = {}", on as i32));
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LINETYPE3DPLINEON", "LINETYPE3DPLINEOFF"],
+    start_linetype_3d_pline
+));
 
 fn setvar_mbuttonpan(
     app: &mut OpenCADStudio,
@@ -2060,6 +2235,10 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_donutid,
     },
     CommandVar {
+        names: &crate::app::commands::default_vars::NAMES,
+        run: setvar_command_default,
+    },
+    CommandVar {
         names: &["PLINEWID"],
         run: setvar_plinewid,
     },
@@ -2172,8 +2351,24 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_ucsfollow,
     },
     CommandVar {
-        names: &["PERSPECTIVE", "GRIDMODE", "GRIDUNIT", "QPMODE", "QPLOCATION"],
+        names: &[
+            "PERSPECTIVE",
+            "GRIDMODE",
+            "GRIDUNIT",
+            "QPMODE",
+            "QPLOCATION",
+            "SNAPMODE",
+            "SNAPUNIT",
+            "SNAPTYPE",
+            "SNAPISOPAIR",
+            "POLARANG",
+            "FACETRES",
+        ],
         run: setvar_view_grid,
+    },
+    CommandVar {
+        names: &["LWDISPLAY", "SAVETIME", "UCSICON"],
+        run: setvar_of_command,
     },
     CommandVar {
         names: &["COLORSCHEME"],
@@ -2184,7 +2379,8 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
 /// A value typed for SETVAR, read once for the handlers that read a plain
 /// number: arithmetic works (`=2*4`). HPGAPTOL, DONUTID, DONUTOD, PLINEWID,
 /// CENTEREXE, SKETCHINC and COMPARETOLERANCE are lengths: unit names work.
-/// ANGBASE and SNAPANG are in degrees, so a plain number stays degrees and an
+/// So are the radii and distances FILLET, CHAMFER, OFFSET and CIRCLE start with.
+/// ANGBASE, SNAPANG, CHAMFERD and POLARANG are in degrees, so a plain number stays degrees and an
 /// angle unit name converts (`100g`). The header table reads its own values with their kinds, and
 /// text that is not a number (a name, a path) passes through unchanged.
 pub(crate) fn typed_value(name: &str, value: &str) -> String {
@@ -2196,11 +2392,12 @@ pub(crate) fn typed_value(name: &str, value: &str) -> String {
     }
     let number = parse_entry(value, EntryKind::Scalar).ok();
     let number = match name {
-        "ANGBASE" | "SNAPANG" => number
+        "ANGBASE" | "SNAPANG" | "CHAMFERD" | "POLARANG" => number
             .or_else(|| crate::entities::common::parse_typed_angle(value).map(f64::to_degrees)),
         // Lengths kept outside the header table, in drawing units.
         "HPGAPTOL" | "DONUTID" | "DONUTOD" | "PLINEWID" | "CENTEREXE" | "SKETCHINC"
-        | "COMPARETOLERANCE" => crate::entities::common::parse_typed_length(value),
+        | "COMPARETOLERANCE" | "FILLETRAD" | "CHAMFERA" | "CHAMFERB" | "CHAMFERC"
+        | "OFFSETDIST" | "CIRCLERAD" => crate::entities::common::parse_typed_length(value),
         _ => number,
     };
     number.map_or_else(|| value.to_string(), |n| n.to_string())
@@ -3316,6 +3513,18 @@ fn setvar_constraintsolvemode(
     Some(app.finish_dispatch(cmd))
 }
 
+/// FILLETRAD, TRIMMODE, OFFSETDIST and the like.
+fn setvar_command_default(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    name: &String,
+    value: &Option<String>,
+    cmd: &str,
+) -> Option<Task<Message>> {
+    app.command_default_setvar(name, value.as_deref());
+    Some(app.finish_dispatch(cmd))
+}
+
 /// PLINEWID: the width PLINE starts with. PLINE's Width option sets it too.
 fn setvar_plinewid(
     app: &mut OpenCADStudio,
@@ -3411,15 +3620,15 @@ const OWN_COMMANDS: &[&str] = &[
     "CELTYPE",
     "CETRANSPARENCY",
     "CLAYER",
-    "FILLMODE",
     "HPLAYER",
     "LTSCALE",
-    "ORTHOMODE",
+    "LWDISPLAY",
     "PDMODE",
     "PDSIZE",
-    "TEXTSIZE",
+    "SAVETIME",
     "TEXTSTYLE",
     "UCSFOLLOW",
+    "UCSICON",
     "USERI1",
     "USERI2",
     "USERI3",
@@ -3447,8 +3656,9 @@ pub(crate) fn typed_bare(name: &str) -> bool {
 }
 
 /// Rows that answer a command rather than a variable: LOGFILEON and
-/// LOGFILEOFF switch LOGFILEMODE and have command pages of their own.
-const COMMAND_FORMS: &[&str] = &["LOGFILEON", "LOGFILEOFF"];
+/// LOGFILEOFF switch LOGFILEMODE, and these and UCSICON have command pages of
+/// their own.
+const COMMAND_FORMS: &[&str] = &["LOGFILEON", "LOGFILEOFF", "UCSICON"];
 
 /// Every variable name the tables answer: the application's and command
 /// rows', the header variables', the dimension and mesh variables'.
@@ -3669,11 +3879,13 @@ fn setvar_osmode(
     match &value {
         Some(v) => v
             .parse::<i32>()
+            .ok()
+            .filter(|x| *x >= 0)
             .map(|x| {
                 h.object_snap_mode = x;
                 (format!("OSMODE = {x}"), true)
             })
-            .map_err(|_| "SETVAR: integer value required.".into()),
+            .ok_or_else(|| "SETVAR: non-negative integer required.".into()),
         None => Ok((format!("OSMODE = {}", h.object_snap_mode), false)),
     }
 }
@@ -3910,6 +4122,8 @@ fn setvar_frame(
         );
         match &value {
             Some(value) => match value.parse::<i16>() {
+                // What FRAME reads as when the kinds differ: they keep their own.
+                Ok(3) if frame_kind.is_none() => {}
                 Ok(mode @ 0..=2) => {
                     // A value equal to the profile's still lands in a drawing
                     // that has none of its own, so the file carries it.
@@ -4385,8 +4599,40 @@ fn setvar_ucsfollow(
     app.dispatch_ucsfollow(&bare(name, value), i)
 }
 
-/// The view and grid variables kept by the application: PERSPECTIVE,
-/// GRIDMODE, GRIDUNIT, QPMODE and QPLOCATION (#1524, #1618).
+/// Variables that are commands as well: SETVAR hands them their value as the
+/// command takes it (#5849).
+fn setvar_of_command(
+    app: &mut OpenCADStudio,
+    i: usize,
+    name: &String,
+    value: &Option<String>,
+    _cmd: &str,
+) -> Option<Task<Message>> {
+    let Some(value) = value.as_deref().map(str::trim) else {
+        let current = app.setting_text(i, name).unwrap_or_default();
+        app.command_line
+            .push_output(&crate::tf!("Enter new value for {name} <{current}>:"));
+        app.pending.pending_setvar = Some(name.clone());
+        return Some(Task::none());
+    };
+    // Bit 1 shows the icon, bit 2 puts it at the origin.
+    let steps: &[&str] = match (name.as_str(), value) {
+        ("UCSICON", "0") => &["OFF"],
+        ("UCSICON", "1") => &["NOORIGIN"],
+        ("UCSICON", "2") => &["ORIGIN", "OFF"],
+        ("UCSICON", "3") => &["ORIGIN"],
+        _ => &[value],
+    };
+    let tasks: Vec<_> = steps
+        .iter()
+        .filter_map(|step| app.try_dispatch_command(&format!("{name} {step}"), false))
+        .collect();
+    Some(Task::batch(tasks))
+}
+
+/// The view, grid, snap and tracking variables kept by the application:
+/// PERSPECTIVE, GRIDMODE, GRIDUNIT, QPMODE, QPLOCATION (#1524, #1618),
+/// SNAPMODE, SNAPUNIT, SNAPTYPE, SNAPISOPAIR, POLARANG and FACETRES (#5849).
 fn setvar_view_grid(
     app: &mut OpenCADStudio,
     i: usize,
@@ -4405,10 +4651,14 @@ fn setvar_view_grid(
         "GRIDMODE" => (app.panels_shown.show_grid as i32).to_string(),
         "QPMODE" => (app.prefs.quick_properties as i32).to_string(),
         "QPLOCATION" => (app.prefs.quick_properties_float as i32).to_string(),
+        "SNAPMODE" | "SNAPTYPE" | "SNAPISOPAIR" | "POLARANG" | "FACETRES" => {
+            app.setting_text(i, &name).unwrap_or_default()
+        }
         // A prompt default, so the prompt helper: every place, and the
         // inches kept whatever DIMZIN says (`<1'-0",6">`).
         _ => {
-            let [x, y] = app.tabs[i].scene.active_view_spacing().grid;
+            let spacing = app.tabs[i].scene.active_view_spacing();
+            let [x, y] = if name == "SNAPUNIT" { spacing.snap } else { spacing.grid };
             format!(
                 "{},{}",
                 crate::entities::prompt_values::length(x),
@@ -4444,7 +4694,50 @@ fn setvar_view_grid(
                 app.persist_settings_if_changed();
             }
         }
-        ("GRIDUNIT", _) => {
+        ("SNAPMODE", "0" | "1") => {
+            if (value == "1") != app.snapper.grid_snap() {
+                return Some(app.update(Message::StatusBar(StatusBarMsg::ToggleGridSnap)));
+            }
+        }
+        ("SNAPTYPE", "0" | "1") => {
+            if (value == "1") != app.prefs.isometric_drafting {
+                return Some(app.update(Message::StatusBar(StatusBarMsg::ToggleIsometricDrafting)));
+            }
+        }
+        // The pair alone: SNAPTYPE turns isometric drafting on.
+        ("SNAPISOPAIR", _) => {
+            use crate::app::settings::IsoPlane;
+            app.prefs.iso_plane = match value {
+                "0" => IsoPlane::Left,
+                "1" => IsoPlane::Top,
+                "2" => IsoPlane::Right,
+                _ => {
+                    let (min, max) = (0, 2);
+                    app.command_line.push_rejection(&crate::tf!(
+                        "Requires an integer between {min} and {max}."
+                    ));
+                    return Some(Task::none());
+                }
+            };
+            app.sync_iso_axes();
+            app.persist_settings_if_changed();
+        }
+        ("POLARANG" | "FACETRES", _) => {
+            let range = if name == "POLARANG" { 0.01..=360.0 } else { 0.01..=10.0 };
+            let Some(number) = value.parse::<f64>().ok().filter(|v| range.contains(v)) else {
+                app.command_line.push_rejection(crate::t!("Requires a number.").as_ref());
+                return Some(Task::none());
+            };
+            if name == "POLARANG" {
+                app.prefs.polar_increment_deg = number as f32;
+                app.persist_settings_if_changed();
+            } else if app.tabs[i].scene.session.document.header.facet_resolution != number {
+                app.tabs[i].scene.session.document.header.facet_resolution = number;
+                app.tabs[i].dirty = true;
+                app.tabs[i].scene.rebuild_derived_caches();
+            }
+        }
+        ("GRIDUNIT" | "SNAPUNIT", _) => {
             let mut parts = value
                 .split(',')
                 .map(crate::ui::window::drafting_settings::parse_snap_spacing);
@@ -4461,7 +4754,11 @@ fn setvar_view_grid(
                 return Some(Task::none());
             };
             let mut spacing = app.tabs[i].scene.active_view_spacing();
-            spacing.grid = [x, y];
+            if name == "SNAPUNIT" {
+                spacing.snap = [x, y];
+            } else {
+                spacing.grid = [x, y];
+            }
             app.set_view_spacing(i, spacing);
         }
         _ => app

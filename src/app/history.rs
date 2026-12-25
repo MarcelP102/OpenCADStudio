@@ -2,9 +2,10 @@ pub(super) mod memory;
 
 use super::{
     tab_document::{
-        DeltaSnapshot, HistoryLabel, HistorySnapshot, ObjectEntryDelta, ObjectVisibilitySnapshot,
-        ParametricConstraintsEntryDelta, PendingHistorySnapshot, ReferenceDesignationDelta,
-        ReferenceSessionState, StructureSnapshot, TableEntryDelta,
+        DeltaSnapshot, HistoryCheckpoint, HistoryLabel, HistorySnapshot, ObjectEntryDelta,
+        ObjectVisibilitySnapshot, ParametricConstraintsEntryDelta, PendingHistorySnapshot,
+        ReferenceDesignationDelta, ReferenceSessionState, StructureSnapshot, TableEntryDelta,
+        TransactionState,
     },
     OpenCADStudio,
 };
@@ -15,6 +16,12 @@ use std::sync::Arc;
 
 const DEFAULT_HISTORY_MAX_ENTRIES: usize = 256;
 const DEFAULT_HISTORY_MAX_BYTES: usize = 512 * 1024 * 1024;
+/// At most this many named checkpoints live on one tab; saving another
+/// evicts the oldest and reports its name.
+pub(super) const HISTORY_CHECKPOINT_LIMIT: usize = 32;
+
+/// The label of the entry that UNDO Mark leaves for UNDO Back.
+pub(super) const UNDO_MARK_LABEL: &str = "UNDO Mark";
 
 fn history_limits() -> (usize, usize) {
     use std::sync::OnceLock;
@@ -84,6 +91,9 @@ pub(super) struct PendingDelta {
     selected_before: Vec<Handle>,
     dirty_before: bool,
     structure_before: Option<document::Document>,
+    /// The command that ran when the edit began: its last edit belongs to
+    /// its run, also when the handler ends the command before it commits.
+    running: Option<&'static str>,
 }
 
 pub(super) struct PendingLayerDelta {
@@ -145,24 +155,40 @@ impl OpenCADStudio {
     }
 
     fn trim_history(&mut self, i: usize) {
+        if self.tabs[i].history.suspend_trim {
+            return;
+        }
         let (max_entries, max_bytes) = history_limits();
         let discarded = memory::trim(&mut self.tabs[i].history, max_entries, max_bytes);
         defer_history_drop(discarded);
     }
 
-    pub(super) fn push_undo_entry(&mut self, i: usize, mut snapshot: HistorySnapshot) {
+    /// The name of the command that runs on tab `i`.
+    fn running_command_name(&self, i: usize) -> Option<&'static str> {
+        self.tabs[i].active_cmd.as_ref().map(|command| command.name())
+    }
+
+    pub(super) fn push_undo_entry(&mut self, i: usize, snapshot: HistorySnapshot) {
+        let running = self.running_command_name(i);
+        self.push_undo_entry_of(i, snapshot, running);
+    }
+
+    /// [`Self::push_undo_entry`] for a change that the command `running` made.
+    fn push_undo_entry_of(
+        &mut self,
+        i: usize,
+        mut snapshot: HistorySnapshot,
+        running: Option<&'static str>,
+    ) {
         if let HistorySnapshot::Delta(delta) = &mut snapshot {
             if delta.view.is_none() {
                 delta.view = Some(Box::new(self.tabs[i].scene.view_state.camera.borrow().clone()));
             }
+            self.follow_text_edits(i, delta);
         }
         // Only what a running command changes joins its run. A change made
         // after the command ended, before the message boundary closes the
         // run, is a step of its own.
-        let running = self.tabs[i]
-            .active_cmd
-            .as_ref()
-            .map(|command| command.name());
         let run = self.tabs[i].history.run_for_entry(running);
         self.tabs[i].history.push_undo_in_run(snapshot, run);
         self.tabs[i].edit_revision = self.tabs[i].edit_revision.wrapping_add(1);
@@ -173,6 +199,45 @@ impl OpenCADStudio {
         self.trim_history(i);
     }
 
+    /// Every edit closes as a step of the history, whichever command, editor,
+    /// plugin or request made it, so this is where the start of a justified text
+    /// goes along with the edit (`entities::text_start`), in the same step.
+    fn follow_text_edits(&mut self, i: usize, delta: &mut DeltaSnapshot) {
+        let document = &mut self.tabs[i].scene.session.document;
+        let edited = delta
+            .entities
+            .iter()
+            .map(|(handle, before, _)| (*handle, before.as_deref()));
+        let moved = crate::entities::text_start::follow_edits(document, edited);
+        if !moved.entities.is_empty() {
+            for (handle, _, after) in &mut delta.entities {
+                if moved.entities.contains(handle) {
+                    *after = document.get_entity_arc(*handle);
+                }
+            }
+        }
+        // A whole structure image already holds the objects as they were.
+        let whole = delta.structure.as_ref().is_some_and(StructureSnapshot::is_full);
+        if moved.scales.is_empty() || whole {
+            return;
+        }
+        let scales = moved
+            .scales
+            .into_iter()
+            .map(|(handle, before)| ObjectEntryDelta {
+                handle,
+                before: Some(before),
+                after: document.objects.get(&handle).cloned(),
+            })
+            .collect();
+        let scales = StructureSnapshot::Objects(scales);
+        // Undo takes the parts back in this order: the last change first.
+        delta.structure = Some(match delta.structure.take() {
+            Some(earlier) => StructureSnapshot::Combined(vec![scales, earlier]),
+            None => scales,
+        });
+    }
+
     pub(super) fn push_object_visibility_history(
         &mut self,
         i: usize,
@@ -180,6 +245,11 @@ impl OpenCADStudio {
         before: ObjectIsolationState,
         selected_before: Vec<Handle>,
     ) {
+        // An enclosing scope (a transaction, plugin request or node graph)
+        // snapshots visibility on its own; do not close it for a sub-step.
+        if self.joins_transaction_scope(i) {
+            return;
+        }
         self.finish_pending_history_inner(i);
         let after = self.tabs[i].scene.session.visibility.object_isolation.clone();
         let selected_after: Vec<Handle> = self.tabs[i].scene.session.selection_set.selected.iter().copied().collect();
@@ -631,7 +701,7 @@ impl OpenCADStudio {
                 .pending
                 .as_ref()
                 .is_some_and(|pending| pending.held);
-            if !self.joins_plugin_scope(i) && !grouping && !held {
+            if !self.joins_plugin_scope(i) && !grouping && !held && !self.grip_settle_writes(i) {
                 self.finish_pending_history(i);
             }
             // What one command changes is one undo step: its run closes at
@@ -640,6 +710,17 @@ impl OpenCADStudio {
                 self.tabs[i].history.end_command_run();
             }
         }
+    }
+
+    /// A plugin is settling a drag of its grip on tab `i` and has its undo
+    /// step open: its writes come in over several messages, and the end of
+    /// the settle closes the step.
+    fn grip_settle_writes(&self, i: usize) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        let settling = self.is_plugin_grip_settling() && self.tabs[i].active_plugin_grip.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let settling = false;
+        settling && self.tabs[i].history.pending.as_ref().is_some_and(|pending| pending.plugin_owned)
     }
 
     /// A plugin request is running — or a plugin's interactive command is
@@ -661,7 +742,214 @@ impl OpenCADStudio {
     /// plugin-driven command inside an open plugin undo scope) is active:
     /// inner commands join it instead of closing, replacing, or discarding it.
     fn joins_outer_undo_scope(&self, i: usize) -> bool {
-        self.graph_undo_open || self.joins_plugin_scope(i)
+        self.graph_undo_open || self.joins_plugin_scope(i) || self.joins_transaction_scope(i)
+    }
+
+    /// An automation transaction holds this tab's pending scope: every edit
+    /// belongs to that one snapshot until it commits or rolls back.
+    pub(super) fn joins_transaction_scope(&self, i: usize) -> bool {
+        self.tabs.get(i).is_some_and(|tab| {
+            tab.history.transaction.is_some()
+                && tab
+                    .history
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| pending.transaction_owned)
+        })
+    }
+
+    /// The tab currently holding an automation transaction, if any. Only one
+    /// transaction may be open across all documents.
+    pub(super) fn open_transaction_tab(&self) -> Option<(usize, TransactionState)> {
+        self.tabs.iter().enumerate().find_map(|(i, tab)| {
+            tab.history
+                .transaction
+                .as_ref()
+                .map(|tx| (i, tx.clone()))
+        })
+    }
+
+    /// Open a transaction on tab `i`: hold the pending history scope so every
+    /// edit joins it and no message boundary closes it. Callers validate that
+    /// no other transaction or outer scope is open.
+    pub(super) fn begin_transaction(
+        &mut self,
+        i: usize,
+        id: String,
+        label: String,
+        client: String,
+    ) -> Result<(), String> {
+        if self.graph_undo_open || self.joins_plugin_scope(i) {
+            return Err("Another undo scope is already open".to_string());
+        }
+        self.finish_pending_history(i);
+        self.push_undo_snapshot(i, label.clone());
+        let Some(pending) = self.tabs[i].history.pending.as_mut() else {
+            return Err("Could not open a transaction history scope".to_string());
+        };
+        pending.held = true;
+        pending.transaction_owned = true;
+        let document_id = self.tabs[i].id;
+        let undo_depth = self.tabs[i].history.undo_stack.len();
+        self.tabs[i].history.transaction = Some(TransactionState {
+            id,
+            label,
+            client,
+            document_id,
+            undo_depth,
+            started: iced::time::Instant::now(),
+        });
+        Ok(())
+    }
+
+    /// Commit the open transaction on tab `i` as one undo step. Returns the
+    /// label of the transaction and how many undo entries it added (0 when it
+    /// changed nothing).
+    pub(super) fn commit_transaction(&mut self, i: usize) -> Option<(String, usize)> {
+        let tx = self.tabs[i].history.transaction.take()?;
+        let before = self.tabs[i].history.undo_stack.len();
+        if let Some(pending) = self.tabs[i].history.pending.as_mut() {
+            pending.held = false;
+            pending.transaction_owned = false;
+        }
+        self.finish_pending_history_inner(i);
+        let after = self.tabs[i].history.undo_stack.len();
+        Some((tx.label, after.saturating_sub(before)))
+    }
+
+    /// Roll the open transaction on tab `i` back to the state it began from.
+    /// The uncommitted changes are completed into one temporary entry, undone,
+    /// and that entry is dropped while redo entries that predated the
+    /// transaction are preserved. Returns the number of entries taken back.
+    pub(super) fn rollback_transaction(&mut self, i: usize) -> Option<usize> {
+        let tx = self.tabs[i].history.transaction.take()?;
+        let previous_suspend = std::mem::replace(&mut self.tabs[i].history.suspend_trim, true);
+        let redo = self.tabs[i].history.detach_redo();
+        if let Some(pending) = self.tabs[i].history.pending.as_mut() {
+            pending.held = false;
+            pending.transaction_owned = false;
+        }
+        self.finish_pending_history_inner(i);
+        let created = self.tabs[i]
+            .history
+            .undo_stack
+            .len()
+            .saturating_sub(tx.undo_depth);
+        if created > 0 {
+            let previous_tab = self.active_tab;
+            if previous_tab != i {
+                self.active_tab = i;
+            }
+            self.undo_entries_reported(created, false);
+            self.active_tab = previous_tab;
+            let generated = self.tabs[i].history.take_redo();
+            defer_history_drop(generated);
+        }
+        self.tabs[i].history.suspend_trim = previous_suspend;
+        self.tabs[i].history.restore_redo(redo);
+        Some(created)
+    }
+
+    /// The state identity of the current undo position on tab `i`.
+    fn current_history_serial(&self, i: usize) -> u64 {
+        let history = &self.tabs[i].history;
+        let depth = history.undo_stack.len();
+        if depth == 0 {
+            history.base_serial
+        } else {
+            history.undo_stack.serial_at(depth - 1).unwrap_or(0)
+        }
+    }
+
+    /// Save a named checkpoint at the current undo position. Returns the name
+    /// of the oldest checkpoint evicted by the per-tab cap, if any.
+    pub(super) fn save_history_checkpoint(&mut self, i: usize, name: String) -> Option<String> {
+        self.finish_pending_history(i);
+        let serial = self.current_history_serial(i);
+        let undo_depth = self.tabs[i].history.undo_stack.len();
+        let revision = self.tabs[i].edit_revision;
+        let checkpoints = &mut self.tabs[i].history.checkpoints;
+        checkpoints.retain(|checkpoint| checkpoint.name != name);
+        checkpoints.push(HistoryCheckpoint {
+            name,
+            undo_depth,
+            serial,
+            revision,
+        });
+        if checkpoints.len() > HISTORY_CHECKPOINT_LIMIT {
+            return Some(checkpoints.remove(0).name);
+        }
+        None
+    }
+
+    /// Restore the named checkpoint on tab `i`. Returns the direction and
+    /// number of history entries replayed, or an error code when the mark is
+    /// absent or no longer reachable on the current stream.
+    pub(super) fn restore_history_checkpoint(
+        &mut self,
+        i: usize,
+        name: &str,
+    ) -> Result<(&'static str, usize), &'static str> {
+        let checkpoint = self.tabs[i]
+            .history
+            .checkpoints
+            .iter()
+            .find(|checkpoint| checkpoint.name == name)
+            .cloned()
+            .ok_or("checkpoint_not_found")?;
+        self.finish_pending_history(i);
+        let current_depth = self.tabs[i].history.undo_stack.len();
+        if checkpoint.undo_depth > current_depth {
+            let need = checkpoint.undo_depth - current_depth;
+            let redo_len = self.tabs[i].history.redo_stack.len();
+            if need > redo_len {
+                return Err("stale_checkpoint");
+            }
+            let serial = self.tabs[i]
+                .history
+                .redo_stack
+                .serial_at(redo_len - need)
+                .unwrap_or(0);
+            if serial != checkpoint.serial {
+                return Err("stale_checkpoint");
+            }
+            self.redo_entries_reported(need, false);
+            Ok(("redo", need))
+        } else if checkpoint.undo_depth < current_depth {
+            let need = current_depth - checkpoint.undo_depth;
+            let serial = if checkpoint.undo_depth == 0 {
+                self.tabs[i].history.base_serial
+            } else {
+                self.tabs[i]
+                    .history
+                    .undo_stack
+                    .serial_at(checkpoint.undo_depth - 1)
+                    .unwrap_or(0)
+            };
+            if serial != checkpoint.serial {
+                return Err("stale_checkpoint");
+            }
+            let previous_tab = self.active_tab;
+            if previous_tab != i {
+                self.active_tab = i;
+            }
+            self.undo_entries_reported(need, false);
+            self.active_tab = previous_tab;
+            Ok(("undo", need))
+        } else {
+            if self.current_history_serial(i) != checkpoint.serial {
+                return Err("stale_checkpoint");
+            }
+            Ok(("none", 0))
+        }
+    }
+
+    /// Remove the named checkpoint from tab `i`. Returns whether it existed.
+    pub(super) fn discard_history_checkpoint(&mut self, i: usize, name: &str) -> bool {
+        let checkpoints = &mut self.tabs[i].history.checkpoints;
+        let before = checkpoints.len();
+        checkpoints.retain(|checkpoint| checkpoint.name != name);
+        checkpoints.len() != before
     }
 
     fn reference_session_state(&self, i: usize) -> ReferenceSessionState {
@@ -696,6 +984,7 @@ impl OpenCADStudio {
             parametric_constraints_before: self.tabs[i].scene.session.parametric_constraints.clone(),
             named_parameters_before: self.tabs[i].scene.named_parameters().clone(),
             plugin_owned: false,
+            transaction_owned: false,
             keep_empty: false,
             held: false,
             graph_before: None,
@@ -770,6 +1059,20 @@ impl OpenCADStudio {
         if self.graph_undo_open {
             return None;
         }
+        // Inside an automation transaction the outer pending snapshot
+        // already records every document edit; inner commands must not open a
+        // delta recording of their own or land separate undo entries.
+        if self.joins_transaction_scope(i) {
+            let label = label.into();
+            return Some(PendingDelta {
+                label,
+                current_layout: self.tabs[i].scene.session.current_layout.clone(),
+                selected_before: self.tabs[i].scene.session.selection_set.selected.iter().copied().collect(),
+                dirty_before: self.tabs[i].dirty,
+                structure_before: None,
+                running: self.running_command_name(i),
+            });
+        }
         if self.joins_plugin_scope(i) {
             let label = label.into();
             let structure_before = (!delta_safe || self.tabs[i].active_block_edit.is_some())
@@ -780,6 +1083,7 @@ impl OpenCADStudio {
                 selected_before: self.tabs[i].scene.session.selection_set.selected.iter().copied().collect(),
                 dirty_before: self.tabs[i].dirty,
                 structure_before,
+                running: self.running_command_name(i),
             });
         }
         self.finish_pending_history(i);
@@ -787,12 +1091,16 @@ impl OpenCADStudio {
         let structure_before = (!delta_safe || self.tabs[i].active_block_edit.is_some())
             .then(|| self.tabs[i].scene.session.document.snapshot_structure());
         self.tabs[i].scene.begin_undo_recording();
+        if let Some(recording) = self.tabs[i].scene.session.undo_recording.as_mut() {
+            recording.structure_kept = structure_before.is_some();
+        }
         Some(PendingDelta {
             label,
             current_layout: self.tabs[i].scene.session.current_layout.clone(),
             selected_before: self.tabs[i].scene.session.selection_set.selected.iter().copied().collect(),
             dirty_before: self.tabs[i].dirty,
             structure_before,
+            running: self.running_command_name(i),
         })
     }
 
@@ -909,6 +1217,14 @@ impl OpenCADStudio {
                     history.remove(0);
                 }
             }
+        }
+        // A visibility change can only remove items from this selection.
+        // Refresh before returning even when we joined an outer undo step.
+        if i == self.active_tab
+            && self.tabs[i].scene.session.selection_set.selected.len()
+                < pending.selected_before.len()
+        {
+            self.refresh_grips_after_layer_hide();
         }
         if pending.joined {
             return;
@@ -1259,7 +1575,7 @@ impl OpenCADStudio {
     pub(super) fn delta_copy_safe(&self, i: usize, handles: &[Handle]) -> bool {
         let scene = &self.tabs[i].scene;
         let doc = &scene.session.document;
-        !scene.handles_expanded_for_leader_annotations(handles)
+        !scene.handles_copied_with(handles)
             .into_iter()
             .any(|handle| match doc.get_entity(handle) {
                 Some(EntityType::Dimension(_) | EntityType::Table(_)) => true,
@@ -1332,6 +1648,7 @@ impl OpenCADStudio {
             selected_before: self.tabs[i].scene.session.selection_set.selected.iter().copied().collect(),
             dirty_before: self.tabs[i].dirty,
             structure_before: None,
+            running: self.running_command_name(i),
         };
         self.commit_undo_delta(i, pending);
     }
@@ -1496,7 +1813,8 @@ impl OpenCADStudio {
             named_parameters,
             label: pending.label,
         };
-        self.push_undo_entry(i, HistorySnapshot::Delta(Box::new(delta)));
+        let running = pending.running.or_else(|| self.running_command_name(i));
+        self.push_undo_entry_of(i, HistorySnapshot::Delta(Box::new(delta)), running);
     }
 
     fn apply_structure_state(&mut self, i: usize, structure: &mut StructureSnapshot, undo: bool) {
@@ -1596,10 +1914,19 @@ impl OpenCADStudio {
                     } else {
                         entry.after.clone()
                     };
+                    let document = &mut self.tabs[i].scene.session.document;
                     if let Some(style) = value {
-                        self.tabs[i].scene.session.document.dim_styles.add_or_replace(style);
+                        let was = document.dim_styles.get(&entry.name).map(|s| s.dimdli);
+                        document.dim_styles.add_or_replace(style);
+                        if let Some(was) = was {
+                            crate::scene::creation_style::follow_style_dimdli(
+                                document,
+                                &entry.name,
+                                was,
+                            );
+                        }
                     } else {
-                        self.tabs[i].scene.session.document.dim_styles.remove(&entry.name);
+                        document.dim_styles.remove(&entry.name);
                     }
                 }
                 for name in names {
@@ -1891,6 +2218,9 @@ impl OpenCADStudio {
             if native_graph_changed {
                 scene.sync_native_parametric_graph();
             }
+            // A corridor whose stored sections were kept is back with what
+            // they were built from, or was told of when the edit was made.
+            scene.civil_follow.notices.clear();
             scene.clear_preview_wire();
         }
         if reference_session_changed {
@@ -1923,10 +2253,10 @@ impl OpenCADStudio {
     /// The run of the command that runs on tab `i` now: UNDO takes its
     /// entries back one at a time.
     pub(super) fn open_command_run(&self, i: usize) -> Option<u64> {
-        self.tabs[i]
-            .history
-            .command_run
-            .filter(|_| self.tabs[i].active_cmd.is_some())
+        let history = &self.tabs[i].history;
+        history
+            .undo_group
+            .or(history.command_run.filter(|_| self.tabs[i].active_cmd.is_some()))
     }
 
     /// [`Self::open_command_run`]. With no command running, the run has
@@ -1936,7 +2266,8 @@ impl OpenCADStudio {
         if self.tabs[i].active_cmd.is_none() {
             self.tabs[i].history.end_command_run();
         }
-        self.tabs[i].history.command_run
+        let history = &self.tabs[i].history;
+        history.undo_group.or(history.command_run)
     }
 
     pub(super) fn undo_active_tab(&mut self) {
@@ -1965,6 +2296,35 @@ impl OpenCADStudio {
         self.undo_entries_reported(entries, report);
     }
 
+    /// UNDO Begin: what follows, until UNDO End, is one undo step.
+    pub(super) fn begin_undo_group(&mut self, i: usize) {
+        self.finish_pending_history(i);
+        self.tabs[i].history.begin_undo_group();
+    }
+
+    /// UNDO End. False when no group is open.
+    pub(super) fn end_undo_group(&mut self, i: usize) -> bool {
+        self.finish_pending_history(i);
+        self.tabs[i].history.end_undo_group()
+    }
+
+    /// UNDO Back: takes back everything down to the last UNDO Mark, and the
+    /// mark. False, and nothing undone, when there is no mark.
+    pub(super) fn undo_to_mark(&mut self) -> bool {
+        let i = self.active_tab;
+        self.finish_pending_history_inner(i);
+        let stack = &self.tabs[i].history.undo_stack;
+        let Some(above) = stack
+            .iter()
+            .rev()
+            .position(|entry| entry.label() == UNDO_MARK_LABEL)
+        else {
+            return false;
+        };
+        self.undo_entries_reported(above + 1, true);
+        true
+    }
+
     /// Takes back the top `steps` entries of the undo stack, whatever
     /// command runs they belong to (a dialog withdrawing its own live
     /// changes, a failed command's rollback).
@@ -1987,6 +2347,7 @@ impl OpenCADStudio {
         let mut changes = Vec::new();
         let mut touched_visibility_blocks = Vec::new();
         let mut step_view = None;
+        let shown_layout = self.tabs[i].scene.session.current_layout.clone();
         for _ in 0..steps {
             let Some(mut replay) = self.tabs[i].history.take_replay(true) else {
                 break;
@@ -2040,6 +2401,7 @@ impl OpenCADStudio {
             &changes,
             &touched_visibility_blocks,
         );
+        self.show_history_layout(i, &shown_layout);
         self.restore_history_view(i, step_view);
         // Undo can restore group objects wholesale; the rollover snapshot and
         // every other group-derived cache must drop their stale epoch.
@@ -2051,6 +2413,30 @@ impl OpenCADStudio {
             self.command_line
                 .push_output(crate::tf!("Undo: {last_label}").as_ref());
         }
+    }
+
+    /// A step that made or left a layout puts another space on screen: show it
+    /// from its own view, as a layout switch does. The camera still looks at
+    /// the space that was on screen, a sheet's few hundred millimetres at the
+    /// origin, far from a drawing in map coordinates.
+    fn show_history_layout(&mut self, i: usize, shown: &str) {
+        if self.tabs[i].scene.session.current_layout == shown {
+            return;
+        }
+        let tab = &mut self.tabs[i];
+        tab.scene.session.active_viewport = None;
+        // The drawing says which space is open, and its header has the limits
+        // of that sheet. A step that kept the structure took both back.
+        let session = &tab.scene.session;
+        let told = crate::io::saved_active_layout(&session.document);
+        if told.as_deref().unwrap_or("Model") != session.current_layout {
+            tab.scene.load_current_layout_state();
+            tab.scene.sync_active_space_to_document();
+        }
+        tab.scene.restore_saved_camera_view_only();
+        tab.last_synced_camera_gen = tab.scene.epochs.camera_generation;
+        tab.refresh_active_ucs();
+        self.adopt_view_display(i);
     }
 
     /// The view a history step was made in, back on screen when that step
@@ -2095,6 +2481,23 @@ impl OpenCADStudio {
                 .push_info(crate::t!("Nothing to redo.").as_ref());
             return;
         }
+        self.redo_entries_reported(steps, true);
+    }
+
+    /// Redo the top `steps` entries of the redo stack, whatever command runs
+    /// they belong to. `report` adds the command-line notice.
+    fn redo_entries_reported(&mut self, steps: usize, report: bool) {
+        let i = self.active_tab;
+        self.finish_pending_history_inner(i);
+        let available = self.tabs[i].history.redo_stack.len();
+        let steps = steps.min(available);
+        if steps == 0 {
+            if report {
+                self.command_line
+                    .push_info(crate::t!("Nothing to redo.").as_ref());
+            }
+            return;
+        }
 
         let mut last_label = String::new();
         let mut had_full = false;
@@ -2104,6 +2507,7 @@ impl OpenCADStudio {
         let mut changes = Vec::new();
         let mut touched_visibility_blocks = Vec::new();
         let mut step_view = None;
+        let shown_layout = self.tabs[i].scene.session.current_layout.clone();
         for _ in 0..steps {
             let Some(mut replay) = self.tabs[i].history.take_replay(false) else {
                 break;
@@ -2154,13 +2558,16 @@ impl OpenCADStudio {
             &changes,
             &touched_visibility_blocks,
         );
+        self.show_history_layout(i, &shown_layout);
         self.restore_history_view(i, step_view);
         self.tabs[i].scene.bump_groups_epoch();
         self.refresh_review_notes(i);
         self.traverse_after_history();
         self.tabs[i].scene.bump_named_selections_epoch();
-        self.command_line
-            .push_output(crate::tf!("Redo: {last_label}").as_ref());
+        if report {
+            self.command_line
+                .push_output(crate::tf!("Redo: {last_label}").as_ref());
+        }
     }
 }
 
@@ -2205,6 +2612,12 @@ const LAYER_PREVIOUS_LIMIT: usize = 50;
 
 #[cfg(test)]
 mod command_run_tests;
+
+#[cfg(test)]
+mod solid_copy_tests;
+
+#[cfg(test)]
+mod layout_view_tests;
 
 #[cfg(test)]
 mod block_history_tests {

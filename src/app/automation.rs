@@ -8,7 +8,7 @@
 //! Operations:
 //! - `{"op":"new"}`                          — start an empty document
 //! - `{"op":"open","path":"file.dwg"}`       — load a drawing
-//! - `{"op":"run","cmd":"LAYER Walls"}`      — run a command (the same dispatcher
+//! - `{"op":"run","cmd":"LAYER SET Walls"}`      — run a command (the same dispatcher
 //!                                             the GUI command line uses)
 //! - `{"op":"entities"}`                     — summary count by entity type
 //! - `{"op":"save","path":"out.dwg"}`        — write the document (path optional
@@ -67,8 +67,8 @@ pub fn serve(read_only: bool) {
 
 /// Headless one-shot format conversion (`--export IN OUT`). Loads `input`,
 /// writes `output` (format chosen from `output`'s extension), and returns a
-/// process exit code (0 on success, 3 when MTEXT data would be lost without
-/// `allow_lossy`). No window is created.
+/// process exit code (0 on success, 3 when MTEXT data, or an object that a DXF
+/// or a converter's format cannot hold, would be lost without `allow_lossy`). No window is created.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn export_headless(
     input: &std::path::Path,
@@ -104,19 +104,27 @@ pub fn export_headless(
     let is_dxf = output
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("dxf"));
-    let losses = crate::io::mtext_losses_on_save(&doc, version, is_dxf);
-    for (loss, count) in &losses {
-        eprintln!(
-            "export: {} would lose {}",
-            output.display(),
-            loss.message(*count)
-        );
+    let mut losses: Vec<String> = crate::io::mtext_losses_on_save(&doc, version, is_dxf)
+        .into_iter()
+        .map(|(loss, count)| loss.message(count))
+        .collect();
+    if is_dxf {
+        losses.extend(crate::io::dropped_on_dxf_save(&doc, version));
+    }
+    let extension = output.extension().unwrap_or_default().to_string_lossy();
+    if let Some(format) = ocs_save::external_format(&extension) {
+        let prepared = crate::io::prepare_document_for_save(doc.clone(), version);
+        // A write that fails outright is reported by the save itself.
+        losses.extend(ocs_save::external_losses(&prepared, format).unwrap_or_default());
+    }
+    for loss in &losses {
+        eprintln!("export: {} would lose {loss}", output.display());
     }
     if !losses.is_empty() && !allow_lossy {
         eprintln!("export: refused; pass --allow-lossy to write it anyway");
         return 3;
     }
-    match crate::io::save_as_version(&doc, output, version) {
+    match crate::io::save_copy(&doc, output, version, allow_lossy) {
         Ok(()) => {
             println!("Exported {} → {}", input.display(), output.display());
             0
@@ -453,7 +461,7 @@ pub(crate) fn entity_type_matches(entity: &document::EntityType, requested: &str
     // A civil / AEC Extended entity's identity is its class record's dxf_name
     // ("AECC_ALIGNMENT", "AECC_COGO_POINT"), which `dxf_name()` hides behind
     // the "ENTITY" blacklisted above. Compare the class name too, so scripts
-    // can query these by class instead of only via `where /data/Arch/...`.
+    // can query these by class instead of only via `where /data/<Toolset>/...`.
     if let document::EntityType::Extended(extended) = entity {
         if extended.class_name().eq_ignore_ascii_case(requested) {
             return true;
@@ -648,7 +656,7 @@ pub(crate) fn entity_json(
         // name, description and location (it has no geometry record of its
         // own to read them from).
         E::Extended(x) => {
-            if let document::entities::ExtendedEntityData::Arch(a) = &x.data {
+            if let Some((_, a)) = x.data.toolset_record() {
                 map.insert("class".into(), json!(a.dxf_name));
                 let number = (a.dxf_name == "AECC_COGO_POINT")
                     .then(|| a.cogo_point_number())
@@ -753,17 +761,28 @@ fn projected_fields(mut entity: Value, fields: Option<&Vec<Value>>) -> Value {
     entity
 }
 
+/// An entity a query matched. Its record is built for the page only.
+struct Matched<'a> {
+    entity: &'a document::EntityType,
+    /// Built already when a `where` filter had to read it.
+    record: Option<Value>,
+    nearest: Option<ocs_geom::geom2d::Closest>,
+}
+
 /// What a save to one target would lose: unsupported passthrough records and
 /// MTEXT data the DWG/DXF writer cannot store there. Either needs `allow_lossy`.
 pub(super) struct SaveLosses {
     pub dropped: usize,
+    pub records: Vec<crate::io::DroppedRecord>,
     pub mtext: Vec<(crate::io::MTextTargetLoss, usize)>,
 }
 
 impl SaveLosses {
     pub fn of(doc: &document::Document, version: document::DxfVersion, is_dxf: bool) -> Self {
+        let records = crate::io::dropped_on_save(doc, version, is_dxf);
         Self {
-            dropped: crate::io::dropped_on_save_count(doc, version, is_dxf),
+            dropped: records.len(),
+            records,
             mtext: crate::io::mtext_losses_on_save(doc, version, is_dxf),
         }
     }
@@ -780,12 +799,31 @@ impl SaveLosses {
             .collect()
     }
 
+    /// `[{"type":"SAMPLE_CONFIG","handle":"2A"}, …]` for the reply.
+    pub fn records_json(&self) -> Value {
+        self.records
+            .iter()
+            .map(|record| {
+                json!({"type": record.kind, "handle": format!("{:X}", record.handle.value())})
+            })
+            .collect()
+    }
+
+    /// The records by type and handle, the first ten of them.
+    fn records_text(&self) -> String {
+        let mut names: Vec<String> = self.records.iter().take(10).map(ToString::to_string).collect();
+        if self.records.len() > names.len() {
+            names.push("...".to_owned());
+        }
+        names.join(", ")
+    }
+
     /// The refusal text without `allow_lossy`, starting lowercase; the
     /// record-only wording is unchanged for drawings without MTEXT losses.
     pub fn refusal(&self) -> String {
         let mut parts = Vec::new();
         if self.dropped > 0 {
-            parts.push(format!("{} unsupported record(s)", self.dropped));
+            parts.push(format!("{} unsupported record(s) ({})", self.dropped, self.records_text()));
         }
         if !self.mtext.is_empty() {
             let features: Vec<_> = self
@@ -1059,6 +1097,7 @@ impl OpenCADStudio {
         let mut app = Self::new();
         app.lifecycle.read_only = read_only;
         app.lifecycle.headless = true;
+        crate::sys::disable_file_dialogs();
         app.control.enabled = true;
         app
     }
@@ -1286,7 +1325,26 @@ impl OpenCADStudio {
                             None,
                         );
                         self.report_refused_servers(i);
-                        self.entity_summary()
+                        // What the reader could not read: a drawing that opened
+                        // damaged must not pass for a whole one (#5814).
+                        let damage: Vec<String> = self.tabs[i]
+                            .scene
+                            .session
+                            .document
+                            .notifications
+                            .iter()
+                            .filter(|n| n.notification_type == document::notification::NotificationType::Error)
+                            .map(|n| n.message.clone())
+                            .collect();
+                        for message in &damage {
+                            self.command_line.push_error(message);
+                        }
+                        let mut summary = self.entity_summary();
+                        if !damage.is_empty() {
+                            summary["recovered"] = json!(true);
+                            summary["read_errors"] = json!(damage);
+                        }
+                        summary
                     }
                     Err(e) => err(format!("open: {e}")),
                 }
@@ -1647,6 +1705,7 @@ impl OpenCADStudio {
                             "target_format": if is_dxf { "dxf" } else { "dwg" },
                             "target_version": format!("{version:?}"),
                             "dropped_on_save": dropped,
+                            "dropped_records": losses.records_json(),
                             "mtext_losses": losses.mtext_json(),
                         })
                     }
@@ -2470,6 +2529,7 @@ impl OpenCADStudio {
     ) -> Result<(), String> {
         use iced::futures::StreamExt;
         let mut streams = Vec::new();
+        let mut refused = None;
         if let Some(stream) = iced_runtime::task::into_stream(task) {
             streams.push(stream);
         }
@@ -2488,14 +2548,25 @@ impl OpenCADStudio {
                 | Some(iced_runtime::Action::Window(
                     iced_runtime::window::Action::GainFocus(_),
                 )) => {}
-                Some(action) => return Err(format!("GUI runtime required for {action:?}")),
+                // The rest still runs: a request settles in its last message,
+                // and one that never settled kept the session busy.
+                Some(action) => {
+                    refused
+                        .get_or_insert_with(|| format!("GUI runtime required for {action:?}"));
+                }
                 None => {
                     streams.pop();
                 }
             }
         }
         self.finish_all_pending_history();
-        Ok(())
+        // The command that asked for a file ended as if it was cancelled.
+        if crate::sys::take_file_dialog_refused() {
+            self.command_line.push_error(
+                "This session has no window to pick a file in: give the command a file path.",
+            );
+        }
+        refused.map_or(Ok(()), Err)
     }
 
     /// The first message that `task` gives, not yet given to `update`: a
@@ -2685,6 +2756,26 @@ impl OpenCADStudio {
             .iter()
             .map(|record| (record.handle, record.name.clone()))
             .collect();
+        let to_json = |e: &document::EntityType| {
+            let mut record = entity_json(
+                &tab.scene.session.document,
+                e,
+                detail,
+                crate::plugin::entity_labels::custom_entity_class_label(
+                    &self.plugin_ui.disabled_plugins,
+                    e,
+                ),
+            );
+            if let Some(obj) = record.as_object_mut() {
+                obj.insert(
+                    "space".into(),
+                    space_names
+                        .get(&e.common().owner_handle)
+                        .map_or(Value::Null, |name| json!(name.clone())),
+                );
+            }
+            record
+        };
         let mut matched = Vec::new();
         for e in tab.scene.session.document.entities() {
             if let Some((_, block_handle)) = &layout_target {
@@ -2715,27 +2806,7 @@ impl OpenCADStudio {
             {
                 continue;
             }
-            let to_json = || {
-                let mut record = entity_json(
-                    &tab.scene.session.document,
-                    e,
-                    detail,
-                    crate::plugin::entity_labels::custom_entity_class_label(
-                        &self.plugin_ui.disabled_plugins,
-                        e,
-                    ),
-                );
-                if let Some(obj) = record.as_object_mut() {
-                    obj.insert(
-                        "space".into(),
-                        space_names
-                            .get(&e.common().owner_handle)
-                            .map_or(Value::Null, |name| json!(name.clone())),
-                    );
-                }
-                record
-            };
-            let entity = req["where"].as_array().map(|_| to_json());
+            let entity = req["where"].as_array().map(|_| to_json(e));
             if let Some(filters) = req["where"].as_array() {
                 // Resolve against the record at the requested detail first,
                 // then raw properties for legacy paths such as /common/layer.
@@ -2810,21 +2881,33 @@ impl OpenCADStudio {
             if near.is_some() && nearest.is_none() {
                 continue;
             }
-            let mut entity = entity.unwrap_or_else(to_json);
-            entity.as_object_mut().expect("entity JSON object").insert(
-                "space".into(),
-                space_names
-                    .get(&e.common().owner_handle)
-                    .map_or(Value::Null, |name| json!(name.clone())),
-            );
+            matched.push(Matched {
+                entity: e,
+                record: entity,
+                nearest,
+            });
+        }
+        if near.is_some() {
+            matched.sort_by(|left, right| match (&left.nearest, &right.nearest) {
+                (Some(left), Some(right)) => left.distance.total_cmp(&right.distance),
+                (left, right) => left.is_some().cmp(&right.is_some()),
+            });
+        }
+        let finished = |matched: Matched<'_>| {
+            let Matched {
+                entity: e,
+                record,
+                nearest,
+            } = matched;
+            let mut entity = record.unwrap_or_else(|| to_json(e));
+            let object = entity.as_object_mut().expect("entity JSON object");
             if detail != "summary" {
-                entity.as_object_mut().expect("entity JSON object").insert(
+                object.insert(
                     "constraints".into(),
                     constraint_records_json(&tab.scene, e.common().handle),
                 );
             }
             if let Some(nearest) = nearest {
-                let object = entity.as_object_mut().expect("entity JSON object");
                 object.insert("distance".into(), json!(nearest.distance));
                 object.insert(
                     "closest_point".into(),
@@ -2832,30 +2915,34 @@ impl OpenCADStudio {
                 );
                 object.insert("parameter".into(), json!(nearest.t));
             }
-            matched.push((nearest.map(|nearest| nearest.distance), entity));
-        }
-        if near.is_some() {
-            matched.sort_by(|left, right| match (left.0, right.0) {
-                (Some(left), Some(right)) => left.total_cmp(&right),
-                (left, right) => left.is_some().cmp(&right.is_some()),
-            });
-        }
+            entity
+        };
+        // Every match counts, but only the page is built.
         let count = matched.len();
+        let after_page = matched.split_off(offset.saturating_add(limit).min(count));
+        let page = matched.split_off(offset.min(matched.len()));
+        let page: Vec<Value> = page.into_iter().map(finished).collect();
         let fields = req["fields"].as_array();
         // A field the matched entities do not carry used to be dropped without a
         // word: the record came back as its handle alone, which reads as "this
         // entity has no such value" rather than "the parameter was not applied".
         if let Some(requested) = fields {
-            let carried: std::collections::HashSet<&str> = matched
-                .iter()
-                .filter_map(|(_, entity)| entity.as_object())
-                .flat_map(|object| object.keys().map(String::as_str))
-                .collect();
-            let unknown: Vec<&str> = requested
+            let mut unknown: Vec<&str> = requested
                 .iter()
                 .filter_map(Value::as_str)
-                .filter(|name| *name != "handle" && !carried.contains(name))
+                .filter(|name| *name != "handle")
                 .collect();
+            for entity in &page {
+                unknown.retain(|name| entity.get(name).is_none());
+            }
+            // A match outside the page can still carry a field.
+            for other in matched.into_iter().chain(after_page) {
+                if unknown.is_empty() {
+                    break;
+                }
+                let entity = finished(other);
+                unknown.retain(|name| entity.get(name).is_none());
+            }
             if !unknown.is_empty() {
                 return err(format!(
                     "query: no matched entity has the field(s): {}",
@@ -2863,11 +2950,9 @@ impl OpenCADStudio {
                 ));
             }
         }
-        let entities: Vec<Value> = matched
+        let entities: Vec<Value> = page
             .into_iter()
-            .skip(offset)
-            .take(limit)
-            .map(|(_, entity)| projected_fields(entity, fields))
+            .map(|entity| projected_fields(entity, fields))
             .collect();
         json!({
             "ok": true,
@@ -2985,6 +3070,7 @@ impl OpenCADStudio {
                 "severity":"warning",
                 "code":"lossy_conversion",
                 "message":format!("{dropped} unsupported record(s) would be dropped"),
+                "records":losses.records_json(),
             }));
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -3038,6 +3124,7 @@ impl OpenCADStudio {
                 "format": if target_is_dxf { "dxf" } else { "dwg" },
                 "version": format!("{target_version:?}"),
                 "dropped_on_save": dropped,
+                "dropped_records": losses.records_json(),
                 "mtext_losses": losses.mtext_json(),
                 "lossless": losses.lossless(),
             },
@@ -3113,6 +3200,7 @@ impl OpenCADStudio {
                 "ok":false,"status":"failed","code":"lossy_conversion_not_acknowledged",
                 "error":losses.refusal(),
                 "dropped_on_save":dropped,
+                "dropped_records":losses.records_json(),
                 "mtext_losses":losses.mtext_json(),
             }));
         }
@@ -3203,6 +3291,7 @@ impl OpenCADStudio {
             "saved":path,"sha256":sha256,"bytes":std::fs::metadata(&path).map(|m|m.len()).unwrap_or(0),
             "target_format":if is_dxf { "dxf" } else { "dwg" },
             "target_version":format!("{version:?}"),"dropped_on_save":dropped,
+            "dropped_records":losses.records_json(),
             "mtext_losses":losses.mtext_json(),
             "manifest":after,"audit":audit,"dxf_structure":dxf_structure,
         }))
@@ -3466,28 +3555,36 @@ mod tests {
                 ocs_plugin_api::ops::OP_DELETE,
                 // S07: the plugin's own command read, then the S03d
                 // read-grant control, then the S09 provisional preview ops
-                // close the list.
+                // and the v89 graphics ops.
                 ocs_plugin_api::ops::OP_COMMANDS,
                 ocs_plugin_api::ops::OP_READ_GRANT,
                 ocs_plugin_api::ops::OP_STAGE,
                 ocs_plugin_api::ops::OP_STAGE_DISCARD,
+                ocs_plugin_api::ops::OP_GRAPHICS_SET,
+                ocs_plugin_api::ops::OP_GRAPHICS_CLEAR,
+                // v90: the drawing in the contract's own types.
+                ocs_plugin_api::drawing::OP_DRAWING_READ,
+                ocs_plugin_api::drawing::OP_DRAWING_LAYERS,
+                ocs_plugin_api::drawing::OP_DRAWING_WRITE,
+                // v91: its records.
+                ocs_plugin_api::drawing::OP_DRAWING_RECORDS,
             ]
         );
         assert_eq!(ops[0]["effect"], "Read");
-        let delete = &ops[ops.len() - 5];
+        let delete = &ops[ops.len() - 11];
         assert_eq!(delete["op_id"], ocs_plugin_api::ops::OP_DELETE);
         assert_eq!(delete["effect"], "Mutate");
-        let commands = &ops[ops.len() - 4];
+        let commands = &ops[ops.len() - 10];
         assert_eq!(commands["op_id"], ocs_plugin_api::ops::OP_COMMANDS);
         assert_eq!(commands["effect"], "Read");
-        let grant = &ops[ops.len() - 3];
+        let grant = &ops[ops.len() - 9];
         assert_eq!(grant["op_id"], ocs_plugin_api::ops::OP_READ_GRANT);
         assert_eq!(grant["effect"], "Control");
         assert_eq!(grant["max_rows_examined"], serde_json::Value::Null);
-        let stage = ops.last().expect("the stage_discard op is listed");
+        let stage = &ops[ops.len() - 7];
         assert_eq!(stage["op_id"], ocs_plugin_api::ops::OP_STAGE_DISCARD);
         assert_eq!(stage["effect"], "Stage");
-        let stage = &ops[ops.len() - 2];
+        let stage = &ops[ops.len() - 8];
         assert_eq!(stage["op_id"], ocs_plugin_api::ops::OP_STAGE);
         assert_eq!(stage["effect"], "Stage");
         assert_eq!(stage["max_rows_examined"], serde_json::Value::Null);
@@ -5166,6 +5263,50 @@ DEAD
     }
 
     #[test]
+    fn query_pages_add_up_to_the_whole_answer() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        for command in ["LINE 0,0 10,0", "CIRCLE 5,5 2", "LINE 0,9 10,9", "LINE 0,3 10,3"] {
+            let _ = app.automation_op(&json!({"op": "run", "cmd": command}).to_string());
+        }
+        for query in [
+            json!({}),
+            json!({"near": [5, 4]}),
+            json!({"type": "Line"}),
+            json!({"where": [{"path": "/type", "op": "eq", "value": "Line"}]}),
+            json!({"fields": ["type", "space"]}),
+        ] {
+            let mut ask = |offset: usize, limit: usize| {
+                let mut request = query.clone();
+                request["op"] = json!("query");
+                request["offset"] = json!(offset);
+                request["limit"] = json!(limit);
+                app.automation_op(&request.to_string())
+            };
+            let whole = ask(0, 100);
+            let all = whole["entities"].as_array().expect("entities").clone();
+            assert!(all.len() >= 3, "{whole}");
+            for (offset, entity) in all.iter().enumerate() {
+                let page = ask(offset, 1);
+                assert_eq!(page["entities"], json!([entity]), "{query} at {offset}");
+                assert_eq!(page["count"], all.len());
+                let next = (offset + 1 < all.len()).then_some(offset + 1);
+                assert_eq!(page["next_offset"], json!(next));
+            }
+            let past = ask(all.len() + 5, 1);
+            assert_eq!(past["entities"], json!([]));
+            assert_eq!(past["count"], all.len());
+        }
+
+        // Only the circle has a radius; its page is not the one asked for.
+        let elsewhere = app.automation_op(r#"{"op":"query","limit":1,"fields":["radius"]}"#);
+        let full = app.automation_op(r#"{"op":"query","fields":["radius"]}"#);
+        assert_eq!(elsewhere["ok"], full["ok"], "{elsewhere}");
+        assert_eq!(elsewhere["error"], full["error"]);
+        assert_eq!(elsewhere["entities"][0], full["entities"][0]);
+    }
+
+    #[test]
     fn query_where_resolves_summary_and_full_record_paths() {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
@@ -5242,6 +5383,125 @@ DEAD
         let state = app.automation_op(r#"{"protocol":1,"op":"state"}"#);
         let doc = state["document_id"].as_u64().unwrap();
         app.automation_op(&request.replacen("{doc}", &doc.to_string(), 1))
+    }
+
+    #[test]
+    fn held_transaction_commits_as_one_undo_step_and_rolls_back() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let point = |request_id: &str, x: i32| {
+            format!(
+                r#"{{"protocol":1,"op":"entities_create","request_id":"{request_id}","document_id":{{doc}},"client_id":"tx-client","entities":[{{"type":"Point","location":[{x},0]}}]}}"#
+            )
+        };
+        let began = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"tx_begin","request_id":"tx-a","document_id":{doc},"client_id":"tx-client","label":"Two points"}"#,
+        );
+        assert_eq!(began["ok"], true, "{began}");
+        assert_eq!(began["result"]["tx_id"], "tx-a");
+
+        let busy = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"tx_begin","request_id":"tx-b","document_id":{doc},"client_id":"other-client"}"#,
+        );
+        assert_eq!(busy["code"], "transaction_busy", "{busy}");
+
+        for (request_id, x) in [("p1", 0), ("p2", 10)] {
+            let created = mutate(&mut app, &point(request_id, x));
+            assert_eq!(created["ok"], true, "{created}");
+        }
+        assert_eq!(count_type(&mut app, "Point"), 2);
+
+        let listed = app.automation_op(r#"{"protocol":1,"op":"checkpoint_list"}"#);
+        assert_eq!(listed["transaction"]["tx_id"], "tx-a", "{listed}");
+
+        let committed = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"tx_commit","request_id":"tx-a-commit","document_id":{doc},"client_id":"tx-client","tx_id":"tx-a"}"#,
+        );
+        assert_eq!(committed["result"]["entries"], 1, "{committed}");
+
+        // One undo takes both points back; redo brings both.
+        let undone = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"undo","request_id":"u1","document_id":{doc},"client_id":"tx-client"}"#,
+        );
+        assert_eq!(undone["ok"], true, "{undone}");
+        assert_eq!(count_type(&mut app, "Point"), 0);
+        let redone = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"redo","request_id":"r1","document_id":{doc},"client_id":"tx-client"}"#,
+        );
+        assert_eq!(redone["ok"], true, "{redone}");
+        assert_eq!(count_type(&mut app, "Point"), 2);
+
+        // Rollback leaves no trace and restores the undo depth.
+        let depth_before = app.tabs[app.active_tab].history.undo_stack.len();
+        let began = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"tx_begin","request_id":"tx-c","document_id":{doc},"client_id":"tx-client"}"#,
+        );
+        assert_eq!(began["ok"], true, "{began}");
+        let denied = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"undo","request_id":"u2","document_id":{doc},"client_id":"tx-client"}"#,
+        );
+        assert_eq!(
+            denied["code"], "operation_not_allowed_in_transaction",
+            "{denied}"
+        );
+        let created = mutate(&mut app, &point("p3", 20));
+        assert_eq!(created["ok"], true, "{created}");
+        assert_eq!(count_type(&mut app, "Point"), 3);
+        let rolled = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"tx_rollback","request_id":"tx-c-rollback","document_id":{doc},"client_id":"tx-client","tx_id":"tx-c"}"#,
+        );
+        assert_eq!(rolled["result"]["rolled_back"], true, "{rolled}");
+        assert_eq!(count_type(&mut app, "Point"), 2);
+        assert_eq!(
+            app.tabs[app.active_tab].history.undo_stack.len(),
+            depth_before
+        );
+    }
+
+    #[test]
+    fn checkpoints_restore_along_the_undo_stream() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let saved = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"checkpoint_save","request_id":"cp1","document_id":{doc},"client_id":"tx-client","name":"base"}"#,
+        );
+        assert_eq!(saved["ok"], true, "{saved}");
+        let created = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"entities_create","request_id":"p1","document_id":{doc},"client_id":"tx-client","entities":[{"type":"Point","location":[0,0]}]}"#,
+        );
+        assert_eq!(created["ok"], true, "{created}");
+        assert_eq!(count_type(&mut app, "Point"), 1);
+
+        let restored = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"checkpoint_restore","request_id":"cp2","document_id":{doc},"client_id":"tx-client","name":"base"}"#,
+        );
+        assert_eq!(restored["result"]["direction"], "undo", "{restored}");
+        assert_eq!(count_type(&mut app, "Point"), 0);
+
+        let listed = app.automation_op(r#"{"protocol":1,"op":"checkpoint_list"}"#);
+        assert_eq!(listed["checkpoints"][0]["name"], "base", "{listed}");
+
+        let discarded = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"checkpoint_discard","request_id":"cp3","document_id":{doc},"client_id":"tx-client","name":"base"}"#,
+        );
+        assert_eq!(discarded["ok"], true, "{discarded}");
+        let missing = mutate(
+            &mut app,
+            r#"{"protocol":1,"op":"checkpoint_restore","request_id":"cp4","document_id":{doc},"client_id":"tx-client","name":"base"}"#,
+        );
+        assert_eq!(missing["code"], "checkpoint_not_found", "{missing}");
     }
 
     fn count_type(app: &mut OpenCADStudio, kind: &str) -> u64 {
@@ -7193,7 +7453,7 @@ DEAD
         }));
         let refusal = &app.command_line.history[start..];
         assert_eq!(refusal.len(), 1, "LINE must emit one refusal");
-        assert_eq!(refusal[0].kind, EntryKind::Info);
+        assert_eq!(refusal[0].kind, EntryKind::Error);
         assert!(
             app.tabs[app.active_tab].active_cmd.is_none(),
             "LINE must not have started"
@@ -8911,6 +9171,38 @@ mod mtext_loss_tests {
         assert_eq!(super::export_headless(&input, &new, Some("2018"), false), 0);
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn a_cli_export_leaves_out_what_a_converter_cannot_hold_with_allow_lossy() {
+        let dir = scratch("cli-converter");
+        let input = dir.join("source.dwg");
+        let mut doc = document::Document::new();
+        let line = document::entities::Line::from_points(
+            document::types::Vector3::ZERO,
+            document::types::Vector3::new(4.0, 3.0, 0.0),
+        );
+        doc.add_entity(document::EntityType::Line(line)).unwrap();
+        let picture = document::entities::RasterImage::new(
+            "photo.png",
+            document::types::Vector3::ZERO,
+            4.0,
+            4.0,
+        );
+        doc.add_entity(document::EntityType::RasterImage(picture)).unwrap();
+        crate::io::save_as_version(&doc, &input, DxfVersion::AC1032).unwrap();
+
+        let output = dir.join("drawing.ifcx");
+        assert_eq!(super::export_headless(&input, &output, None, false), 3);
+        assert!(!output.exists());
+        assert_eq!(super::export_headless(&input, &output, None, true), 0);
+        let written = crate::io::load_file(&output).unwrap();
+        let kinds = |wanted: fn(&document::EntityType) -> bool| {
+            written.entities().filter(|entity| wanted(entity)).count()
+        };
+        assert_eq!(kinds(|entity| matches!(entity, document::EntityType::Line(_))), 1);
+        assert_eq!(kinds(|entity| matches!(entity, document::EntityType::RasterImage(_))), 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
 
 #[cfg(test)]
@@ -8928,14 +9220,14 @@ mod type_name_tests {
     fn civil_entity(dxf_name: &str) -> document::EntityType {
         document::EntityType::Extended(Box::new(document::entities::ExtendedEntity {
             common: document::entities::EntityCommon::new(),
-            data: document::entities::ExtendedEntityData::Arch(
-                document::classes::arch::ArchEntityData::from_parts(dxf_name, "", None),
+            data: document::entities::ExtendedEntityData::Civil(
+                document::classes::ToolsetEntity::from_parts(dxf_name, "", None),
             ),
         }))
     }
 
     /// R3.2: a civil entity is findable by its class name, not only as
-    /// "Extended Entity" or through `where /data/Arch/dxf_name`.
+    /// "Extended Entity" or through `where /data/Civil/dxf_name`.
     #[test]
     fn civil_class_names_find_extended_entities() {
         let alignment = civil_entity("AECC_ALIGNMENT");

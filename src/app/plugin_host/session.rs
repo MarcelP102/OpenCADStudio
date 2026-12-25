@@ -22,7 +22,16 @@ impl<'a> HostSession<'a> {
             .is_some_and(|pending| pending.held)
     }
 
+    pub(super) fn check_undo_group_owner(&self, plugin_id: &str) -> Result<(), String> {
+        // Check before begin can reset the join target or end can land the step.
+        if crate::plugin::writes::op_group_owner_matches(self, |owner| owner != plugin_id) {
+            return Err("another plugin owns the open undo group".into());
+        }
+        Ok(())
+    }
+
     pub fn begin_undo_group(&mut self, label: &str) {
+        self.app.tabs[self.tab].plugin_group_join = None;
         self.push_undo(label);
         if let Some(pending) = self.app.tabs[self.tab].history.pending.as_mut() {
             pending.held = true;
@@ -61,12 +70,38 @@ impl<'a> HostSession<'a> {
         })
     }
 
+    /// [`Self::begin_undo_group`] for a follow-up to the change the
+    /// `DocumentChangedDelta` of `version` on `tab_id` told of (#5445).
+    pub fn begin_undo_group_joining(&mut self, label: &str, tab_id: u64, version: u64) {
+        let tab = &self.app.tabs[self.tab];
+        let mark = (tab.id == tab_id)
+            .then(|| tab.plugin_undo_marks.iter().rev().find(|mark| mark.0 == version))
+            .flatten()
+            .map(|&(_, changes, pending)| (changes, pending));
+        self.begin_undo_group(label);
+        self.app.tabs[self.tab].plugin_group_join = mark;
+    }
+
     pub fn end_undo_group(&mut self) {
+        let join = self.app.tabs[self.tab].plugin_group_join.take();
         if self.undo_group_open() {
             if let Some(pending) = self.app.tabs[self.tab].history.pending.as_mut() {
                 pending.held = false;
             }
+            let history = &self.app.tabs[self.tab].history;
+            let before = (history.undo_changes, history.undo_stack.len());
             self.app.finish_pending_history(self.tab);
+            let history = &mut self.app.tabs[self.tab].history;
+            // The group landed one entry, and since the notification the
+            // stack took only that entry and, if one was pending then, the
+            // step that the change itself was.
+            if let Some((changes, pending)) = join {
+                if history.undo_stack.len() == before.1 + 1
+                    && history.undo_changes - changes <= 1 + u64::from(pending)
+                {
+                    history.join_entry_below();
+                }
+            }
         }
     }
 
@@ -162,6 +197,14 @@ impl<'a> HostSession<'a> {
             "CVPORT" => Some(HostSettingValue::Number(f64::from(
                 self.app.tabs[self.tab].scene.current_viewport_number(),
             ))),
+            // The visual style of the current viewport, as VSCURRENT takes it.
+            "VSCURRENT" => {
+                let tab = &self.app.tabs[self.tab];
+                let mode = tab.scene.session.active_viewport_render_mode().unwrap_or(tab.render_mode);
+                Some(HostSettingValue::Text(
+                    crate::modules::view::visual_style::keyword_for(mode).to_string(),
+                ))
+            }
             // The current view: its height in drawing units, its centre, and
             // the size of the drawing area in pixels (once it has been drawn).
             "VIEWSIZE" => {
@@ -191,6 +234,17 @@ impl<'a> HostSession<'a> {
                 }
             }
         }
+    }
+
+    /// [`Self::system_variable`], and what SETVAR answers for the rest.
+    pub fn read_system_variable(&mut self, name: &str) -> Option<HostSettingValue> {
+        use crate::app::setting_value::SettingValue;
+        self.system_variable(name).or_else(|| {
+            Some(match self.app.setting_value(self.tab, &name.to_ascii_uppercase())? {
+                SettingValue::Number(value) => HostSettingValue::Number(value),
+                SettingValue::Text(value) => HostSettingValue::Text(value),
+            })
+        })
     }
 
     pub fn set_system_variable(

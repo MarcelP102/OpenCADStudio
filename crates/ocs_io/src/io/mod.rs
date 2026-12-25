@@ -23,6 +23,7 @@ pub mod fs_access;
 pub mod geopdf;
 pub mod georef;
 pub mod gltf;
+pub mod held_files;
 pub mod iges_import;
 pub mod iges_surfaces;
 pub mod line_read;
@@ -334,6 +335,25 @@ pub async fn pick_script_web() -> Option<(String, String)> {
     Some((name, String::from_utf8_lossy(&bytes).into_owned()))
 }
 
+/// Web LANDXMLIMPORT: pick the LandXML file through the browser and read its
+/// text, the stand-in for the typed path the native command reads with
+/// `std::fs::read_to_string`. `None` means the user cancelled.
+#[cfg(target_arch = "wasm32")]
+pub async fn pick_landxml_web() -> Option<(String, String)> {
+    let Some(handle) = crate::sys::file_dialog()
+        .set_title(crate::t!("LANDXMLIMPORT  path to the .xml file:").as_ref())
+        .add_filter("LandXML", &["xml", "XML"])
+        .add_filter(crate::t!("All Files").as_ref(), &["*"])
+        .pick_file()
+        .await
+    else {
+        return None;
+    };
+    let name = handle.file_name();
+    let bytes = handle.read().await;
+    Some((name, String::from_utf8_lossy(&bytes).into_owned()))
+}
+
 /// Web CENTERLTYPEFILE: pick the linetype (.lin/.dnl) file through the
 /// browser and read its text — the stand-in for the typed path the native
 /// command reads inside `set_centerline_setting`. `None` = cancelled.
@@ -549,6 +569,14 @@ fn open_source(path: &Path) -> std::io::Result<std::fs::File> {
         )),
         None => std::fs::File::open(path),
     }
+}
+
+/// Whether the reader opens files of `path`'s type as drawings. A file of
+/// another type is not a damaged drawing (#5758).
+pub fn opens_as_drawing(path: &Path) -> bool {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "dwg" | "dwt" | "dws" | "dxf" | "bak" | "sv$")
+        || ocs_save::external_format(&ext).is_some()
 }
 
 /// Peek at a file's leading bytes to tell a DWG (version tag "AC10xx") or an
@@ -832,6 +860,25 @@ fn read_file_attempt(
     }
 }
 
+/// What the app does to a drawing's records it keeps in a form of its own:
+/// the first hook after a DWG drawing is read (the drawing's records back to
+/// the app's form), the second in the copy a DWG save writes (the app's form
+/// to the drawing's records). Set once, at start.
+static RECORD_HOOKS: std::sync::OnceLock<(fn(&mut Document), fn(&mut Document))> = std::sync::OnceLock::new();
+
+/// Sets the hooks of [`RECORD_HOOKS`]: `load` after a DWG read, `save` before
+/// a DWG write.
+pub fn set_record_hooks(load: fn(&mut Document), save: fn(&mut Document)) {
+    let _ = RECORD_HOOKS.set((load, save));
+}
+
+/// Runs the save hook of [`RECORD_HOOKS`] on a copy a DWG save writes.
+fn save_records(doc: &mut Document) {
+    if let Some((_, save)) = RECORD_HOOKS.get() {
+        save(doc);
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub fn finalize_loaded_outcome(
     path: &Path,
@@ -853,8 +900,14 @@ pub fn finalize_loaded_outcome(
     fix_current_style_names(doc);
     crate::entities::field::local_header_dates(doc);
     resolve_raster_image_paths(doc, path.parent());
+    link_embedded_raster_pictures(doc);
     doc.source_path = Some(path.to_string_lossy().into_owned());
     crate::entities::civil::load_file_grids(doc, path);
+    if outcome.stats.source_format == Some(document::SourceFormat::Dwg) {
+        if let Some((load, _)) = RECORD_HOOKS.get() {
+            load(doc);
+        }
+    }
     crate::text::sysfont::load_drawing_fonts(path.parent(), doc);
     // Opening is a field evaluation event (FIELDEVAL bit 1).
     crate::entities::field::update_fields(doc, 1, None);
@@ -1271,6 +1324,77 @@ pub fn resolve_image_references(doc: &mut Document, base_dir: Option<&Path>) {
 /// drawing — and write the result onto the entity so the renderer finds it.
 /// Native-only: its callers resolve against a real folder; web images bind
 /// through the name-keyed byte registry instead.
+/// An image embedded by the raster toolset keeps its picture in the drawing
+/// as CCITT Group 4 rows. Each picture found is registered as an in-memory
+/// TIFF under the embedded copy's own name, and the image draws from it.
+fn link_embedded_raster_pictures(doc: &mut Document) {
+    use document::objects::ObjectType;
+    use document::EntityType;
+
+    let links: Vec<(document::Handle, String)> = doc
+        .entities()
+        .filter_map(|e| match e {
+            EntityType::RasterImage(img) if img.stored_class.is_some() && img.file_path.trim().is_empty() => Some(img),
+            _ => None,
+        })
+        .filter_map(|img| {
+            let ObjectType::Raster(definition) = doc.objects.get(&img.definition_handle?)? else {
+                return None;
+            };
+            let name = definition.embedded_image_definition()?.name;
+            let picture = doc.embedded_image_picture(img)?;
+            let key = format!("{name}.tif");
+            ocs_model::media::image_source::register_source(&key, Arc::new(group4_tiff(&picture)));
+            Some((img.common.handle, key))
+        })
+        .collect();
+    // Mutable access drops the verbatim record; the image re-encodes to the
+    // same bytes.
+    for (handle, key) in links {
+        if let Some(EntityType::RasterImage(img)) = doc.get_entity_mut(handle) {
+            img.file_path = key;
+        }
+    }
+}
+
+/// A one-strip bilevel TIFF holding `picture`'s Group 4 rows as stored
+/// (white is zero).
+fn group4_tiff(picture: &document::classes::raster::EmbeddedBilevelPicture) -> Vec<u8> {
+    const SHORT: u16 = 3;
+    const LONG: u16 = 4;
+    const TAGS: u16 = 9;
+    let data_start = 8 + 2 + 12 * u32::from(TAGS) + 4;
+    let tags: [(u16, u16, u32); TAGS as usize] = [
+        (256, LONG, picture.width),
+        (257, LONG, picture.height),
+        (258, SHORT, 1),
+        (259, SHORT, 4),
+        (262, SHORT, 0),
+        (273, LONG, data_start),
+        (277, SHORT, 1),
+        (278, LONG, picture.height),
+        (279, LONG, picture.group4.len() as u32),
+    ];
+    let mut tiff = Vec::with_capacity(data_start as usize + picture.group4.len());
+    tiff.extend_from_slice(b"II*\0");
+    tiff.extend_from_slice(&8u32.to_le_bytes());
+    tiff.extend_from_slice(&TAGS.to_le_bytes());
+    for (tag, kind, value) in tags {
+        tiff.extend_from_slice(&tag.to_le_bytes());
+        tiff.extend_from_slice(&kind.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        if kind == SHORT {
+            tiff.extend_from_slice(&(value as u16).to_le_bytes());
+            tiff.extend_from_slice(&[0, 0]);
+        } else {
+            tiff.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    tiff.extend_from_slice(&picture.group4);
+    tiff
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn resolve_raster_image_paths(doc: &mut Document, base_dir: Option<&Path>) {
     use document::objects::ObjectType;
@@ -1388,7 +1512,29 @@ pub fn known_save_format(format: &str) -> Option<&'static str> {
         .find(|candidate| candidate.eq_ignore_ascii_case(format))
 }
 
+/// The name of the drawing that a recovery copy was written for: `plan.dxf`
+/// for `plan.dxf.0a1b2c3d.ocs-recovered.sv$`, or without the number, as earlier
+/// versions named it. The copy itself can be a DWG.
+fn copied_drawing(path: &Path) -> Option<&Path> {
+    let name = path.file_name()?.to_str()?;
+    let name = name
+        .strip_suffix(".ocs-autosave.sv$")
+        .or_else(|| name.strip_suffix(".ocs-recovered.sv$"))?;
+    let drawing = match name.rsplit_once('.') {
+        Some((drawing, number))
+            if number.len() == 8 && number.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+        {
+            drawing
+        }
+        _ => name,
+    };
+    Some(Path::new(drawing)).filter(|drawing| drawing.extension().is_some())
+}
+
 pub fn source_is_dxf(path: Option<&Path>, document: &Document) -> bool {
+    if let Some(drawing) = path.and_then(copied_drawing) {
+        return source_is_dxf(Some(drawing), document);
+    }
     match path
         .and_then(Path::extension)
         .and_then(|extension| extension.to_str())
@@ -1401,6 +1547,80 @@ pub fn source_is_dxf(path: Option<&Path>, document: &Document) -> bool {
         Some(extension) if ocs_save::external_format(extension).is_some() => false,
         _ => document.dwg_source_version.is_none(),
     }
+}
+
+/// Whether the drawing opened from or saved to `path` is an IFCCAD drawing. A
+/// recovery copy names its drawing. A backup hides the format behind its
+/// extension; one read from IFCCAD has a session with what it was read from.
+pub fn source_is_ifccad(path: Option<&Path>, session: Option<&ocs_save::IfccadSession>) -> bool {
+    if let Some(drawing) = path.and_then(copied_drawing) {
+        return source_is_ifccad(Some(drawing), session);
+    }
+    match path.and_then(Path::extension).and_then(|extension| extension.to_str()) {
+        Some(extension)
+            if extension.eq_ignore_ascii_case("sv$") || extension.eq_ignore_ascii_case("bak") =>
+        {
+            session.is_some_and(ocs_save::IfccadSession::has_native_context)
+        }
+        Some(extension) => ocs_save::is_ifccad_extension(extension),
+        None => false,
+    }
+}
+
+/// How to write the recovery copy of a drawing.
+pub struct RecoveryCopy {
+    pub ext: &'static str,
+    /// The copy itself, when finding its format out already made it.
+    bytes: Option<Vec<u8>>,
+    /// What the copy misses, when no format holds the whole drawing.
+    pub incomplete: Option<String>,
+}
+
+/// The recovery copy of `document`, opened from or saved to `path`: in the
+/// format of that file, or as DWG when that format would lose something and a
+/// DWG does not: after a crash nobody can be asked what may go. A drawing
+/// without a file goes as DWG. IFCCAD goes in its binary form, which writes
+/// fastest.
+pub fn recovery_copy(
+    path: Option<&Path>,
+    document: &Document,
+    version: document::DxfVersion,
+    session: Option<&ocs_save::IfccadSession>,
+) -> Result<RecoveryCopy, String> {
+    let dwg_loss = || {
+        if let Some(Err(error)) = session.map(|session| session.check_destination(document, "dwg")) {
+            return Some(error);
+        }
+        (!ocs_save::dwg_holds_all(document, version))
+            .then(|| "objects that a DWG of this version cannot store".to_string())
+    };
+    let copy = |ext, incomplete| RecoveryCopy { ext, bytes: None, incomplete };
+    if source_is_ifccad(path, session) {
+        let format = ocs_save::external_format("cbor").ok_or("IFCCAD is unavailable")?;
+        let write = |allow_loss| {
+            ocs_save::write_external_for_edit(document, format, allow_loss, session)
+        };
+        let (bytes, incomplete) = match write(false) {
+            Ok(bytes) => (bytes, None),
+            Err(_) if dwg_loss().is_none() => return Ok(copy("dwg", None)),
+            Err(loss) => (write(true)?, Some(loss)),
+        };
+        return Ok(RecoveryCopy { ext: "cbor", bytes: Some(bytes), incomplete });
+    }
+    let dwg_loss = dwg_loss();
+    if path.is_some() && source_is_dxf(path, document) {
+        let whole = ocs_save::records_lost_in_dxf(document, version).is_empty();
+        if whole || dwg_loss.is_some() {
+            let loss = (!whole).then(|| "objects that a DXF cannot store".to_string());
+            return Ok(copy("dxf", loss));
+        }
+    }
+    Ok(copy("dwg", dwg_loss))
+}
+
+/// The message for a recovery copy that misses something.
+fn incomplete_recovery_copy(loss: &str) -> String {
+    format!("the recovery copy is incomplete, save the drawing itself ({loss})")
 }
 
 /// Parse a format string like "DWG 2013" or "DXF 2007" into
@@ -1534,36 +1754,88 @@ pub fn dropped_on_save_count(
     target_version: document::DxfVersion,
     is_dxf: bool,
 ) -> usize {
+    dropped_on_save(doc, target_version, is_dxf).len()
+}
+
+/// A record a save leaves out: its type, as its class names it, and its handle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DroppedRecord {
+    pub kind: String,
+    pub handle: document::Handle,
+}
+
+impl std::fmt::Display for DroppedRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {:X}", self.kind, self.handle.value())
+    }
+}
+
+/// The records [`dropped_on_save_count`] counts.
+pub fn dropped_on_save(
+    doc: &document::Document,
+    target_version: document::DxfVersion,
+    is_dxf: bool,
+) -> Vec<DroppedRecord> {
+    let named = |records: Vec<(&str, document::Handle)>| -> Vec<DroppedRecord> {
+        records
+            .into_iter()
+            .map(|(kind, handle)| DroppedRecord { kind: kind.to_owned(), handle })
+            .collect()
+    };
     let rebuilt_ole = doc
         .entities()
-        .filter(
-            |e| matches!(e, document::EntityType::Ole2Frame(ole) if ole.rewrites_source_storage()),
-        )
-        .count();
-    if !is_dxf && doc.dwg_source_version == Some(target_version) {
-        return rebuilt_ole;
-    }
-
-    let mut n = doc
-        .objects
-        .values()
-        .filter(|object| match object {
-            document::objects::ObjectType::Unknown { raw_dxf_codes, .. } if is_dxf => {
-                raw_dxf_codes.is_none()
-            }
-            _ => !is_dxf && ocs_save::dwg_skips_object(object, target_version),
-        })
-        .count();
-    for e in doc.entities() {
-        let dropped = match e {
-            document::EntityType::Unknown(entity) if is_dxf => entity.raw_dxf_codes.is_none(),
-            _ => !is_dxf && ocs_save::dwg_skips_entity(e, target_version),
-        };
-        if dropped {
-            n += 1;
+        .filter(|entity| is_rebuilt_ole(entity))
+        .map(|entity| ("OLE2FRAME", entity.common().handle))
+        .collect();
+    let mut dropped = if is_dxf {
+        named(ocs_save::records_lost_in_dxf(doc, target_version))
+    } else if doc.dwg_source_version == Some(target_version) {
+        Vec::new()
+    } else {
+        let mut dropped = named(ocs_save::records_lost_in_dwg(doc, target_version));
+        if !dropped.is_empty() {
+            // Toolset records take the form of the version when their class is known.
+            let mut converted = doc.clone();
+            converted.version = writable_version(target_version);
+            convert_toolset_records(&mut converted);
+            dropped = named(ocs_save::records_lost_in_dwg(&converted, target_version));
         }
+        dropped
+    };
+    dropped.extend(named(rebuilt_ole));
+    dropped.sort_by_key(|record| record.handle.value());
+    dropped
+}
+
+/// Stores the toolset records of `doc` as its version has them. The ones that
+/// cannot be stay as they are, and are dropped by the save.
+fn convert_toolset_records(doc: &mut document::Document) {
+    let _ = document::classes::arch::convert_native_records(doc);
+}
+
+fn is_rebuilt_ole(entity: &document::EntityType) -> bool {
+    matches!(entity, document::EntityType::Ole2Frame(ole) if ole.rewrites_source_storage())
+}
+
+/// What [`dropped_on_save_count`] counts for a save as DXF, one line per type
+/// of object: an older DXF, for one, has no place for civil objects.
+pub fn dropped_on_dxf_save(
+    doc: &document::Document,
+    version: document::DxfVersion,
+) -> Vec<String> {
+    dropped_by_type(&dropped_on_save(doc, version, true))
+}
+
+/// One line per type of the records a save leaves out.
+pub fn dropped_by_type(records: &[DroppedRecord]) -> Vec<String> {
+    let mut types = std::collections::BTreeMap::<&str, usize>::new();
+    for record in records {
+        *types.entry(&record.kind).or_default() += 1;
     }
-    n + rebuilt_ole
+    types
+        .into_iter()
+        .map(|(name, count)| crate::tf!("{count} {name} object(s)").into_owned())
+        .collect()
 }
 
 /// MTEXT data the pinned codec's writer has no place for in an older target.
@@ -1727,6 +1999,8 @@ impl From<String> for OpenAttemptFailure {
 }
 
 #[cfg(test)]
+mod last_used_sheet_tests;
+#[cfg(test)]
 mod mtext_save_loss_tests;
 #[cfg(test)]
 mod review_note_save_loss_tests;
@@ -1734,6 +2008,7 @@ mod review_note_save_loss_tests;
 mod backup;
 pub use backup::{backup_folder, set_backup_folder, write_backup};
 pub use crate::entities::drawing_vars::{drawing_variable, set_drawing_variable};
+use crate::entities::drawing_vars::give_paper_space_to_last_layout;
 pub use crate::entities::drawing_vars::{saved_active_layout, set_saved_active_layout};
 
 /// Structured native-save failure. The UI needs the OS error category after
@@ -1791,17 +2066,26 @@ impl std::error::Error for SaveFailure {}
 
 const SUPPORTED_SAVE_FORMATS: &str = ".dwg, .dxf, .dwt";
 
-fn validate_save_extension(path: &Path) -> Result<(), SaveFailure> {
-    let extension = path
-        .extension()
+fn save_extension(path: &Path) -> String {
+    path.extension()
         .map(|value| value.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    if matches!(extension.as_str(), "dwg" | "dxf" | "dwt" | "sv$")
+        .unwrap_or_default()
+}
+
+/// Whether a drawing can be written under the name of `path`: it ends in the
+/// extension of a format the program saves.
+pub fn names_save_format(path: &Path) -> bool {
+    let extension = save_extension(path);
+    matches!(extension.as_str(), "dwg" | "dxf" | "dwt" | "sv$")
         || ocs_save::external_format(&extension).is_some()
-    {
+}
+
+fn validate_save_extension(path: &Path) -> Result<(), SaveFailure> {
+    if names_save_format(path) {
         return Ok(());
     }
 
+    let extension = save_extension(path);
     let requested = if extension.is_empty() {
         "<none>".to_string()
     } else {
@@ -1955,17 +2239,22 @@ mod save_failure_tests {
         name: &str,
         expected: Option<super::edit_lock::FileFingerprint>,
     ) -> Result<(), super::SaveFailure> {
+        let version = document::DxfVersion::AC1032;
+        save(document::Document::new(), &folder.join(name), version, true, expected)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save(
+        doc: document::Document,
+        path: &std::path::Path,
+        version: document::DxfVersion,
+        backup: bool,
+        expected: Option<super::edit_lock::FileFingerprint>,
+    ) -> Result<(), super::SaveFailure> {
+        // IFCCAD cannot carry the annotation scale of an empty drawing.
+        let allow_loss = true;
         super::save_owned_as_version_atomic(
-            document::Document::new(),
-            &folder.join(name),
-            document::DxfVersion::AC1032,
-            true,
-            expected,
-            None,
-            false,
-            false,
-            None,
-            None,
+            doc, path, version, backup, expected, None, allow_loss, false, None, None,
         )
     }
 
@@ -1977,6 +2266,110 @@ mod save_failure_tests {
             .collect();
         names.sort();
         names
+    }
+
+    thread_local! {
+        static REFUSED: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// Stands in for a network drive that took every write of a file with
+    /// `REFUSED` in its name, and at the end keeps half of it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn refuse_late(file: &std::fs::File, path: &std::path::Path) -> std::io::Result<()> {
+        match REFUSED.get() {
+            Some(part) if path.to_string_lossy().contains(part) => {
+                file.set_len(file.metadata()?.len() / 2)?;
+                Err(std::io::ErrorKind::StorageFull.into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// A drive that refuses a file only once all of it is written: the drawing
+    /// and its previous backup both stay whole.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_save_refused_at_the_end_keeps_the_drawing_and_its_backup() {
+        for name in ["plan.dwg", "plan.dxf", "plan.ifcx", "plan.sv$"] {
+            let folder = tempfile::tempdir().unwrap();
+            let read = |name| std::fs::read(folder.path().join(name)).unwrap();
+            std::fs::write(folder.path().join(name), b"the drawing").unwrap();
+            std::fs::write(folder.path().join("plan.bak"), b"the backup").unwrap();
+
+            REFUSED.set(Some(".ocs-save-"));
+            let error = save_over(folder.path(), name, None).expect_err(name);
+            assert_eq!(error.message, "the drawing is not saved: no storage space", "{name}");
+            assert_eq!(read(name), b"the drawing", "{name}");
+            assert_eq!(read("plan.bak"), b"the backup", "{name}");
+            assert_eq!(names_in(folder.path()), ["plan.bak", name]);
+
+            REFUSED.set(Some(".ocs-backup-"));
+            save_over(folder.path(), name, None).expect(name);
+            assert_ne!(read(name), b"the drawing", "{name}");
+            assert_eq!(read("plan.bak"), b"the backup", "{name}");
+
+            REFUSED.set(None);
+            let saved = read(name);
+            save_over(folder.path(), name, None).expect(name);
+            assert_eq!(read("plan.bak"), saved, "{name}");
+            assert_eq!(names_in(folder.path()), ["plan.bak", name]);
+        }
+    }
+
+    /// The last bytes of a save do not fit on the disk: the save says so and
+    /// the drawing on the disk stays as it was. A limit on the file size stands
+    /// in for the full disk; it holds for a whole process, so the save runs in
+    /// one of its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_disk_keeps_the_drawing_and_is_an_error() {
+        use document::DxfVersion::{AC1009, AC1015, AC1032};
+        const DRAWING: &str = "OCS_TEST_DRAWING_ON_A_FULL_DISK";
+        let save_lines = |path: &std::path::Path, version| {
+            let mut doc = document::Document::new();
+            for i in 0..400 {
+                let line = document::entities::Line::from_coords(i as f64, 0., 0., 0.5, 1., 0.);
+                doc.add_entity(document::EntityType::Line(line)).unwrap();
+            }
+            save(doc, path, version, false, None)
+        };
+        let cases = [
+            ("r12.dwg", AC1009),
+            ("r2000.dwg", AC1015),
+            ("r2018.dwg", AC1032),
+            ("r2018.dxf", AC1032),
+            ("r2018.ifcx", AC1032),
+        ];
+        if let Some(path) = std::env::var_os(DRAWING).map(std::path::PathBuf::from) {
+            let (_, version) = cases.into_iter().find(|(name, _)| path.ends_with(name)).unwrap();
+            let error = save_lines(&path, version)
+                .expect_err("a file without its last bytes counted as saved");
+            eprintln!("{}", error.message);
+            return;
+        }
+        for (name, version) in cases {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join(name);
+            save_lines(&path, version).unwrap();
+            let blocks = (std::fs::metadata(&path).unwrap().len() - 1) / 512;
+            std::fs::write(&path, b"the drawing before the save").unwrap();
+
+            let output = std::process::Command::new("sh")
+                .args(["-c", "trap '' XFSZ; ulimit -f \"$0\"; exec \"$@\""])
+                .arg(blocks.to_string())
+                .arg(std::env::current_exe().unwrap())
+                .args(["a_full_disk_keeps_the_drawing_and_is_an_error", "--nocapture"])
+                .env(DRAWING, &path)
+                .output()
+                .unwrap();
+
+            let said = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{name}: {said}");
+            assert!(said.contains("the drawing is not saved: "), "{name}: {said}");
+            assert!(said.contains("File too large"), "{name}: {said}");
+            assert_eq!(std::fs::read(&path).unwrap(), b"the drawing before the save", "{name}");
+            assert_eq!(names_in(folder.path()), [name]);
+        }
     }
 
     /// The check before the replace fails: the drawing stays as it was, and
@@ -2290,6 +2683,8 @@ macro_rules! pick_image_handle {
 
 const IMAGE_PICK_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif", "jp2",
+    #[cfg(not(target_arch = "wasm32"))]
+    "ecw",
 ];
 
 const EMBED_IMAGE_PICK_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "bmp", "tiff", "tif", "jp2"];
@@ -2329,6 +2724,9 @@ pub fn image_file_size(path: PathBuf) -> Result<(PathBuf, u32, u32), String> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| reference.clone());
+    // A drawing or an earlier attempt may have asked for the file before it
+    // was there.
+    crate::media::image_source::forget_failed(&reference);
     let decoded = crate::media::image_source::resolve_image(&reference).ok_or_else(|| {
         // An over-budget decode refusal explains itself (dims + limit);
         // anything else stays the generic unsupported/corrupt message.
@@ -2339,7 +2737,10 @@ pub fn image_file_size(path: PathBuf) -> Result<(PathBuf, u32, u32), String> {
             .iter()
             .find(|note| note.contains(&format!("\"{}\"", short)))
             .cloned()
-            .unwrap_or_else(|| format!("Unsupported or corrupt image \"{short}\""))
+            .unwrap_or_else(|| match path.is_file() || reference.contains("://") {
+                true => format!("Unsupported or corrupt image \"{short}\""),
+                false => format!("\"{short}\" not found."),
+            })
     })?;
     // Entity sizing truth: the file's ORIGINAL pixel dimensions, not the
     // display-capped buffer's, so a downsampled aerial still places at its
@@ -2411,6 +2812,17 @@ pub fn save_as_version(
     path: &Path,
     version: document::DxfVersion,
 ) -> Result<(), String> {
+    save_copy(doc, path, version, false)
+}
+
+/// [`save_as_version`]; with `allow_loss` also to a converter's format that has
+/// no place for some of the drawing, which is then left out.
+pub fn save_copy(
+    doc: &Document,
+    path: &Path,
+    version: document::DxfVersion,
+    allow_loss: bool,
+) -> Result<(), String> {
     let clone_started = iced_core::time::Instant::now();
     let snapshot = doc.clone();
     let clone_ms = clone_started.elapsed().as_secs_f64() * 1000.0;
@@ -2419,7 +2831,7 @@ pub fn save_as_version(
         path,
         version,
         false,
-        false,
+        allow_loss,
         clone_ms,
         false,
         None,
@@ -2527,6 +2939,7 @@ where
     let perf = crate::perf::enabled();
     let total_started = iced_core::time::Instant::now();
     doc.version = writable_version(version);
+    give_paper_space_to_last_layout(&mut doc);
     list_layout_viewports(&mut doc);
     let styles_started = iced_core::time::Instant::now();
     sync_current_styles_on_save(&mut doc);
@@ -2541,6 +2954,14 @@ where
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    let mut recovery = (ext == "sv$")
+        .then(|| {
+            let source = doc.source_path.as_deref().map(Path::new);
+            recovery_copy(source, &doc, doc.version, ifccad_session)
+        })
+        .transpose()
+        .map_err(SaveFailure::other)?;
+    let ext = recovery.as_ref().map_or(ext, |copy| copy.ext.to_string());
     if let Some(session) = ifccad_session {
         session
             .check_destination(&doc, &ext)
@@ -2558,11 +2979,13 @@ where
         crate::entities::spline::complete_nurbs_for_dxf(&mut doc);
         ocs_save::prune_omitted_dxf_records(&mut doc);
     } else if ocs_save::external_format(&ext).is_none() {
+        save_records(&mut doc);
+        convert_toolset_records(&mut doc);
         // Records with no DWG bytes of this version cannot be written; the
         // Save As warning already told the user they are dropped (#4379).
         ocs_save::prune_unwritable_dwg_records(&mut doc, version);
     }
-    let result = match ext.as_str() {
+    let written = write_save_temp(&temp_path, |file| match ext.as_str() {
         "dxf" => {
             let options = take_dxf_save_options(path);
             if !options.preview {
@@ -2576,21 +2999,32 @@ where
                 writer = writer.with_precision(places);
             }
             writer.set_binary(options.binary);
-            writer.write_to_file(&temp_path).map_err(|e| SaveFailure::other(e.to_string()))
+            writer.write_to_writer(file).map_err(|e| e.to_string())
         }
         other => match ocs_save::external_format(other) {
             Some(format) => {
-                ocs_save::write_external_for_edit(&doc, format, allow_loss, ifccad_session)
-                    .and_then(|bytes| std::fs::write(&temp_path, bytes).map_err(|e| e.to_string()))
-                    .map_err(SaveFailure::other)
+                let converted = recovery.as_mut().and_then(|copy| copy.bytes.take());
+                converted
+                    .map_or_else(
+                        || {
+                            ocs_save::write_external_for_edit(
+                                &doc,
+                                format,
+                                allow_loss,
+                                ifccad_session,
+                            )
+                        },
+                        Ok,
+                    )
+                    .and_then(|bytes| {
+                        std::io::Write::write_all(file, &bytes).map_err(|e| e.to_string())
+                    })
             }
-            None => DwgWriter::write_to_file(&temp_path, &doc)
-                .map_err(|e| SaveFailure::other(e.to_string())),
+            None => DwgWriter::write_to_writer(file, &doc).map_err(|e| e.to_string()),
         },
-    };
-    if let Err(error) = result {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(error);
+    });
+    if let Err(error) = written {
+        return Err(SaveFailure::other(format!("the drawing is not saved: {error}")));
     }
     if let Err(error) = before_replace(path) {
         let _ = std::fs::remove_file(&temp_path);
@@ -2606,8 +3040,12 @@ where
         }
         return Err(SaveFailure::replacing(path, error));
     }
+    // The new name on the disk too. Without it the old drawing is still whole,
+    // so a file system that cannot do this is no reason to fail the save.
+    #[cfg(unix)]
+    let _ = std::fs::File::open(save_folder(path)).and_then(|folder| folder.sync_all());
     remove_stale_save_temps(path);
-    if ext == "dwg" {
+    if ext == "dwg" && recovery.is_none() {
         crate::entities::civil::write_file_grids(&doc, path);
     }
     if perf {
@@ -2623,7 +3061,57 @@ where
             path.display(),
         );
     }
+    match recovery.and_then(|copy| copy.incomplete) {
+        Some(loss) => Err(SaveFailure::other(incomplete_recovery_copy(&loss))),
+        None => Ok(()),
+    }
+}
+
+/// Syncs and closes the new `file` at `path`. Disks and network drives may
+/// refuse bytes they took earlier at either of the two, so nothing old may be
+/// replaced before this is `Ok`.
+fn finish_file(file: std::fs::File, path: &Path) -> std::io::Result<()> {
+    #[cfg(test)]
+    save_failure_tests::refuse_late(&file, path)?;
+    #[cfg(not(test))]
+    let _ = path;
+    match file.sync_all() {
+        // A file system without this request; the close still answers.
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::Unsupported | std::io::ErrorKind::InvalidInput
+            ) => {}
+        result => result?,
+    }
+    // Dropping a `File` closes it too, and loses the error.
+    // SAFETY: `into_raw_fd` gives up the only owner, so it is closed once.
+    #[cfg(unix)]
+    if unsafe { libc::close(std::os::fd::IntoRawFd::into_raw_fd(file)) } != 0 {
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
     Ok(())
+}
+
+/// Creates `temp_path` with what `write` puts in it, whole on the disk and
+/// ready to replace the drawing. On an error no file is left behind.
+fn write_save_temp(
+    temp_path: &Path,
+    write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), String>,
+) -> Result<(), String> {
+    let file = std::fs::File::create(temp_path).map_err(|e| e.to_string())?;
+    let mut file = std::io::BufWriter::new(file);
+    let result = write(&mut file).and_then(|()| {
+        let file = file.into_inner().map_err(|e| e.to_string())?;
+        finish_file(file, temp_path).map_err(|e| e.to_string())
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp_path);
+    }
+    result
 }
 
 pub fn save_temp_path(path: &Path) -> PathBuf {
@@ -2974,7 +3462,10 @@ pub fn save_to_bytes(
 ) -> Result<Vec<u8>, String> {
     let perf = crate::perf::enabled();
     let total_started = iced_core::time::Instant::now();
-    let doc = prepare_document_for_save(doc.clone(), version);
+    let mut doc = prepare_document_for_save(doc.clone(), version);
+    if ext.eq_ignore_ascii_case("dwg") {
+        save_records(&mut doc);
+    }
     let write_started = iced_core::time::Instant::now();
     let result = ocs_save::serialize_document(&doc, ext);
     if perf {
@@ -3042,7 +3533,9 @@ pub fn prepare_document_for_save(mut doc: Document, version: document::DxfVersio
     for layout in without_sheet {
         crate::entities::layout_sheet::ensure_layout_sheet_viewport(&mut doc, &layout);
     }
+    give_paper_space_to_last_layout(&mut doc);
     list_layout_viewports(&mut doc);
+    crate::entities::corridor_write::write_drawn(&mut doc);
     let styles_started = perf.then(iced_core::time::Instant::now);
     sync_current_styles_on_save(&mut doc);
     let styles_ms = crate::perf::elapsed_ms(styles_started);
@@ -3153,7 +3646,8 @@ fn fill_justified_insertions(doc: &mut Document) {
 /// lay text out (viewers, DWG consumers) draw it from the insertion point,
 /// which must be the left end of the baseline. Text placed here kept the
 /// alignment point in both, so it showed left-aligned elsewhere (#3130).
-/// Only that stale case is filled in; a computed insertion point is kept.
+/// Only that stale case is filled in; a computed insertion point is kept, and
+/// an edit takes it along (`entities::text_start`).
 fn sync_justified_text_insertion(doc: &mut Document) {
     use document::entities::{TextHorizontalAlignment as HA, TextVerticalAlignment as VA};
     let stale: Vec<(document::Handle, [f64; 2])> = doc
@@ -3182,12 +3676,14 @@ fn sync_justified_text_insertion(doc: &mut Document) {
             (moved && origin.iter().all(|v| v.is_finite())).then_some((t.common.handle, origin))
         })
         .collect();
-    for (handle, [x, y]) in stale {
+    for &(handle, [x, y]) in &stale {
         if let Some(document::EntityType::Text(t)) = doc.get_entity_mut(handle) {
             t.insertion_point.x = x;
             t.insertion_point.y = y;
         }
     }
+    let filled: Vec<_> = stale.into_iter().map(|(handle, _)| handle).collect();
+    crate::entities::text_start::start_every_scale(doc, &filled);
 }
 
 /// The font each text style of `doc` resolves to, read from the document
@@ -3291,7 +3787,7 @@ fn sync_justified_attribute_insertion(doc: &mut Document) {
             _ => {}
         }
     }
-    for (handle, index, start) in starts {
+    for &(handle, index, start) in &starts {
         match (doc.get_entity_mut(handle), index) {
             (Some(EntityType::AttributeDefinition(a)), None) => a.insertion_point = start,
             (Some(EntityType::AttributeEntity(a)), None) => a.insertion_point = start,
@@ -3303,6 +3799,9 @@ fn sync_justified_attribute_insertion(doc: &mut Document) {
             _ => {}
         }
     }
+    let mut filled: Vec<_> = starts.into_iter().map(|(handle, ..)| handle).collect();
+    filled.dedup();
+    crate::entities::text_start::start_every_scale(doc, &filled);
 }
 
 /// Prepare captured save snapshots on demand. Keep the original capture point
@@ -3316,6 +3815,22 @@ pub fn prepare_save_batch<T>(
     snapshots
         .into_iter()
         .map(|(context, document, version)| (context, prepare_document_for_save(document, version)))
+}
+
+/// The bytes of a web autosave snapshot, and the warning for one that misses
+/// something.
+#[cfg(target_arch = "wasm32")]
+pub async fn serialize_recovery_copy(
+    path: Option<&Path>,
+    prepared: &Document,
+    ifccad_session: Option<&ocs_save::IfccadSession>,
+) -> Result<(Vec<u8>, Option<String>), String> {
+    let copy = recovery_copy(path, prepared, prepared.version, ifccad_session)?;
+    let bytes = match copy.bytes {
+        Some(bytes) => bytes,
+        None => serialize_prepared_document(prepared, copy.ext, false, ifccad_session).await?,
+    };
+    Ok((bytes, copy.incomplete.as_deref().map(incomplete_recovery_copy)))
 }
 
 /// Web SAVE/AUTOSAVE: offload the DWG/DXF writer pass to the browser worker.
@@ -4709,6 +5224,47 @@ mod justified_attribute_save_tests {
             })
             .expect("attdef");
         assert!(def.insertion_point.x < at.x - 0.5, "ATTDEF too: {:?}", def.insertion_point);
+    }
+
+    /// A new annotative text is saved with a start at each of its scales, as
+    /// far from its point as its letters reach there.
+    #[test]
+    fn save_starts_a_centred_annotative_text_at_every_scale() {
+        use crate::entities::annotative::{create_annotation_context, ensure_scale_object};
+        use document::entities::{Text, TextHorizontalAlignment};
+        use document::objects::{ObjectContextKind, ObjectType, Scale};
+        let mut doc = Document::new();
+        let small = ensure_scale_object(&mut doc, &Scale::new("1:10", 1.0, 10.0));
+        let large = ensure_scale_object(&mut doc, &Scale::new("1:100", 1.0, 100.0));
+        let at = Vector3::new(100.0, 0.0, 0.0);
+        let mut text = Text::with_value("ABCD", at).with_height(25.0);
+        text.horizontal_alignment = TextHorizontalAlignment::Center;
+        text.alignment_point = Some(at);
+        let text = doc.add_entity(EntityType::Text(text)).unwrap();
+        for scale in [small, large] {
+            assert!(create_annotation_context(&mut doc, text, scale));
+        }
+
+        let saved = prepare_document_for_save(doc, document::DxfVersion::AC1032);
+        let Some(EntityType::Text(text)) = saved.get_entity(text) else {
+            panic!("the text is saved");
+        };
+        let half = at.x - text.insertion_point.x;
+        assert!(half > 25.0, "four letters 25 high: {half}");
+        for (scale, times) in [(small, 1.0), (large, 10.0)] {
+            let start = saved.objects.values().find_map(|object| match object {
+                ObjectType::ObjectContextData(leaf) if leaf.scale == scale => match &leaf.kind {
+                    ObjectContextKind::Text { insertion, .. } => Some(insertion.x),
+                    _ => None,
+                },
+                _ => None,
+            });
+            let start = start.expect("the text at the scale");
+            assert!(
+                (at.x - start - half * times).abs() < 1e-6,
+                "{times}: {start}, {half}"
+            );
+        }
     }
 
     /// #3845: the desktop save (`save_as_version`, on a thread of its own as

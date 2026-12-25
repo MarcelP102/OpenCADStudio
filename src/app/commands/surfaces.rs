@@ -121,26 +121,26 @@ fn new_layer_columns() -> [String; 5] {
 /// The classes of surface entities.
 const SURFACE_CLASSES: [&str; 4] = ["AECC_TIN_SURFACE", "AECC_GRID_SURFACE", "AECC_TIN_VOLUME_SURFACE", "AECC_GRID_VOLUME_SURFACE"];
 
-pub(super) fn arch_entity(e: &document::EntityType) -> Option<&document::classes::arch::ArchEntityData> {
+pub(super) fn arch_entity(e: &document::EntityType) -> Option<&document::classes::ToolsetEntity> {
     match e {
         document::EntityType::Extended(x) => match &x.data {
-            document::entities::ExtendedEntityData::Arch(a) => Some(a),
+            document::entities::ExtendedEntityData::Civil(a) => Some(a),
             _ => None,
         },
         _ => None,
     }
 }
 
-pub(super) fn arch(o: &ObjectType) -> Option<&document::classes::arch::ArchObject> {
+pub(super) fn arch(o: &ObjectType) -> Option<&document::classes::ToolsetObject> {
     match o {
-        ObjectType::Arch(a) => Some(a),
+        ObjectType::Civil(a) => Some(a),
         _ => None,
     }
 }
 
 /// A surface's name: the reader's, else the first text after the two
 /// leading empty ones (the shell of a surface keeps no definitions).
-pub(super) fn surface_name(a: &document::classes::arch::ArchEntityData) -> String {
+pub(super) fn surface_name(a: &document::classes::ToolsetEntity) -> String {
     a.surface_name().or_else(|| a.decode().strings.get(2).filter(|s| !s.is_empty()).cloned()).unwrap_or_default()
 }
 
@@ -177,7 +177,7 @@ pub(super) fn site_of(doc: &document::Document, parcel: Option<u64>) -> Option<S
     }).map(site_name)
 }
 
-fn site_name(a: &document::classes::arch::ArchEntityData) -> String {
+fn site_name(a: &document::classes::ToolsetEntity) -> String {
     // The record's strings start with its implementation class name.
     a.decode().strings.into_iter().find(|t| !t.is_empty() && !t.starts_with("AeccImp")).unwrap_or_else(|| "Site".into())
 }
@@ -275,7 +275,7 @@ impl OpenCADStudio {
         let clouds: Vec<(Handle, [f64; 4])> = cloud_points(&self.tabs[i].scene.session.document)
             .into_iter()
             .filter(|c| !c.2.is_empty())
-            .map(|(h, _, p, _)| (h, p.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, q| [b[0].min(q[0] - m), b[1].min(q[1] - m), b[2].max(q[0] + m), b[3].max(q[1] + m)])))
+            .map(|(h, _, p, _, _)| (h, p.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, q| [b[0].min(q[0] - m), b[1].min(q[1] - m), b[2].max(q[0] + m), b[3].max(q[1] + m)])))
             .collect();
         let c = match adding {
             _ if for_list => crate::modules::civil::cloud_pick::PointCloudAreaCommand::for_list(clouds),
@@ -338,28 +338,37 @@ impl OpenCADStudio {
                 }
             }
             nodes.extend(c.3);
-            ranked.push((c.0, c.1, c.2, ranks));
+            ranked.push((c.0, c.1, c.2, ranks, c.4));
         }
         let nodes = std::sync::Arc::new(nodes);
         let row = match kind {
             "cloud" => {
                 let h = rest.first().and_then(|h| u64::from_str_radix(h, 16).ok()).unwrap_or(0);
-                ranked.into_iter().find(|c| c.0.value() == h).map(|c| CloudRow::new(CloudArea::Cloud, c.1, c.2, c.3, nodes.clone()))
+                ranked.into_iter().find(|c| c.0.value() == h).map(|c| CloudRow::new(CloudArea::Cloud, c.1, c.2, c.3, nodes.clone()).with_classes(c.4.map(|c| c.to_vec())))
             }
             _ => {
                 let v: Vec<f64> = rest.iter().filter_map(|v| v.parse().ok()).collect();
                 let area: Vec<[f64; 2]> = v.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
                 (area.len() >= 3).then(|| {
-                    let (points, ranks): (Vec<[f64; 3]>, Vec<(u32, u32)>) = ranked
-                        .into_iter()
-                        .flat_map(|c| c.2.into_iter().zip(c.3).filter(|(p, _)| crate::modules::civil::surface_pick::inside(&area, [p[0], p[1]])))
-                        .unzip();
+                    // A point of a cloud without classes has none: the row
+                    // then has no classes at all.
+                    let all_classed = ranked.iter().all(|c| c.4.is_some());
+                    let (mut points, mut ranks, mut classes) = (Vec::new(), Vec::new(), Vec::new());
+                    for c in ranked {
+                        for (k, (p, r)) in c.2.into_iter().zip(c.3).enumerate() {
+                            if crate::modules::civil::surface_pick::inside(&area, [p[0], p[1]]) {
+                                points.push(p);
+                                ranks.push(r);
+                                classes.push(c.4.as_ref().map_or(0, |c| c[k]));
+                            }
+                        }
+                    }
                     let kind = match kind {
                         "Window" => CloudArea::Window,
                         "Polygon" => CloudArea::Polygon,
                         _ => CloudArea::Polyline,
                     };
-                    CloudRow::new(kind, String::new(), points, ranks, nodes.clone())
+                    CloudRow::new(kind, String::new(), points, ranks, nodes.clone()).with_classes(all_classed.then_some(classes))
                 })
             }
         };
@@ -373,6 +382,8 @@ impl OpenCADStudio {
             self.open_create_surface(Purpose::PointCloud);
         }
         if let Some(w) = self.dialogs.surface_dialogs.create.as_mut() {
+            let mut row = row;
+            row.set_ground_only(w.filter == CloudFilter::Ground);
             w.cloud.rows.push(row);
         }
         self.active_modal = Some(ModalKind::CreateSurface);
@@ -451,16 +462,20 @@ impl OpenCADStudio {
             .filter_map(|e| arch_entity(e).filter(|a| a.dxf_name == "AECC_CORRIDOR").and_then(|a| a.corridor_definition()))
             .flat_map(|d| d.surfaces)
             .collect();
-        let rows: Vec<(String, bool, String, String, u64)> = doc
+        let mut rows: Vec<(String, bool, String, String, u64)> = doc
             .entities()
             .filter_map(|e| {
                 let a = arch_entity(e).filter(|a| a.dxf_name == "AECC_TIN_SURFACE")?;
-                let (defs, _) = a.tin_definitions()?;
-                let corridor = defs.iter().find(|d| matches!(d.operation, c3d::TinOperation::CorridorSurface(_)))?.sources.first().copied()?;
-                corridors.iter().any(|c| c.value() == corridor).then_some(())?;
                 // Measured: the corridor surface's style and render material
                 // (its corridor's definition), not the TIN surface's own.
                 let def = defined.iter().find(|d| d.surface == e.common().handle.value());
+                let made = |defs: Vec<c3d::TinDefinition>| {
+                    let source = defs.iter().find(|d| matches!(d.operation, c3d::TinOperation::CorridorSurface(_)))?.sources.first().copied()?;
+                    corridors.iter().any(|c| c.value() == source).then_some(())
+                };
+                if def.is_none() {
+                    made(a.tin_definitions()?.0)?;
+                }
                 let style = def.map(|d| d.style).filter(|h| *h != 0).or_else(|| a.typed_handles().last().map(|r| r.0));
                 let style = style.and_then(|s| styles.iter().find(|x| x.1 == s)).map_or_else(String::new, |s| s.0.clone());
                 let material = match def.map(|d| d.render_material).filter(|h| *h != 0).and_then(|h| doc.objects.get(&Handle::new(h))) {
@@ -470,6 +485,11 @@ impl OpenCADStudio {
                 Some((surface_name(a), true, style, material, e.common().handle.value()))
             })
             .collect();
+        // Those only a corridor made here defines: no object to copy the
+        // style from.
+        let plain = c3d::default_surface_style(doc).and_then(|h| styles.iter().find(|s| s.1 == h.value())).map_or_else(String::new, |s| s.0.clone());
+        let loose = crate::entities::corridor::unplaced_surfaces(doc).into_iter();
+        rows.extend(loose.map(|(name, _)| (name, true, plain.clone(), "ByLayer".to_string(), 0)));
         if rows.is_empty() {
             self.command_line.push_output(&crate::t!("No Corridor Surface exists to create."));
             return;
@@ -578,6 +598,7 @@ impl OpenCADStudio {
             M::Filter(f) => {
                 if let Some(w) = self.dialogs.surface_dialogs.create.as_mut() {
                     w.filter = f;
+                    w.cloud.rows.iter_mut().for_each(|r| r.set_ground_only(f == CloudFilter::Ground));
                 }
             }
             M::CloudRowPick(k) => {
@@ -869,7 +890,7 @@ impl OpenCADStudio {
 
     /// The layer `name` (made when missing, as the application makes the
     /// object layer); `false` when it cannot be made.
-    pub(super) fn ensure_layer(&mut self, i: usize, name: &str) -> bool {
+    pub(in crate::app) fn ensure_layer(&mut self, i: usize, name: &str) -> bool {
         let doc = &mut self.tabs[i].scene.session.document;
         if doc.layers.get(name).is_some() {
             return true;
@@ -1081,7 +1102,7 @@ impl OpenCADStudio {
                 // without the nodes the command's elevation limits leave out.
                 let kept = c3d::dem_grid(doc, &grid);
                 if let Some(document::EntityType::Extended(x)) = doc.get_entity(h) {
-                    if let document::entities::ExtendedEntityData::Arch(data) = &x.data {
+                    if let document::entities::ExtendedEntityData::Civil(data) = &x.data {
                         crate::entities::civil::register_file_grid(data, kept);
                     }
                 }
@@ -1201,7 +1222,7 @@ impl OpenCADStudio {
             }
         };
         let (Some(source), Some((polygon, _))) = (w.source.and_then(|k| w.surfaces.get(k)), w.area.as_ref()) else { return Task::none() };
-        let Some(tin) = self.tabs[i].scene.session.document.get_entity(Handle::new(source.1)).and_then(arch_entity).and_then(|a| a.tin_surface()) else {
+        let Some(tin) = crate::entities::civil::current_tin(&self.tabs[i].scene.session.document, Handle::new(source.1)) else {
             fail(self, crate::t!("Error creating surface").into_owned());
             return Task::none();
         };
@@ -1340,7 +1361,11 @@ impl OpenCADStudio {
             let doc = &self.tabs[i].scene.session.document;
             let taken: Vec<String> = surfaces(doc).into_iter().map(|s| s.0).collect();
             let new_name = numbered(&name, &taken);
-            let tin = doc.get_entity(Handle::new(source)).and_then(arch_entity).and_then(|a| a.tin_surface()).filter(|t| !t.triangles.is_empty());
+            let tin = match source {
+                0 => crate::entities::corridor::unplaced_surfaces(doc).into_iter().find(|s| s.0 == name).map(|s| s.1),
+                h => crate::entities::civil::current_tin(doc, Handle::new(h)),
+            };
+            let tin = tin.filter(|t| !t.triangles.is_empty());
             // The render material shown on the card (the corridor surface's
             // own unless changed there); ByLayer leaves the surface's.
             let material = doc.objects.iter().find_map(|(h, o)| match o {
@@ -1475,9 +1500,14 @@ mod tests {
     }
 }
 
-/// Every point cloud of the drawing: its handle, name and all the points
-/// its scan file holds, placed through the cloud's origin and axes.
-fn cloud_points(doc: &document::Document) -> Vec<(Handle, String, Vec<[f64; 3]>, Vec<crate::scene::model::point_cloud::OctreeNode>)> {
+/// A point cloud of the drawing: its handle, name, all the points its scan
+/// file holds (placed through the cloud's origin and axes), its octree nodes,
+/// and the class of every point when its file has them or POINTCLOUDCLASSIFY
+/// found them.
+pub(in crate::app) type CloudOfDrawing = (Handle, String, Vec<[f64; 3]>, Vec<crate::scene::model::point_cloud::OctreeNode>, Option<std::sync::Arc<Vec<u8>>>);
+
+/// Every point cloud of the drawing (see [`CloudOfDrawing`]).
+pub(in crate::app) fn cloud_points(doc: &document::Document) -> Vec<CloudOfDrawing> {
     use crate::scene::model::point_cloud;
     doc.entities()
         .filter_map(|e| match e {
@@ -1488,7 +1518,9 @@ fn cloud_points(doc: &document::Document) -> Vec<(Handle, String, Vec<[f64; 3]>,
             _ => None,
         })
         .map(|(h, d)| {
-            let cloud = point_cloud::resolve_source(doc, d).and_then(|path| point_cloud::cached(&path).or_else(|| point_cloud::load(&path)));
+            let source = point_cloud::resolve_source(doc, d);
+            let cloud = source.as_ref().and_then(|path| point_cloud::cached(path).or_else(|| point_cloud::load(path)));
+            let classes = source.as_ref().zip(cloud.as_ref()).and_then(|(path, c)| point_cloud::classes::of(path, c)).map(|c| c.values);
             let (o, a) = (d.ucs_origin, [d.ucs_x_direction, d.ucs_y_direction, d.ucs_z_direction]);
             // The octree nodes, their edges placed with the cloud's scale.
             let nodes = cloud
@@ -1506,7 +1538,7 @@ fn cloud_points(doc: &document::Document) -> Vec<(Handle, String, Vec<[f64; 3]>,
                         .collect()
                 })
                 .unwrap_or_default();
-            (h, d.name.clone(), points, nodes)
+            (h, d.name.clone(), points, nodes, classes)
         })
         .collect()
 }

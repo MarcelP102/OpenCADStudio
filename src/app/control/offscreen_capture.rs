@@ -323,11 +323,7 @@ fn resolve_extents_bounds(
     if target_layout == "Model" {
         if let Some((min, max)) = scene
             .visible_block_bounds(scene.model_space_block_handle())
-            .or_else(|| {
-                scene
-                    .model_space_extents()
-                    .map(|(a, b)| (a.as_dvec3(), b.as_dvec3()))
-            })
+            .or_else(|| scene.model_space_extents())
         {
             if min.is_finite() && max.is_finite() {
                 return pad_bounds(min.x, min.y, max.x, max.y, 0.03);
@@ -1395,6 +1391,7 @@ pub(in crate::app) fn shaded_viewport_rasters(
                     clips: vec![clip],
                     raster_fade: 0,
                     region_adjustments: None,
+                    underlay_page: None,
                 },
                 edges,
             });

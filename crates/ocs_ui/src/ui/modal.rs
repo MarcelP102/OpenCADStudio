@@ -112,11 +112,14 @@ impl Widget<Message, Theme, Renderer> for Intrinsic<'_> {
             renderer,
             &measure_limits,
         );
+        // Whole pixels: a rounding error between the two passes would give
+        // the fill copy a scroll bar for content that fits.
+        let natural = Size::new(measured.size().width.ceil(), measured.size().height.ceil());
         let size = Size::new(
-            (measured.size().width + self.extra.x)
+            (natural.width + self.extra.x)
                 .max(self.min.width)
                 .min(limits.max().width),
-            (measured.size().height + self.extra.y)
+            (natural.height + self.extra.y)
                 .max(self.min.height)
                 .min(limits.max().height),
         );
@@ -274,6 +277,7 @@ pub fn focus_step<T: Send + 'static>(within: iced::widget::Id, forward: bool) ->
         current: 0,
         total: 0,
         focused: None,
+        reached: None,
     };
     iced_runtime::task::effect(iced_runtime::Action::widget(scope(within, step)))
 }
@@ -353,8 +357,9 @@ impl iced::advanced::widget::Operation<serde_json::Value> for Inspect {
 }
 
 /// A focus step in two passes: the first counts the fields and finds the
-/// focused one, the second moves the focus. iced's own `focus_next` does not
-/// wrap (after the last field no field has the focus).
+/// focused one, the second moves the focus; [`SelectReached`] then selects
+/// what a text field holds, so that typing replaces it. iced's own
+/// `focus_next` does not wrap (after the last field no field has the focus).
 #[derive(Clone, Copy)]
 struct TabStep {
     forward: bool,
@@ -363,6 +368,8 @@ struct TabStep {
     current: usize,
     total: usize,
     focused: Option<usize>,
+    /// Where the control stands that got the focus.
+    reached: Option<iced::Rectangle>,
 }
 
 impl<T: Send + 'static> iced::advanced::widget::Operation<T> for TabStep {
@@ -373,7 +380,7 @@ impl<T: Send + 'static> iced::advanced::widget::Operation<T> for TabStep {
     fn focusable(
         &mut self,
         _id: Option<&iced::widget::Id>,
-        _bounds: iced::Rectangle,
+        bounds: iced::Rectangle,
         state: &mut dyn iced::advanced::widget::operation::Focusable,
     ) {
         if self.counting {
@@ -392,6 +399,7 @@ impl<T: Send + 'static> iced::advanced::widget::Operation<T> for TabStep {
         };
         if self.current == target {
             state.focus();
+            self.reached = Some(bounds);
         } else if state.is_focused() {
             state.unfocus();
         }
@@ -408,7 +416,33 @@ impl<T: Send + 'static> iced::advanced::widget::Operation<T> for TabStep {
                 ..*self
             }))
         } else {
-            Outcome::None
+            match self.reached {
+                Some(bounds) => Outcome::Chain(Box::new(SelectReached { bounds })),
+                None => Outcome::None,
+            }
+        }
+    }
+}
+
+/// The last pass of a [`TabStep`]: selects all of the text field that stands
+/// at `bounds`. Any other control there is left alone.
+struct SelectReached {
+    bounds: iced::Rectangle,
+}
+
+impl<T: Send + 'static> iced::advanced::widget::Operation<T> for SelectReached {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation<T>)) {
+        operate(self);
+    }
+
+    fn text_input(
+        &mut self,
+        _id: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        state: &mut dyn iced::advanced::widget::operation::TextInput,
+    ) {
+        if bounds == self.bounds {
+            state.select_all();
         }
     }
 }
@@ -471,7 +505,7 @@ pub fn discard_guard<'a>(
                     .padding([5, 14])
                     .style(crate::ui::style::form::neutral_button),
                 button(iced::widget::text(crate::t!("Keep editing")).size(12))
-                    .on_press(on_keep)
+                    .on_press(crate::ui::style::form::on_enter(on_keep))
                     .padding([5, 14])
                     .style(crate::ui::style::form::accent_button),
             ]
@@ -892,3 +926,20 @@ mod modal_tab_tests;
 #[cfg(test)]
 #[path = "modal_tab_controls_tests.rs"]
 mod modal_tab_controls_tests;
+
+/// Content of a fraction of a pixel more than a whole one still fits.
+#[cfg(test)]
+#[test]
+fn a_dialog_is_measured_in_whole_pixels() {
+    use iced::widget::{container, space};
+    let shown = iced::widget::Id::unique();
+    let dialog = intrinsic(
+        space().width(100.4).height(20.2),
+        container(space()).id(shown.clone()).width(Length::Fill).height(Length::Fill),
+        Size::new(500.0, 500.0),
+        Vector::ZERO,
+    );
+    let mut ui = iced_test::simulator::Simulator::with_size(iced::Settings::default(), (500.0, 500.0), dialog);
+    let bounds = ui.find(shown).expect("the content").bounds();
+    assert_eq!((bounds.width, bounds.height), (101.0, 21.0));
+}

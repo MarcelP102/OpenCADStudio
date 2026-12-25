@@ -959,7 +959,8 @@ impl NurbsCurve3 {
         points
     }
 
-    /// Samples by maximum tangent rotation, in radians.
+    /// Samples by maximum tangent rotation, in radians, no chord farther from
+    /// the curve than [`crate::tessellation::spline_deviation`].
     pub fn tessellate_angle(&self, max_angle: f64) -> Vec<[f64; 3]> {
         let max_angle = crate::tessellation::angle(max_angle);
         let (from, to) = self.domain();
@@ -970,14 +971,21 @@ impl NurbsCurve3 {
             }
         }
         boundaries.push(to);
+        let deviation = crate::tessellation::spline_deviation(&self.control_points);
         let mut points = vec![self.point_at_knot(from)];
-        let widths = || boundaries.windows(2).map(|pair| pair[1] - pair[0]);
+        let widest = crate::tessellation::widest_span(&boundaries);
         for pair in boundaries.windows(2) {
-            if crate::tessellation::sliver_span(pair[1] - pair[0], widths()) {
+            if crate::tessellation::crossed_by_chord(
+                |knot| self.point_at_knot(knot),
+                pair[0],
+                pair[1],
+                widest,
+                deviation,
+            ) {
                 points.push(self.point_at_knot(pair[1]));
                 continue;
             }
-            self.refine_angle(pair[0], pair[1], max_angle, 0, &mut points);
+            self.refine_angle(pair[0], pair[1], max_angle, deviation, 0, &mut points);
         }
         points
     }
@@ -987,17 +995,25 @@ impl NurbsCurve3 {
         from: f64,
         to: f64,
         max_angle: f64,
+        deviation: f64,
         depth: u32,
         out: &mut Vec<[f64; 3]>,
     ) {
         const MAX_DEPTH: u32 = 16;
         let directions = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
             .map(|unit| self.tangent_at_knot(from + (to - from) * unit));
-        let split = depth < 2 || crate::tessellation::max_direction_angle(&directions) > max_angle;
+        let split = depth < 2
+            || crate::tessellation::max_direction_angle(&directions) > max_angle
+            || crate::tessellation::leaves_chord(
+                |knot| self.point_at_knot(knot),
+                from,
+                to,
+                deviation,
+            );
         if split && depth < MAX_DEPTH {
             let middle = 0.5 * (from + to);
-            self.refine_angle(from, middle, max_angle, depth + 1, out);
-            self.refine_angle(middle, to, max_angle, depth + 1, out);
+            self.refine_angle(from, middle, max_angle, deviation, depth + 1, out);
+            self.refine_angle(middle, to, max_angle, deviation, depth + 1, out);
         } else {
             out.push(self.point_at_knot(to));
         }
@@ -1706,6 +1722,36 @@ mod tests {
                     < 1e-9
             );
         }
+    }
+
+    #[test]
+    fn a_short_part_joined_to_a_long_spline_keeps_its_shape() {
+        // Knots a chord length apart on one side, 0 and 1 on the other.
+        let long = NurbsCurve3::interpolate_fit(
+            &[[0.0, 0.0, 0.0], [2_500.0, 900.0, 0.0], [5_000.0, 0.0, 0.0]],
+            None,
+            None,
+            Parameterization::Chord,
+        )
+        .unwrap();
+        let short = NurbsCurve3::new_strict(
+            3,
+            vec![
+                [5_000.0, 0.0, 0.0],
+                [5_500.0, -300.0, 0.0],
+                [5_600.0, -900.0, 0.0],
+                [5_000.0, -1_200.0, 0.0],
+            ],
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let joined = crate::space::source_join::join_nurbs_curves(&long, &short, 1e-4).unwrap();
+        let points = joined.tessellate_angle(crate::tessellation::DEFAULT_ANGLE);
+        let bulge = |points: &[[f64; 3]]| points.iter().map(|point| point[0]).fold(0.0, f64::max);
+        let alone = bulge(&short.tessellate_angle(crate::tessellation::DEFAULT_ANGLE));
+        assert!(alone > 5_400.0);
+        assert!((bulge(&points) - alone).abs() < 1.0, "{}", bulge(&points));
     }
 
     #[test]

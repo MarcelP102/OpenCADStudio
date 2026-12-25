@@ -16,10 +16,12 @@ mod attman;
 mod block_cmdline;
 mod blocks;
 mod bscale;
+mod xlayer;
 pub(crate) mod blockvars;
 #[cfg(test)]
 mod celweight_tests;
 pub(crate) mod center_vars;
+pub(crate) mod default_vars;
 pub(crate) mod purge;
 #[cfg(test)]
 mod hatch_panel_typed_tests;
@@ -37,6 +39,10 @@ mod sysvar_handler_units_tests;
 mod typed_args_tests;
 #[cfg(test)]
 mod typed_prompt_args_tests;
+#[cfg(test)]
+mod refused_input_tests;
+#[cfg(test)]
+mod drafting_aid_tests;
 #[cfg(test)]
 mod typed_setvar_tests;
 #[cfg(test)]
@@ -59,17 +65,27 @@ mod bvisibility;
 mod count;
 mod cui_files;
 #[cfg(test)]
+mod audit_erased_tests;
+#[cfg(test)]
 mod cutbase_tests;
 mod dash;
 mod dash_group;
 mod dgn_import;
 mod geometry_cleanup;
 mod quick_profile;
+mod quick_profile_bodies;
+mod quick_profile_steps;
 mod surface_explorer;
 #[cfg(test)]
 mod surface_explorer_tests;
 #[cfg(test)]
 mod quick_profile_tests;
+#[cfg(test)]
+mod quick_profile_clouds_tests;
+#[cfg(test)]
+mod quick_profile_bodies_tests;
+#[cfg(test)]
+mod quick_profile_steps_tests;
 #[cfg(test)]
 mod geometry_cleanup_tests;
 mod ifc_plan;
@@ -86,6 +102,10 @@ mod massprop_units_tests;
 mod named_selection_reveal_tests;
 #[cfg(test)]
 mod named_selection_unhide_tests;
+mod dim_text_side;
+mod keynotes;
+#[cfg(test)]
+mod keynotes_tests;
 mod named_selections;
 mod named_selections_palette;
 #[cfg(test)]
@@ -109,10 +129,12 @@ mod draw;
 pub(crate) mod extraction_eval;
 mod field;
 mod fileops;
+pub(in crate::app) use fileops::is_undo_option;
 mod group_display;
 mod hatch_dialogs;
 mod hatch_tab;
 mod image_tab;
+mod layout_tab;
 mod hatch_vars;
 mod modemacro;
 mod layer_variable;
@@ -126,9 +148,17 @@ mod shrink_wrap;
 mod surface_list;
 pub(in crate::app) mod composite_surface;
 mod conform_surface;
+pub(crate) mod change_elevation;
+mod corridor_panels;
+pub(crate) mod section_volumes;
+pub(crate) mod pointcloud_classify;
+pub(crate) mod stockpile_volume;
 mod surface_offset;
+mod cutfill_map;
 mod conform_drainage;
 mod conform_string;
+pub(in crate::app) mod extend_grade;
+pub(in crate::app) mod alignment_report;
 mod mc_export;
 mod review_notes;
 mod conform_point;
@@ -140,6 +170,9 @@ pub(in crate::app) fn units_mm(insertion_units: i16) -> f64 {
 pub(crate) mod alignment_import;
 mod import_points;
 pub(in crate::app) mod string_name;
+mod property_sets;
+#[cfg(test)]
+mod property_sets_tests;
 mod process_linework;
 pub(super) mod point_tools;
 mod point_table;
@@ -191,6 +224,9 @@ mod workspace_cmd;
 pub(in crate::app) use user_commands::UserRun;
 mod view;
 mod view_presets;
+mod viewport_areas;
+#[cfg(test)]
+mod viewport_areas_tests;
 mod xclip;
 mod xref_attach;
 
@@ -651,6 +687,7 @@ impl OpenCADStudio {
     fn dispatch_command_inner(&mut self, cmd: &str, allow_suggest: bool) -> Task<Message> {
         #[cfg(not(target_arch = "wasm32"))]
         self.finish_deferred_meshes_before(cmd);
+        self.finish_drawing_views_before(cmd);
         self.try_dispatch_command(cmd, allow_suggest)
             .unwrap_or_else(|| {
                 self.command_line
@@ -1072,7 +1109,9 @@ impl OpenCADStudio {
         // the single place that decides; `on_ribbon_tool_click` defers to it
         // rather than keeping a second, blunter copy (#388, #389).
         if self.tabs[i].is_start && !start_allowed(strip_command_prefixes(cmd).unwrap_or(cmd)) {
-            self.command_line.push_info(
+            // An error: a script or a program that sent the command has to
+            // learn that it did not run.
+            self.command_line.push_error(
                 crate::t!("No drawing open. Use NEW or OPEN to start a drawing.").as_ref(),
             );
             return Some(Task::none());
@@ -1266,6 +1305,16 @@ impl OpenCADStudio {
             Task::none()
         }
     }
+}
+
+/// The command a line starts, in capitals and without its prefixes (`_`, `.`, `-`, `+`).
+pub(in crate::app) fn command_word(line: &str) -> String {
+    line.trim()
+        .trim_start_matches(['_', '.', '-', '+'])
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase()
 }
 
 /// Commands that toggle a drafting aid and nothing else.
@@ -1626,10 +1675,21 @@ inventory::submit!(crate::command::CommandRegistration {
         "PERSPECTIVE",
         "GRIDMODE",
         "GRIDUNIT",
+        "SNAPMODE",
+        "SNAPUNIT",
+        "SNAPTYPE",
+        "SNAPISOPAIR",
+        "POLARANG",
+        "FACETRES",
         "QPMODE",
         "QPLOCATION",
         "ZOOMWHEEL",
         "PLANLOCK",
+        "LINETYPE3DPLINE",
+        "LWDEFAULT",
+        "REBUILD2DCV",
+        "REBUILD2DDEGREE",
+        "REBUILD2DOPTION",
         "MBUTTONPAN",
         "ZOOMFACTOR",
         "SHORTCUTMENU",
@@ -1736,6 +1796,8 @@ inventory::submit!(crate::command::CommandRegistration {
         "VPCONTROL",
         "OSNAPZ",
         "PROJMODE",
+        "DYNDIGRIP",
+        "DYNDIVIS",
         "SELECTSIMILARMODE",
         "UCSDETECT",
         "SURFACEASSOCIATIVITY",
@@ -2501,6 +2563,43 @@ mod stretch_preselection_tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app
+    }
+
+    #[test]
+    fn narrow_crossing_at_survey_coordinates_only_stretches_the_picked_end() {
+        let mut app = fresh();
+        let i = app.active_tab;
+        let start = DVec3::new(6_517_635.8866, 6_568_362.4997, 0.0);
+        let end = start + DVec3::new(2.51, 0.29, 0.0);
+        let line =
+            document::EntityType::Line(Line::from_coords(start.x, start.y, 0.0, end.x, end.y, 0.0));
+        let handle = app.tabs[i].scene.add_entity(line);
+        app.tabs[i].scene.select_entities(&[handle]);
+        app.tabs[i].last_crossing_window = Some((
+            [start.x - 0.04, start.y - 0.04],
+            [start.x + 0.04, start.y + 0.04],
+        ));
+        let _ = app.dispatch_command("STRETCH");
+        let target = start + DVec3::new(0.12, 0.16, 0.0);
+        let tab = &mut app.tabs[i];
+        let cmd = tab.active_cmd.as_mut().unwrap();
+        cmd.on_point(start);
+        let preview = cmd
+            .preview_extras_mut()
+            .unwrap()
+            .preview_entities(&tab.scene.session.document, target);
+        let check = |entity: &document::EntityType| {
+            let document::EntityType::Line(line) = entity else {
+                panic!("expected line");
+            };
+            assert_eq!(line.start, Vector3::new(target.x, target.y, 0.0));
+            assert_eq!(line.end, Vector3::new(end.x, end.y, 0.0));
+        };
+        check(&preview[0]);
+        let result = cmd.on_point(target);
+        let _ = app.apply_cmd_result(result);
+        let document = &app.tabs[i].scene.session.document;
+        check(document.get_entity(handle).unwrap());
     }
 
     #[test]

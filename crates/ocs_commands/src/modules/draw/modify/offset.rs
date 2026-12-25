@@ -1,12 +1,12 @@
 // Offset tool — ribbon definition + interactive command.
 //
 // Command:  OFFSET (O)
-//   OFFSET: Creates a parallel copy of an object (line, arc, circle,
-//   or lwpolyline) at a specified distance on the chosen side.
+//   OFFSET: Creates a parallel copy of a curve at a specified distance
+//   on the chosen side.
 //
 //   Steps:
 //     1. Text input: "Specify offset distance <last>:" → enter float or Enter for default
-//     2. Pick object to offset (Line, Arc, Circle, LwPolyline)
+//     2. Pick an object supported by is_offsettable.
 //     3. Pick a point on the side to offset toward, or choose Multiple
 //        to keep offsetting the newly created result at the same distance
 //
@@ -20,12 +20,12 @@ use document::entities::{
     Arc as ArcEnt, Circle as CircleEnt, Ellipse as EllipseEnt, Line as LineEnt, LwPolyline,
     Spline as SplineEnt, XLine as XLineEnt,
 };
-use document::types::Vector3;
+use document::types::{Vector2, Vector3};
 use document::{EntityType, Handle};
 // Polyline offsetting, and the angle normalisation that goes with it, come
 // from the kernel; only the entity conversion stays here.
 use crate::t;
-use glam::{DVec3, Vec3};
+use glam::DVec3;
 use ocs_geom::geom2d::{
     offset_polyline_with_gap, Polyline as KernelPolyline, PolylineVertex as KernelVertex,
 };
@@ -35,12 +35,13 @@ use crate::modules::draw::defaults;
 use crate::scene::model::wire_model::WireModel;
 
 use super::entity_index::ModifyEntityIndex;
+use super::geom::entity_wire_pts;
 
 // ── Ribbon definition ──────────────────────────────────────────────────────
 
 // ── Line offset ────────────────────────────────────────────────────────────
 
-fn offset_line(l: &LineEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_line(l: &LineEnt, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     let dx = l.end.x - l.start.x;
     let dy = l.end.y - l.start.y;
     let len = (dx * dx + dy * dy).sqrt();
@@ -51,8 +52,8 @@ fn offset_line(l: &LineEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
     let nx = -dy / len; // left-perpendicular
     let ny = dx / len;
 
-    let vx = side_pt.x as f64 - l.start.x;
-    let vy = side_pt.y as f64 - l.start.y;
+    let vx = side_pt.x - l.start.x;
+    let vy = side_pt.y - l.start.y;
     let cross = dx * vy - dy * vx;
     let sign = if cross >= 0.0 { 1.0 } else { -1.0 };
 
@@ -72,14 +73,14 @@ fn offset_line(l: &LineEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
 // A parallel line of the same kind: same direction, base point shifted
 // perpendicular by `dist` toward the side the cursor is on. (#296, #2969)
 
-fn shifted_base(base: Vector3, direction: Vector3, dist: f64, side_pt: Vec3) -> Option<Vector3> {
+fn shifted_base(base: Vector3, direction: Vector3, dist: f64, side_pt: DVec3) -> Option<Vector3> {
     let (dx, dy) = (direction.x, direction.y);
     let len = (dx * dx + dy * dy).sqrt();
     if len < 1e-12 {
         return None;
     }
     let (nx, ny) = (-dy / len, dx / len); // left-perpendicular
-    let cross = dx * (side_pt.y as f64 - base.y) - dy * (side_pt.x as f64 - base.x);
+    let cross = dx * (side_pt.y - base.y) - dy * (side_pt.x - base.x);
     let sign = if cross >= 0.0 { 1.0 } else { -1.0 };
     Some(Vector3::new(
         base.x + sign * nx * dist,
@@ -88,14 +89,14 @@ fn shifted_base(base: Vector3, direction: Vector3, dist: f64, side_pt: Vec3) -> 
     ))
 }
 
-fn offset_xline(x: &XLineEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_xline(x: &XLineEnt, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     let mut new_x = x.clone();
     new_x.common.handle = Handle::NULL;
     new_x.base_point = shifted_base(x.base_point, x.direction, dist, side_pt)?;
     Some(EntityType::XLine(new_x))
 }
 
-fn offset_ray(r: &document::entities::Ray, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_ray(r: &document::entities::Ray, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     let mut new_r = r.clone();
     new_r.common.handle = Handle::NULL;
     new_r.base_point = shifted_base(r.base_point, r.direction, dist, side_pt)?;
@@ -104,9 +105,9 @@ fn offset_ray(r: &document::entities::Ray, dist: f64, side_pt: Vec3) -> Option<E
 
 // ── Circle offset ──────────────────────────────────────────────────────────
 
-fn offset_circle(c: &CircleEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_circle(c: &CircleEnt, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     let plane = crate::entities::curve::circle_curve(c).plane;
-    let [px, py] = plane.project(side_pt.as_dvec3().to_array())?;
+    let [px, py] = plane.project(side_pt.to_array())?;
     let dc = ((px - c.center.x).powi(2) + (py - c.center.y).powi(2)).sqrt();
 
     let new_r = if dc < c.radius {
@@ -126,9 +127,9 @@ fn offset_circle(c: &CircleEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> 
 
 // ── Arc offset ─────────────────────────────────────────────────────────────
 
-fn offset_arc(a: &ArcEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_arc(a: &ArcEnt, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     let plane = crate::entities::curve::arc_curve(a).plane;
-    let [px, py] = plane.project(side_pt.as_dvec3().to_array())?;
+    let [px, py] = plane.project(side_pt.to_array())?;
     let dc = ((px - a.center.x).powi(2) + (py - a.center.y).powi(2)).sqrt();
 
     let new_r = if dc < a.radius {
@@ -159,7 +160,7 @@ fn offset_arc(a: &ArcEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
 /// topology pass. Coordinates are translated and divided by `dist`, so the
 /// offset passed to the algorithm is always ±1. This avoids fixed-epsilon
 /// failures on tiny drawings and on UTM-scale coordinates.
-fn offset_lwpolylines(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Vec<EntityType> {
+fn offset_lwpolylines(p: &LwPolyline, dist: f64, side_pt: DVec3) -> Vec<EntityType> {
     let Some(p) = lwpolyline_world_xy(p) else {
         return Vec::new();
     };
@@ -180,18 +181,28 @@ fn offset_lwpolylines(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Vec<EntityTyp
         2 => ocs_geom::geom2d::OffsetGap::Chamfer,
         _ => ocs_geom::geom2d::OffsetGap::Extend,
     };
-    offset_polyline_with_gap(&source, dist, [side_pt.x as f64, side_pt.y as f64], gap)
+    let varying = p
+        .vertices
+        .iter()
+        .any(|v| v.start_width != 0.0 || v.end_width != 0.0);
+    offset_polyline_with_gap(&source, dist, [side_pt.x, side_pt.y], gap)
         .into_iter()
         .map(|result| {
             let mut new_polyline = p.clone();
             new_polyline.common.handle = Handle::NULL;
             new_polyline.is_closed = result.closed;
+            let next = |i: usize| (i + 1) % result.vertices.len();
             new_polyline.vertices = result
                 .vertices
                 .iter()
-                .map(|vertex| {
+                .enumerate()
+                .map(|(i, vertex)| {
                     let mut output = LwVertex::from_coords(vertex.position[0], vertex.position[1]);
                     output.bulge = vertex.bulge;
+                    if varying && (result.closed || i + 1 < result.vertices.len()) {
+                        [output.start_width, output.end_width] =
+                            offset_widths(&p, output.location, result.vertices[next(i)].position, vertex.bulge);
+                    }
                     output
                 })
                 .collect();
@@ -200,8 +211,65 @@ fn offset_lwpolylines(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Vec<EntityTyp
         .collect()
 }
 
+/// The widths of the offset segment `a`→`b`: those of the source segment it
+/// runs along, turned round when it runs the other way. A segment the offset
+/// added round a corner has the width of that corner.
+fn offset_widths(source: &LwPolyline, a: Vector2, b: [f64; 2], bulge: f64) -> [f64; 2] {
+    let (a, b) = (glam::DVec2::new(a.x, a.y), glam::DVec2::from(b));
+    // The point halfway along: the sagitta is half the chord times the bulge.
+    let mid = (a + b) * 0.5 - (b - a).perp() * 0.5 * bulge;
+    let count = source.vertices.len();
+    let edges = if source.is_closed { count } else { count.saturating_sub(1) };
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for i in 0..edges {
+        let (from, to) = (&source.vertices[i], &source.vertices[(i + 1) % count]);
+        let p = glam::DVec2::new(from.location.x, from.location.y);
+        let q = glam::DVec2::new(to.location.x, to.location.y);
+        if p == q {
+            continue;
+        }
+        // How far along the segment a point lies, 0 to 1, and its distance.
+        let along = |point: glam::DVec2| {
+            if from.bulge.abs() < 1e-9 || !from.bulge.is_finite() {
+                let t = ((point - p).dot(q - p) / (q - p).length_squared()).clamp(0.0, 1.0);
+                return (t, point.distance(p.lerp(q, t)));
+            }
+            let quarter = (1.0 - from.bulge * from.bulge) / (4.0 * from.bulge);
+            let center = (p + q) * 0.5 + (q - p).perp() * quarter;
+            let sweep = 4.0 * from.bulge.atan();
+            let turn = ((p - center).angle_to(point - center) * sweep.signum())
+                .rem_euclid(std::f64::consts::TAU);
+            if turn <= sweep.abs() {
+                let gap = point.distance(center) - p.distance(center);
+                (turn / sweep.abs(), gap.abs())
+            } else if point.distance(p) <= point.distance(q) {
+                (0.0, point.distance(p))
+            } else {
+                (1.0, point.distance(q))
+            }
+        };
+        let distance = along(mid).1;
+        if best.as_ref().is_some_and(|(nearest, _)| distance >= nearest - 1e-9 * nearest.abs()) {
+            continue;
+        }
+        let (start, end) = (along(a).0, along(b).0);
+        let widths = [from.start_width, from.end_width];
+        best = Some((
+            distance,
+            if (start - end).abs() < 1e-6 {
+                [widths[0] + (widths[1] - widths[0]) * start; 2]
+            } else if start < end {
+                widths
+            } else {
+                [widths[1], widths[0]]
+            },
+        ));
+    }
+    best.map_or([0.0; 2], |(_, widths)| widths)
+}
+
 #[cfg(test)]
-fn offset_lwpolyline(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_lwpolyline(p: &LwPolyline, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     offset_lwpolylines(p, dist, side_pt).into_iter().next()
 }
 
@@ -212,14 +280,14 @@ fn offset_lwpolyline(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Option<EntityT
 // millionth of the curve's size, by the kernel. The work happens in the
 // curve's own plane, so a tilted or extruded one offsets in place.
 
-fn offset_ellipse(e: &EllipseEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_ellipse(e: &EllipseEnt, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     let source = EntityType::Ellipse(e.clone());
     let mut template = SplineEnt::new();
     template.common = e.common.clone();
     offset_curved(&source, template, dist, side_pt)
 }
 
-fn offset_spline(spl: &SplineEnt, dist: f64, side_pt: Vec3) -> Option<EntityType> {
+fn offset_spline(spl: &SplineEnt, dist: f64, side_pt: DVec3) -> Option<EntityType> {
     offset_curved(&EntityType::Spline(spl.clone()), spl.clone(), dist, side_pt)
 }
 
@@ -227,12 +295,10 @@ fn offset_curved(
     source: &EntityType,
     mut template: SplineEnt,
     dist: f64,
-    side_pt: Vec3,
+    side_pt: DVec3,
 ) -> Option<EntityType> {
     let planar = entity_curve(source)?;
-    let side = planar
-        .plane
-        .project([side_pt.x as f64, side_pt.y as f64, side_pt.z as f64])?;
+    let side = planar.plane.project(side_pt.to_array())?;
     // Left of the curve's direction of travel is the kernel's positive side.
     let curve = &planar.curve;
     let at = curve.parameter_at(side);
@@ -290,7 +356,7 @@ fn offset_curved(
 
 // ── Dispatch ───────────────────────────────────────────────────────────────
 
-pub fn compute_offsets(entity: &EntityType, dist: f64, side_pt: Vec3) -> Vec<EntityType> {
+pub fn compute_offsets(entity: &EntityType, dist: f64, side_pt: DVec3) -> Vec<EntityType> {
     match entity {
         EntityType::Line(l) => offset_line(l, dist, side_pt).into_iter().collect(),
         EntityType::Circle(c) => offset_circle(c, dist, side_pt).into_iter().collect(),
@@ -305,46 +371,39 @@ pub fn compute_offsets(entity: &EntityType, dist: f64, side_pt: Vec3) -> Vec<Ent
 }
 
 // ── Through-mode distance ─────────────────────────────────────────────────
-//
-// Nearest distance from the cursor to the entity outline, used by "through"
-// mode so the offset copy passes through the cursor. Measured against the
-// tessellated wire (point-to-segment), which approximates the perpendicular
-// distance for every supported entity type.
 
-fn perp_distance(entity: &EntityType, pt: Vec3) -> f64 {
-    closest_on_wire(entity, pt).map_or(0.0, |(_, d)| d)
+fn perp_distance(entity: &EntityType, pt: DVec3) -> f64 {
+    closest_on_curve(entity, pt).map_or(0.0, |(_, d)| d)
 }
 
-/// Nearest point of the entity outline to `pt`, and its distance.
-fn closest_on_wire(entity: &EntityType, pt: Vec3) -> Option<([f64; 2], f64)> {
-    let pts = entity_wire_pts(entity);
-    if pts.len() < 2 {
-        return None;
-    }
-    let px = pt.x as f64;
-    let py = pt.y as f64;
-    let mut best = ([px, py], f64::INFINITY);
-    for w in pts.windows(2) {
-        let ax = w[0][0] as f64;
-        let ay = w[0][1] as f64;
-        let bx = w[1][0] as f64;
-        let by = w[1][1] as f64;
-        let dx = bx - ax;
-        let dy = by - ay;
-        let len2 = dx * dx + dy * dy;
-        let t = if len2 < 1e-12 {
-            0.0
-        } else {
-            (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0)
-        };
-        let cx = ax + t * dx;
-        let cy = ay + t * dy;
-        let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-        if d < best.1 {
-            best = ([cx, cy], d);
-        }
-    }
-    Some(best)
+/// Through and signed distances use the source curve. Measuring preview
+/// chords makes the result depend on display density and clips rays/XLines.
+fn closest_on_curve(entity: &EntityType, pt: DVec3) -> Option<(DVec3, f64)> {
+    use ocs_geom::geom2d::{closest_point, Curve, Line, Ray, XLine};
+    use ocs_geom::space::PlanarCurve;
+
+    // Straight objects offset in world XY even when their Z varies.
+    // Other curves offset in their own plane, including extruded circles.
+    let xy = |v: Vector3| [v.x, v.y];
+    let source = match entity {
+        EntityType::Line(l) => PlanarCurve::flat(Curve::Line(Line {
+            start: xy(l.start),
+            end: xy(l.end),
+        })),
+        EntityType::Ray(r) => PlanarCurve::flat(Curve::Ray(Ray {
+            origin: xy(r.base_point),
+            direction: xy(r.direction),
+        })),
+        EntityType::XLine(l) => PlanarCurve::flat(Curve::XLine(XLine {
+            base: xy(l.base_point),
+            direction: xy(l.direction),
+        })),
+        _ => entity_curve(entity)?,
+    };
+    let pick = source.plane.project(pt.to_array())?;
+    let hit = closest_point(&source.curve, pick);
+    let foot = DVec3::from_array(source.plane.point_at(hit.point));
+    Some((foot, hit.distance))
 }
 
 // ── Opposite side ─────────────────────────────────────────────────────────
@@ -357,68 +416,32 @@ fn closest_on_wire(entity: &EntityType, pt: Vec3) -> Option<([f64; 2], f64)> {
 // part of a shape, it cannot cross the far wall and come back to the
 // cursor's own side.
 
-fn far_side(entity: &EntityType, pt: Vec3, dist: f64) -> Option<Vec3> {
-    let ([qx, qy], d) = closest_on_wire(entity, pt)?;
+fn far_side(entity: &EntityType, pt: DVec3, dist: f64) -> Option<DVec3> {
+    let (foot, d) = closest_on_curve(entity, pt)?;
     if d < 1e-9 {
         // On the outline itself: there is no side to be opposite to.
         return None;
     }
     let step = d.min(dist * 0.5) / d;
-    Some(Vec3::new(
-        (qx + (qx - pt.x as f64) * step) as f32,
-        (qy + (qy - pt.y as f64) * step) as f32,
-        pt.z,
-    ))
+    Some(foot + (foot - pt) * step)
 }
 
-// ── Wire preview points ─────────────────────────────────────────────────────
-
-/// Preview density, matching the figure the drawn wires use.
-const PREVIEW_SEGMENTS_PER_RADIAN: f64 = ocs_geom::geom2d::DEFAULT_SEGMENTS_PER_RADIAN;
-
-/// Preview points for an entity, from its own curve.
-///
-/// One tessellation rather than a case per type. What that case-per-type
-/// version had accumulated: an arc and a circle read their `center.x/.y` as
-/// world coordinates when the entity stores them in its OCS, so an extruded
-/// one previewed on the wrong side of the drawing; every curved kind was cut
-/// at a fixed twenty segments per radian whatever its size; and an ellipse
-/// rebuilt its own axis frame from the major axis' X and Y alone, dropping
-/// the Z the entity actually stores.
-///
-/// The narrowing to `f32` stays here rather than in the kernel: a preview
-/// wire leaves `points_low` empty and accepts the loss, while the resident
-/// render path splits the `f64` into a high/low pair instead. Only a caller
-/// knows which of the two it is.
-fn entity_wire_pts(e: &EntityType) -> Vec<[f32; 3]> {
-    // The two kinds with no finite point list of their own, so how far to run
-    // them is a decision rather than a measurement. Long enough to read as
-    // infinite at any working zoom; the committed entity renders true. A ray
-    // runs one way only.
-    const HL: f64 = 1.0e6;
-    let unbounded = match e {
-        EntityType::XLine(x) => Some((x.base_point, x.direction, -HL)),
-        EntityType::Ray(r) => Some((r.base_point, r.direction, 0.0)),
-        _ => None,
-    };
-    if let Some((base, direction, back)) = unbounded {
-        let at = |k: f64| {
-            [
-                (base.x + direction.x * k) as f32,
-                (base.y + direction.y * k) as f32,
-                (base.z + direction.z * k) as f32,
-            ]
-        };
-        return vec![at(back), at(HL)];
+/// Keep preview and placement on the same side, even when both picks
+/// would round to the same single-precision map coordinate.
+fn offsets_at(entity: &EntityType, pt: DVec3, locked: Option<f64>, flip: bool) -> Vec<EntityType> {
+    let distance = locked.unwrap_or_else(|| perp_distance(entity, pt));
+    if distance < 1e-9 {
+        return Vec::new();
     }
-    let Some(curve) = entity_curve(e) else {
-        return vec![];
+    let side = if flip {
+        let Some(opposite) = far_side(entity, pt, distance) else {
+            return Vec::new();
+        };
+        opposite
+    } else {
+        pt
     };
-    curve
-        .tessellate(PREVIEW_SEGMENTS_PER_RADIAN)
-        .into_iter()
-        .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
-        .collect::<Vec<[f32; 3]>>()
+    compute_offsets(entity, distance, side)
 }
 
 // ── Command implementation ─────────────────────────────────────────────────
@@ -454,6 +477,17 @@ thread_local! {
     static LAYER_CURRENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static THROUGH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+/// Whether OFFSET starts with Through instead of a distance (a negative
+/// OFFSETDIST).
+pub fn through_mode() -> bool {
+    THROUGH.get()
+}
+
+pub fn set_through_mode(through: bool) {
+    THROUGH.set(through);
+}
+
 thread_local! {
     /// OFFSETGAPTYPE: how a polyline offset outward closes its corner gaps
     /// (0 extend, 1 fillet, 2 chamfer); a profile setting.
@@ -609,23 +643,14 @@ impl OffsetCommand {
                 locked,
                 targets,
                 multiple,
-            } => (*locked, targets.clone(), *multiple),
+            } => (*locked, targets, *multiple),
 
             _ => return CmdResult::NeedPoint,
         };
         let per_target: Vec<(Handle, Vec<EntityType>)> = targets
             .iter()
             .filter_map(|entity| {
-                let mag = locked.unwrap_or_else(|| perp_distance(entity, pt.as_vec3()));
-                if mag < 1e-9 {
-                    return None;
-                }
-                let side = if flip {
-                    far_side(entity, pt.as_vec3(), mag)?
-                } else {
-                    pt.as_vec3()
-                };
-                let offsets = compute_offsets(entity, mag, side);
+                let offsets = offsets_at(entity, pt, locked, flip);
                 (!offsets.is_empty()).then(|| (entity.common().handle, offsets))
             })
             .collect();
@@ -665,6 +690,12 @@ impl OffsetCommand {
         } else {
             CmdResult::Edit(DocumentEdit::CommitEntities(news))
         }
+    }
+}
+
+impl crate::command::EntityPickOptions for OffsetCommand {
+    fn entity_pick_accepts_last(&self) -> bool {
+        self.needs_entity_pick()
     }
 }
 
@@ -828,6 +859,14 @@ impl CadCommand for OffsetCommand {
         matches!(self.step, Step::SelectObject { .. })
     }
 
+    fn entity_pick_options(&self) -> Option<&dyn crate::command::EntityPickOptions> {
+        Some(self)
+    }
+
+    fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
+        Some(self)
+    }
+
     fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
         let locked = match &self.step {
             Step::SelectObject { locked } => *locked,
@@ -854,7 +893,7 @@ impl CadCommand for OffsetCommand {
                 self.targets_are_sources = true;
                 CmdResult::NeedPoint
             }
-            _ => CmdResult::NeedPoint,
+            _ => CmdResult::ReportError(crate::t!("That object cannot be offset.").into_owned()),
         }
     }
 
@@ -922,6 +961,9 @@ impl CadCommand for OffsetCommand {
                     return Some(self.advance_from_distance(None));
                 }
                 if let Some(d) = crate::entities::common::parse_typed_length(&t) {
+                    if d <= 0.0 {
+                        return crate::command::refuse_value("Value must be positive and nonzero.");
+                    }
                     return Some(self.accept_distance(d));
                 }
                 // A typed coordinate is a point: the first of two for the distance.
@@ -980,12 +1022,9 @@ impl CadCommand for OffsetCommand {
     fn on_preview_wires(&mut self, pt: DVec3) -> Vec<WireModel> {
         self.cursor = Some(pt);
         if let Step::ReferenceSecond { first } = &self.step {
-            return vec![WireModel::solid(
+            return vec![WireModel::solid_f64(
                 "offset_reference_distance".into(),
-                vec![
-                    [first.x as f32, first.y as f32, first.z as f32],
-                    [pt.x as f32, pt.y as f32, pt.z as f32],
-                ],
+                vec![first.to_array(), pt.to_array()],
                 WireModel::CYAN,
                 false,
             )];
@@ -994,22 +1033,18 @@ impl CadCommand for OffsetCommand {
         let (locked, targets) = match &self.step {
             Step::PickSide {
                 locked, targets, ..
-            } => (*locked, targets.clone()),
+            } => (*locked, targets),
             _ => return vec![],
         };
         let mut wires = Vec::new();
         for (target_index, entity) in targets.iter().enumerate() {
-            let mag = locked.unwrap_or_else(|| perp_distance(entity, pt.as_vec3()));
-            if mag < 1e-9 {
-                continue;
-            }
-            for (result_index, result) in compute_offsets(entity, mag, pt.as_vec3())
+            for (result_index, result) in offsets_at(entity, pt, locked, false)
                 .into_iter()
                 .enumerate()
             {
                 let pts = entity_wire_pts(&result);
                 if !pts.is_empty() {
-                    wires.push(WireModel::solid(
+                    wires.push(WireModel::solid_f64(
                         format!("offset_preview_{target_index}_{result_index}"),
                         pts,
                         WireModel::CYAN,
@@ -1137,9 +1172,7 @@ impl crate::command::HoverEntity for OffsetCommand {
         if let Some(entity) = self.entity_index.get(&self.all_entities, handle) {
             let pts = entity_wire_pts(entity);
             if !pts.is_empty() {
-                return vec![
-                    WireModel::solid("offset_hover".into(), pts, WireModel::hover(), false).into_halo(WireModel::hover()),
-                ];
+                return vec![WireModel::halo("offset_hover", pts, WireModel::hover())];
             }
         }
         vec![]
@@ -1164,7 +1197,7 @@ impl crate::command::DynamicInput for OffsetCommand {
             } => Some(locked.unwrap_or_else(|| {
                 targets
                     .first()
-                    .map(|e| perp_distance(e, cursor.as_vec3()))
+                    .map(|e| perp_distance(e, cursor))
                     .unwrap_or(0.0)
             })),
             _ => None,
@@ -1174,6 +1207,9 @@ impl crate::command::DynamicInput for OffsetCommand {
 
 // ── Autocomplete registry ─────────────────────────────────
 inventory::submit!(crate::command::CommandRegistration { names: &["OFFSET"] }); // OffsetCommand
+
+#[cfg(test)]
+mod precision_tests;
 
 #[cfg(test)]
 mod offset_tests {
@@ -1192,7 +1228,7 @@ mod offset_tests {
     }
 
     /// Offset `corners` by 10 toward `side` and return the result's XY bounds.
-    fn offset_bbox(corners: &[[f64; 2]], side: Vec3) -> [f64; 4] {
+    fn offset_bbox(corners: &[[f64; 2]], side: DVec3) -> [f64; 4] {
         let out = offset_lwpolyline(&rect(corners), 10.0, side);
         let Some(EntityType::LwPolyline(r)) = out else {
             panic!("offset did not return an lwpolyline");
@@ -1216,6 +1252,39 @@ mod offset_tests {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6)
     }
 
+    #[test]
+    fn an_offset_polyline_keeps_its_widths() {
+        let widths = [[1.0, 2.0], [2.0, 2.0], [2.0, 0.0], [0.0, 0.0]];
+        let corners = [[0.0, 0.0], [100.0, 0.0], [100.0, 60.0], [0.0, 60.0]];
+        let mut p = LwPolyline::new();
+        p.vertices = corners
+            .iter()
+            .zip(widths)
+            .map(|(at, [start, end])| {
+                let mut vertex = LwVertex::from_coords(at[0], at[1]);
+                (vertex.start_width, vertex.end_width) = (start, end);
+                vertex
+            })
+            .collect();
+        p.vertices[1].bulge = 0.5;
+        // Outward, inward, and with the source drawn open.
+        for (closed, side) in [(true, 200.0), (true, 50.0), (false, 50.0)] {
+            p.is_closed = closed;
+            let Some(EntityType::LwPolyline(copy)) =
+                offset_lwpolyline(&p, 5.0, DVec3::new(side, 30.0, 0.0))
+            else {
+                panic!("no offset");
+            };
+            let mut found: Vec<[f64; 2]> =
+                copy.vertices.iter().map(|v| [v.start_width, v.end_width]).collect();
+            let first = found.iter().position(|w| *w == widths[0]).expect("the first edge");
+            found.rotate_left(first);
+            // The pieces that join the arc to its neighbours carry its width.
+            found.dedup();
+            assert_eq!(found, widths, "closed {closed}, side {side}");
+        }
+    }
+
     // A pick *outside* the loop must offset outward and a pick *inside* must
     // offset inward, regardless of the rectangle's winding. Regression for the
     // first-segment sign heuristic, which sent a CCW rectangle inward when the
@@ -1227,13 +1296,13 @@ mod offset_tests {
         let out = [-10.0, -10.0, 110.0, 70.0];
         let inn = [10.0, 10.0, 90.0, 50.0];
         // Pick beside the rectangle (outside, mid-height) → outward, both windings.
-        assert!(approx(offset_bbox(&ccw, Vec3::new(-10.0, 30.0, 0.0)), out));
-        assert!(approx(offset_bbox(&cw, Vec3::new(-10.0, 30.0, 0.0)), out));
+        assert!(approx(offset_bbox(&ccw, DVec3::new(-10.0, 30.0, 0.0)), out));
+        assert!(approx(offset_bbox(&cw, DVec3::new(-10.0, 30.0, 0.0)), out));
         // Pick inside → inward, both windings.
-        assert!(approx(offset_bbox(&ccw, Vec3::new(50.0, 30.0, 0.0)), inn));
-        assert!(approx(offset_bbox(&cw, Vec3::new(50.0, 30.0, 0.0)), inn));
+        assert!(approx(offset_bbox(&ccw, DVec3::new(50.0, 30.0, 0.0)), inn));
+        assert!(approx(offset_bbox(&cw, DVec3::new(50.0, 30.0, 0.0)), inn));
         // Pick clearly outside below → outward (the case that worked before).
-        assert!(approx(offset_bbox(&ccw, Vec3::new(50.0, -10.0, 0.0)), out));
+        assert!(approx(offset_bbox(&ccw, DVec3::new(50.0, -10.0, 0.0)), out));
     }
 }
 

@@ -11,6 +11,12 @@ use crate::ui::properties::PropMsg;
 use crate::command::result::DocumentEdit;
 use crate::ui::messages::HistoryMsg;
 
+/// An id that no open document of `app` has. Document ids come from one
+/// counter for the whole test process, so a fixed number can be the id of
+/// a document the test itself opened when other tests ran first.
+fn missing_document_id(app: &OpenCADStudio) -> u64 {
+    app.tabs.iter().map(|tab| tab.id).max().unwrap_or(0) + 1
+}
 
 /// EXPLODE breaks a multileader on the sheet as the sheet draws it, as the
 /// representation of the scale the sheet stores, even with a viewport onto
@@ -439,8 +445,10 @@ fn close_op_guards_dirty_documents_and_discards() {
     );
 
     // Unknown document id: document_closed.
-    let r =
-        app.automation_op(r#"{"protocol":1,"op":"close","request_id":"cl2","document_id":9999}"#);
+    let missing = missing_document_id(&app);
+    let r = app.automation_op(&format!(
+        r#"{{"protocol":1,"op":"close","request_id":"cl2","document_id":{missing}}}"#
+    ));
     assert_eq!(r["ok"], false);
     assert_eq!(r["code"], "document_closed");
 }
@@ -1192,9 +1200,10 @@ fn entities_copy_to_another_open_document() {
     app.active_tab = 0;
 
     // A missing target is refused.
-    let r = app.automation_op(
-        r#"{"protocol":1,"op":"entities_copy_to","request_id":"cp2","document_id":4242,"handles":["01"]}"#,
-    );
+    let missing = missing_document_id(&app);
+    let r = app.automation_op(&format!(
+        r#"{{"protocol":1,"op":"entities_copy_to","request_id":"cp2","document_id":{missing},"handles":["01"]}}"#
+    ));
     assert_eq!(r["ok"], false);
     assert_eq!(r["code"], "document_closed");
 }
@@ -1923,6 +1932,52 @@ fn plot_per_page_writes_one_pdf_per_layout() {
         assert!(bytes.starts_with(b"%PDF"));
         let _ = std::fs::remove_file(file["path"].as_str().unwrap());
     }
+}
+
+#[test]
+fn plotting_every_layout_leaves_out_an_empty_model() {
+    let mut app = OpenCADStudio::new_for_test();
+    app.automation_op(r#"{"op":"new"}"#);
+    let state = app.automation_op(r#"{"protocol":1,"op":"state"}"#);
+    let doc = state["document_id"].as_u64().unwrap();
+    let layouts = app.tabs[app.active_tab].scene.layout_names();
+    let sheet = layouts.iter().find(|name| *name != "Model").unwrap().clone();
+    let shown = app.automation_op(&format!(
+        r#"{{"protocol":1,"op":"layout_activate","request_id":"sheet","document_id":{doc},"name":"{sheet}"}}"#
+    ));
+    assert_eq!(shown["ok"], true, "{shown}");
+    app.automation_op(r#"{"op":"run","cmd":"LINE 10,10 100,80"}"#);
+    let out = std::env::temp_dir().join(format!("ocs_all_{}.pdf", std::process::id()));
+    let op = out.to_string_lossy().replace('\\', "\\\\");
+    let mut plot = |id: &str, layout: &str, per_page: bool| {
+        app.automation_op(&format!(
+            r#"{{"protocol":1,"op":"plot","request_id":"{id}","document_id":{doc},"path":"{op}","layout":"{layout}","per_page":{per_page}}}"#
+        ))
+    };
+
+    let all = plot("all", "all", false);
+    assert_eq!(all["ok"], true, "{all}");
+    let plotted = all["result"]["layouts"].as_array().unwrap();
+    assert!(plotted.iter().any(|name| *name == sheet), "{all}");
+    assert!(plotted.iter().all(|name| *name != "Model"), "{all}");
+    assert_eq!(all["result"]["pages"], plotted.len(), "{all}");
+    let skipped = all["result"]["skipped"].as_array().unwrap();
+    assert!(skipped.iter().any(|name| *name == "Model"), "{all}");
+
+    // Files keep the name of the layout they hold.
+    let files = plot("files", "all", true);
+    assert_eq!(files["ok"], true, "{files}");
+    let files = files["result"]["files"].as_array().unwrap().clone();
+    assert_eq!(files.len(), plotted.len());
+    assert!(files.iter().any(|file| file["layout"] == sheet.as_str()));
+    for file in &files {
+        assert_ne!(file["layout"], "Model");
+        let _ = std::fs::remove_file(file["path"].as_str().unwrap());
+    }
+
+    // Asked for by name, the empty layout is still an error.
+    assert_eq!(plot("model", "Model", false)["ok"], false);
+    let _ = std::fs::remove_file(&out);
 }
 
 #[test]
@@ -4964,11 +5019,7 @@ fn ifccad_blocked_mline_survives_studio_edit_save_and_reopen() {
         let result = request(app, request_json);
         assert_eq!(result["ok"], true, "{result}");
     };
-    let history_before_open = app.command_line.history.len();
     req(&mut app, json!({"op":"open","path":input}));
-    assert!(app.command_line.history[history_before_open..]
-        .iter()
-        .any(|entry| { entry.text.contains("Autosave is disabled") }));
     check_live_style(&app);
     let original = live_mline(&app).vertices[0].position;
     let handle = live_mline(&app).common.handle;
@@ -5810,6 +5861,23 @@ fn plot_ordered_layouts_writes_merged_multipage_pdf() {
 }
 
 #[test]
+fn viewport_create_on_an_existing_layer_keeps_the_model_block_cache() {
+    let mut app = OpenCADStudio::new_for_test();
+    app.automation_op(r#"{"op":"new"}"#);
+    let i = app.active_tab;
+    let before = app.tabs[i].scene.active_block_cache_arc();
+    let res = mutate(
+        &mut app,
+        r#"{"protocol":1,"op":"viewport_create","request_id":"vp-cache","document_id":{doc},"layout":"Layout1","rect":[10,20,210,120],"scale":"1:100","layer":"0"}"#,
+    );
+    assert_eq!(res["ok"], true, "{res}");
+    assert!(app.tabs[i].dirty);
+    assert_eq!(app.tabs[i].scene.session.current_layout, "Model");
+    let after = app.tabs[i].scene.active_block_cache_arc();
+    assert!(std::sync::Arc::ptr_eq(&before, &after));
+}
+
+#[test]
 fn viewport_create_builds_locked_scaled_viewport_with_frozen_layers() {
     let mut app = OpenCADStudio::new_for_test();
     app.automation_op(r#"{"op":"new"}"#);
@@ -6390,7 +6458,8 @@ fn a_viewport_pasted_as_a_block_keeps_its_scale_and_the_standard_scales() {
     app.tabs[target].scene.session.current_layout = "Layout1".to_string();
     let offered = app.tabs[target].scene.scale_list().len();
     app.active_tab = target;
-    let roots = app.recreate_clipboard_ext_roots(target);
+    let captures = app.copied.clipboard_deps.ext_objects.clone();
+    let (roots, _) = app.recreate_clipboard_ext_roots(target, &captures);
 
     let document = &app.tabs[target].scene.session.document;
     let kept = roots.values().find_map(|root| {

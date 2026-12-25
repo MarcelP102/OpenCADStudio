@@ -269,6 +269,47 @@ pub fn publish_panel_action(
     });
 }
 
+/// Tell the plugins that declare API v94 that the user pressed Enter in a
+/// panel's text field. An older plugin may take any action on a text field for
+/// an edit, so it hears nothing.
+pub fn publish_panel_submit(
+    panel_id: String,
+    control_id: String,
+    value: Option<ocs_plugin_api::dialog::DialogValue>,
+) {
+    let notification = HostNotification::PanelAction {
+        panel_id,
+        control_id,
+        action: crate::ui::window::plugin_panel::SUBMIT.to_string(),
+        value,
+    };
+    #[cfg(test)]
+    record_test_dispatch(&notification);
+    crate::plugin::external::with_manager(|mgr| {
+        mgr.broadcast_for_api(None, &|api: u32| (api >= 94).then(|| notification.clone()));
+    });
+}
+
+/// Tell `owner`, when it declares API v98, that its panel came on screen or
+/// left it.
+pub fn publish_panel_on_screen(owner: &str, panel_id: String, is_on_screen: bool) {
+    let notification = HostNotification::PanelAction {
+        panel_id,
+        control_id: String::new(),
+        action: if is_on_screen { "shown" } else { "hidden" }.to_string(),
+        value: None,
+    };
+    #[cfg(test)]
+    record_test_dispatch(&notification);
+    crate::plugin::external::with_manager(|mgr| {
+        if let Some((process, api_version, true)) = mgr.grip_endpoint(owner) {
+            if api_version >= 98 {
+                let _ = process.notify_plugin(None, notification);
+            }
+        }
+    });
+}
+
 /// Deliver a panel or dialog control interaction to a specific owning plugin
 /// (when `plugin_id` is `Some`), or broadcast it to all plugins when `None`.
 pub fn publish_panel_action_to_plugin(
@@ -323,6 +364,22 @@ pub fn publish_surface_event_to_plugin(
     crate::plugin::external::with_manager(|mgr| {
         if let Some((process, _api_version, alive)) = mgr.grip_endpoint(plugin_id) {
             if alive {
+                let _ = process.notify_plugin(None, notification);
+            }
+        }
+    });
+}
+
+/// Deliver an edit of a plugin's Properties row
+/// (`HostNotification::SelectionPropertyEdited`, API v88) to the plugin
+/// that gave the row, and to no other. Best effort like every notification;
+/// the runner's gate keeps it from a runner older than v88.
+pub fn publish_selection_property_edit(plugin_id: &str, notification: HostNotification) {
+    #[cfg(test)]
+    record_test_dispatch(&notification);
+    crate::plugin::external::with_manager(|mgr| {
+        if let Some((process, api_version, alive)) = mgr.grip_endpoint(plugin_id) {
+            if alive && api_version >= 88 {
                 let _ = process.notify_plugin(None, notification);
             }
         }
@@ -634,6 +691,17 @@ fn record_test_dispatch(notification: &HostNotification) {
         }
         // API v65: one entry per tab that came in front.
         HostNotification::TabActivated { tab_id } => format!("TabActivated({tab_id})"),
+        HostNotification::SelectionPropertyEdited {
+            tab_id,
+            section_id,
+            row_id,
+            targets,
+            value,
+            ..
+        } => format!(
+            "SelectionPropertyEdited({tab_id}, {section_id}, {row_id}, {} targets, {value:?})",
+            targets.len()
+        ),
         _ => "Other".to_string(),
     };
     TEST_DISPATCH_LOG.with(|log| log.borrow_mut().push(kind));

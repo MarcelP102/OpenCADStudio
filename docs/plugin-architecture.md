@@ -114,6 +114,10 @@ commits that do not change those shapes, which is most of them, leave a
 plugin working. Rebuild against a newer `ocs_plugin_api` when the message
 says so.
 
+A plugin that exchanges **no** codec type is not matched on the fingerprint at
+all and keeps working when the codec types change; see
+[Plugins free of the codec types](#plugins-free-of-the-codec-types-api-v90).
+
 Name the fingerprint in each release's `plugin.toml` (`[opencad] wire_schema`)
 and declare `repository`, and an update of the program takes the plugin along:
 
@@ -333,6 +337,12 @@ command works by clicking in the viewport and by feeding coordinates over the
 API to **v2** — the added `HostApi` method changes the contract's vtable, so v1
 binaries are refused at load.
 
+A plugin may also call `start_interactive` outside `dispatch`, say when its
+panel reports a button press (`HostNotification::PanelAction`) or from another
+`on_notification_with_host`. The host then starts the command on the drawing
+the notification is for, unless another command is running or no drawing is open: the plugin's
+command object is dropped and the command line says why.
+
 To reference **existing** geometry (e.g. connect a pipe between two structures),
 set `needs_object_pick() -> true`; the host then calls
 `on_object_pick(handle, pt)` with the clicked entity's handle (read its
@@ -401,6 +411,92 @@ panel the plugin registers again keeps its place and stays open.
 Store domain data on entities as XDATA (under your `xdata_apps` ids), not in a
 side database, so it round-trips through DWG/DXF. `write_record` also registers
 the APPID. Document your schemas in the plugin's own `PLUGIN.md`.
+
+### Ground: what the drawing lies on
+
+A terrain, an aerial photo or a point cloud lies above most of a flat drawing,
+and in a shaded style it hides the lines and text under it. Mark such an object
+as ground, and seen straight from above (parallel projection) it hides nothing
+that is not ground, whatever its height. The mark is XDATA on the object: the
+application `OCS_BACKDROP` with a first value of 1 (group 1070).
+
+It works on meshes, solids, images and point clouds, and on an insert for all of
+those in its block. Among themselves, and in every other view, marked objects
+keep their true height; the 2D wireframe keeps the draw order. The point clouds
+of a view go beneath the drawing together, once every one of them is marked.
+
+### A follow-up in the undo step of the change it answers (API v87)
+
+A plugin that repairs the drawing after the user's change (closing the gap an
+erased element leaves, clearing results that no longer hold) can make its
+writes part of that change's undo step, so one undo takes back both:
+
+```rust
+HostNotification::DocumentChangedDelta { tab_id, version, deleted, .. } => {
+    host.begin_undo_group_joining("Close gap", tab_id, version);
+    // ... writes ...
+    host.end_undo_group();
+}
+```
+
+The group joins the change when `end_undo_group` closes it and that change is
+still the newest step of the drawing. With anything in between (another
+command, another group, an undo), a `version` the host no longer remembers (it
+keeps the last few), or a group that changed nothing, the group is a step of
+its own, as with `begin_undo_group`. A plugin that sends it declares
+`api_version = 87`.
+
+### Rows in Properties for the selection (API v86)
+
+A plugin can show what it knows about the selected objects without storing it
+in the drawing. The host does not ask, so a click never waits for a plugin:
+
+1. The selection changes: the plugin gets
+   `HostNotification::SelectionChangedDigest { tab_id, revision, count }`.
+2. It looks up its data and calls
+   `host.set_selection_properties(tab_id, revision, sections)` with
+   `PropertySection { title, rows: Vec<PropertyRow { label, value }> }`.
+
+The sections stand at the end of the Properties palette, read-only, until the
+selection changes. A call with an older `revision` returns `false`, so a late
+answer never lands on another object. They stay when a selected object is
+edited: a plugin that shows a value of the geometry sends its rows again. At
+most 200 rows per plugin. Data that belongs to the object goes in its XDATA instead, so it stays with the drawing.
+
+### Editable rows in Properties for the selection (API v88)
+
+A plugin can also give rows the user edits, for some or all of the selected
+objects (several INSERTs of different blocks that the plugin reads as one kind,
+for example):
+
+1. On `SelectionChangedDigest` it calls
+   `host.set_editable_selection_properties(tab_id, revision, sections)` with
+   `EditablePropertySection { id, title, targets, rows }`. Each
+   `EditablePropertyRow { id, label, value, display, editor }` has a
+   `PropertyValue` (`Mixed`, `Text`, `Number`) and a `PropertyEditor`
+   (`ReadOnly`, `Text`, `Number { min, max }`, `Choice(options)`); `display`
+   is what the row shows for the value (empty shows the value itself).
+2. The palette shows each section under its title, with `(12/15)` after it
+   when its `targets` are not the whole selection. A `Mixed` row shows
+   *VARIES* and sends nothing until a value is typed or picked.
+3. Enter, leaving the field or a pick in the list commits the row. The host
+   checks the value against the editor (a number that reads and lies within
+   `min..=max`, one of the choices), that the selection is still the one the
+   rows were given for and that no target is on a locked layer, and reports a
+   refused value on the command line. A value equal to the row's own sends
+   nothing.
+4. The plugin that gave the row, and no other, gets
+   `HostNotification::SelectionPropertyEdited { tab_id, revision, section_id,
+   row_id, targets, value }`, once, for the changed row only. It checks its own
+   data again, applies the change as one undo step with
+   `update_entities_transaction` (nothing changes when it fails), or refuses
+   with `push_error`, and then gives the rows again with the new values.
+
+The call returns `false` for an older `revision`, nothing selected, a target
+that is not selected, an empty or repeated section or row id, more than 200
+rows or a text over 4096 bytes. The read-only rows of v86 stay as they are;
+both kinds go away when the selection changes or the plugin is unloaded, and
+none of it is saved with the drawing.
 
 ### Entity class display labels (API v10)
 
@@ -989,11 +1085,20 @@ the host answers each request under the caps the entry declares.
 | `entity.read_grant@1` | Control | Open, extend or drop a read grant | `plugin_command` |
 | `entity.stage@1` | Stage | Stage a provisional preview overlay | `plugin_command` |
 | `entity.stage_discard@1` | Stage | Discard a staged overlay | `plugin_command` |
+| `entity.graphics_set@1` | Stage | Show graphics with existing objects while the drawing is open (API v89) | `plugin_command` |
+| `entity.graphics_clear@1` | Stage | Take those graphics away (API v89) | `plugin_command` |
 | `solid.boundary@1` | Read | A solid's faces with their surfaces, the edges round each and the faces each edge joins, under a read grant (API v82) | `plugin_command` |
+| `drawing.read@1` | Read | The drawing's objects in the contract's own types, in pages, under a read grant (API v90) | `plugin_command` |
+| `drawing.layers@1` | Read | The layers, in pages, under a read grant (API v90) | `plugin_command` |
+| `drawing.records@1` | Read | The drawing's XRecords in the contract's own types, in pages, under a read grant (API v91) | `plugin_command` |
+| `drawing.write@1` | Mutate | Make, change and erase objects, layers and records in the contract's own types; all-or-nothing (API v90, records v91) | `plugin_command` |
 
 Frame caps apply to every op (an op may be tighter): 256 items per request,
 64 KiB of JSON per item, 256 KiB per request, 1 MiB per response; reads that
 scan document data declare the shared scan cap of 100,000 rows examined.
+`drawing.write@1` takes 4,096 items and 64 MiB per request, because a long
+object arrives in many items; a host before that takes the common caps, and
+`ops.catalog@1` says which. `write_drawing` asks it and splits accordingly.
 Writes run under the declaring plugin's identity and only for the kinds its
 manifest capability names (`entity.write.cogo_point@1`,
 `entity.write.alignment@1`, `entity.write.point_group@1`,
@@ -1170,6 +1275,169 @@ optional `expected_rev` — that the host draws and discards at the end of the
 command; `entity.stage_discard@1` discards it earlier. Staging touches no
 document data and lands no undo step; an applied stage answer carries no
 internal field.
+
+### Graphics shown with existing objects (API v89)
+
+An application that keeps its marks in the data of an ordinary object (an
+elevation mark on a polyline) can have them drawn without a single new entity.
+The plugin works them out from the drawing and publishes them with
+`entity.graphics_set@1`, one item per object:
+
+```json
+{ "owner": "2F1", "mode": "append", "expected_rev": 12,
+  "parts": [
+    { "kind": "line", "a": [1000, 0, 0], "b": [1000, 350, 0] },
+    { "kind": "polyline", "points": [[1000, 350, 0], [1800, 350, 0]] },
+    { "kind": "fill", "points": [[1000, 0, 0], [950, 80, 0], [1050, 80, 0]], "color": 1 },
+    { "kind": "text", "at": [1400, 500, 0], "anchor": "middle_center",
+      "value": "+2,500", "height": 175, "style": "Standard" } ] }
+```
+
+- **Parts:** `line` (`a`, `b`), `polyline` (`points`, `closed`), `circle`
+  (`center`, `radius`), `arc` (`center`, `radius`, `start_deg`, `end_deg`,
+  counter-clockwise), `fill` (`points`: three or four, round the edge) and
+  `text` (`at`, `value`, `height`, `style`, `rotation_deg`, `width_factor`,
+  `anchor`: `baseline`, `bottom`, `middle` or `top`, then `_left`, `_center` or
+  `_right`). A part may name a `color` index; everything else, the layer's
+  visibility, lock and freeze included, comes from the object.
+- **Paper units:** with `"paper_anchor": [x, y, z]` the parts are offsets from
+  that point in paper units, drawn times the annotation scale of each view, so
+  a 3.5 high label is 3.5 on paper in a 1:75 and in a 1:100 viewport.
+- The object itself is always drawn (`append` is the only mode). Its parts are
+  drawn, plotted, highlighted, picked, window-selected and snapped to with it,
+  and count in ZOOM Extents.
+- An item replaces what the plugin showed with that object; an empty `parts`
+  takes it away, as `entity.graphics_clear@1` does with `{"owner": handle}` or
+  `{"all": true}`. The same parts again change nothing.
+- With `expected_rev` a request worked out from an older revision is refused
+  (`StaleRevision`). All items of a request are applied or none. An object in a
+  block definition is refused.
+- Caps: 256 parts per object, 100,000 per plugin and drawing, 2,000 points in a
+  polyline, 1,000 characters in a text.
+
+Nothing is saved, no undo step opens, the revision and the modified mark stay,
+and no document-change notification follows. A plugin may publish from any
+notification handler. The graphics follow neither an edit of the object nor a
+copy of it: the plugin publishes again on `DocumentChangedDelta`, undo and redo
+included. They go with the plugin when it is disabled or stops, and with the
+drawing when it is closed or replaced, so publish on `DocumentOpened`, and when
+the plugin starts while a drawing is open.
+
+### Plugins free of the codec types (API v90)
+
+The codec's types (`EntityType` and what it holds) change with the file format,
+and a plugin that exchanges them is built again each time. A plugin can do
+without them:
+
+1. `BuiltinPlugin::codec_free` returns `true`.
+2. `plugin.toml` says `wire_schema = "none"` and `api_version = 90` or later.
+3. It reads and writes the drawing with `drawing.read@1`, `drawing.layers@1`,
+   `drawing.records@1` (API v91) and `drawing.write@1`. Their types are in
+   `ocs_plugin_api::drawing`, with `read_drawing`, `read_records` and
+   `write_drawing` for whole pages and long objects.
+
+Every host from v90 on loads such a plugin, whatever its own wire schema is.
+Everything else works as in any plugin: ribbon, panels, dialogs, interactive
+commands, grips, notifications, `ExecuteCommand` and the other operations. The
+calls that take or give an entity, a document, a record or a layer in the
+codec's types are refused on the plugin's side with a message that names the
+call, also when the schemas happen to agree, so the author sees it at once. An
+interactive command ends with `Dispatch` of a command of the plugin, which
+writes the result, in place of `Commit`.
+
+A read names what it wants and answers one page:
+
+```json
+{ "kinds": ["line", "polyline"], "layer": "A-WALL*", "space": "Model",
+  "bounds": [0, 0, 5000, 5000], "xdata": ["MY_APP"], "limit": 200 }
+```
+
+```json
+{ "rev": 12, "next": "2F1", "objects": [
+    { "handle": "2F1", "space": "Model", "layer": "A-WALL", "color": "bylayer",
+      "linetype": "ByLayer", "linetype_scale": 1.0, "lineweight": "bylayer",
+      "visible": true,
+      "shape": { "kind": "line", "start": [0, 0, 0], "end": [1000, 0, 0] } } ] }
+```
+
+A write is a list of `create`, `update`, `append_points`, `erase` and `layer`
+items, from API v91 on also `append_loops`, `append_mesh`, `record`,
+`append_record` and `erase_record`, applied in order as one undo step or not at all. The plugin's
+declarations list the capability `drawing.write@1`.
+
+```json
+{ "update": { "handle": "2F1", "layer": "A-WALL-NEW", "color": [200, 30, 30],
+              "xdata": { "MY_APP": [{ "type": "real", "value": 3.5 }] } } }
+```
+
+- **Shapes:** `point`, `line`, `circle`, `arc`, `ellipse`, `polyline`,
+  `polyline3d`, `spline`, `text`, `mtext` and `block_ref`; from API v91 on also
+  `hatch`, `mesh`, `face3d`, `solid`, `image` and `viewport`. Points are world
+  coordinates and angles are degrees. Any other object is read as `other` with
+  its DXF name: its properties and extended data can be changed and it can be
+  erased, its geometry can't be written.
+- **An update** changes the fields it names; a `shape` replaces the geometry
+  whole and must be of the object's own kind.
+- Objects on locked layers, in block definitions' spaces for new objects, and
+  unknown layers, linetypes, styles and blocks are refused.
+- An answer carries at most 500 vertices of one object, and of a mesh 800
+  vertices and faces together. `points_total` says how many there are and
+  `points_from` asks for the next ones.
+- **Old kinds:** a heavy 2D polyline is read as a `polyline`, a fitted one by the
+  vertices it is drawn with, and a polyface mesh as a `mesh`. Their geometry
+  can't be written. A hatch bounded by an ellipse or a spline is `other`.
+
+#### Records (API v91)
+
+XRecords hold a plugin's own data in the drawing. A record has a name in a
+dictionary, given by its path from the drawing's root:
+
+```json
+{ "record": { "path": ["MY_APP", "Roads"], "name": "A1", "entries": [
+    { "code": 1, "type": "text", "value": "Main road" },
+    { "code": 40, "type": "real", "value": 7.5 },
+    { "code": 310, "type": "bytes", "value": [1, 2, 3] } ] } }
+```
+
+`record` writes over a record of that name and makes the dictionaries that are
+missing, `append_record` goes on with one, and `erase_record` takes one away. The
+group code says what kind of value the file stores, and an entry of another
+kind is refused. `drawing.records@1` answers the records of a dictionary by name,
+`{"path": ["MY_APP", "Roads"]}`, or with `"list_only": true` their names; the
+dictionaries inside it are named on the first page. A record longer than one
+answer comes in parts, with `entries_total` and `entries_from`.
+
+#### Records of an object (API v93)
+
+Many programs keep their data in an object's own (extension) dictionary, beside
+its extended data. `owner`, the object's handle, addresses a record there; the
+path starts at that dictionary, which a write makes when the object has none:
+
+```json
+{ "record": { "owner": "2F1", "path": [], "name": "my.mark",
+              "entries": [{ "code": 1, "type": "text", "value": "+1.815" }] } }
+```
+
+`append_record`, `erase_record` and the query of `drawing.records@1` take
+`owner` the same way. A `create` or an `update` writes records together with
+the object, which is the way to give a new object its records in one item:
+
+```json
+{ "create": { "shape": { "kind": "polyline", "vertices": [[0, 0], [0, 0]] },
+              "xdata": { "MY.APP": [{ "type": "int16", "value": 1 }] },
+              "records": [{ "name": "my.mark",
+                            "entries": [{ "code": 1, "type": "text", "value": "0.000" }] }] } }
+```
+
+The object's other records, its handle and its extended data stay as they are.
+An object that is gone or on a locked layer is refused, and with it the whole
+request. Reading an object does not answer its records; ask
+`drawing.records@1` for them with its handle. The plugins hear the owner as a
+changed object.
+
+Within `@1` only additions are made: an optional field, or a new shape kind,
+which an older plugin reads as `Shape::Unknown`. Any other change is a new
+operation beside this one, and the host serves both for a while.
 
 ### The recipe dialect (API v54)
 

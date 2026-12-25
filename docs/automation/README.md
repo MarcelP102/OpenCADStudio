@@ -97,7 +97,8 @@ Call `ocs_read` with `op: "capabilities"` before unfamiliar work. It reports the
 Before delivery, call `ocs_read` with `op: "audit"` and the intended
 `target_format` / `target_version`. The report includes entity manifests,
 layers, blocks, finite bounds, duplicate entity handles, DXF dangling handle
-references, source hash, and `dropped_on_save`. A clean in-memory document can
+references, source hash, and `dropped_on_save`, with the type and handle of each such
+record in `dropped_records`. A clean in-memory document can
 still be lossy for a different format, so target selection is part of the
 audit:
 
@@ -204,7 +205,7 @@ A complete command can be sent with `run`. Prompt answers are separated by space
 }
 ```
 
-Use `batch` when the steps are already known. OCS supplies each step with the state produced by the previous one and stops on the first failure. `completed_steps` and `next_step` show exactly what committed:
+Use `batch` when the steps are already known. OCS supplies each step with the state produced by the previous one and stops on the first failure. `completed_steps` and `next_step` show exactly what committed. For an all-or-nothing batch, set `"atomic": true`: the steps then run inside one held transaction - a single undo step on success, rolled back leaving no trace on any failure - and `require`/`expect` assertions (batch-level or per step) verify preconditions and results inline (`code: "assertion_failed"` with an `assertions` detail array). See the batch-bindings guide.
 
 ```json
 {
@@ -467,7 +468,7 @@ The result reports `{"path":…, "entities":<count>}`. Referenced layer definiti
 
 ### `plot` — render to PDF or SVG
 
-Plots the active document without any dialog. The `path` extension selects PDF or SVG. `layout` selects `"Model"` (default), one layout name, or `"all"`. `area` is `"extents"` (default), `"display"`, `"limits"`, `"window"` (needs `window:[x0,y0,x1,y1]`), or `"layout"` (the laid-out sheet, layouts only). `paper` names a catalog sheet, `orientation` is `"Portrait"`/`"Landscape"`, and `shade` selects the shaded-viewport plot mode. Sizing is `"fit":true` (default) or `"scale":"1:100"`, plus `center`, `offset_x/offset_y`, `upside_down`. `plot_style` accepts a CTB path or discovered name; `apply_plot_styles` can enable/disable the selected stored table. Output controls are `transparency`, `lineweights`, `scale_lineweights`, `paperspace_last`, `merge_lines`, and `stamp`. A layout's shaded viewports plot as a raster at the shade-plot resolution; `vector_edges` (default `false`) also plots the visible edges of their solids as vectors over that raster, hidden by the depth of the same render. SVG additionally offers `non_scaling_stroke` — constant stroke widths under downstream SVG transforms, useful for web-map layers; it defaults `false` and does not change the CAD plot scale. For SVG, `"text_as_outlines":true` replaces font-dependent text elements with glyph paths; the default retains searchable text. PDF ignores all SVG-only options. `layer_attributes` additionally tags every drawn item with a `data-layer` attribute so web-map consumers can toggle drawing layers dynamically:
+Plots the active document without any dialog. The `path` extension selects PDF or SVG. `layout` selects `"Model"` (default), one layout name, or `"all"` (a layout with nothing to plot is left out and listed in `result.skipped`). `area` is `"extents"` (default), `"display"`, `"limits"`, `"window"` (needs `window:[x0,y0,x1,y1]`), or `"layout"` (the laid-out sheet, layouts only). `paper` names a catalog sheet, `orientation` is `"Portrait"`/`"Landscape"`, and `shade` selects the shaded-viewport plot mode. Sizing is `"fit":true` (default) or `"scale":"1:100"`, plus `center`, `offset_x/offset_y`, `upside_down`. `plot_style` accepts a CTB path or discovered name; `apply_plot_styles` can enable/disable the selected stored table. Output controls are `transparency`, `lineweights`, `scale_lineweights`, `paperspace_last`, `merge_lines`, and `stamp`. A layout's shaded viewports plot as a raster at the shade-plot resolution; `vector_edges` (default `false`) also plots the visible edges of their solids as vectors over that raster, hidden by the depth of the same render. SVG additionally offers `non_scaling_stroke` — constant stroke widths under downstream SVG transforms, useful for web-map layers; it defaults `false` and does not change the CAD plot scale. For SVG, `"text_as_outlines":true` replaces font-dependent text elements with glyph paths; the default retains searchable text. PDF ignores all SVG-only options. `layer_attributes` additionally tags every drawn item with a `data-layer` attribute so web-map consumers can toggle drawing layers dynamically:
 
 ```json
 {"protocol":1,"op":"plot","request_id":"plot-1","document_id":1,"path":"C:/out/pages.pdf","layout":"all","paper":"ISO_A4_(210.00_x_297.00_MM)","fit":true,"center":true}

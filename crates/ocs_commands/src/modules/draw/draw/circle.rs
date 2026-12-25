@@ -305,6 +305,7 @@ impl CadCommand for CircleCommand {
                 defaults::set_circle_radius(r);
                 return Some(CmdResult::Edit(DocumentEdit::CommitAndExit(make_circle(*c, r, self.plane))));
             }
+            return crate::command::refuse_value("Value must be positive and nonzero.");
         }
         if let StepCR::Diameter(c) = &self.step {
             let diameter = crate::entities::common::parse_typed_length(text)?;
@@ -316,6 +317,7 @@ impl CadCommand for CircleCommand {
                     self.plane,
                 ))));
             }
+            return crate::command::refuse_value("Value must be positive and nonzero.");
         }
         None
     }
@@ -458,6 +460,7 @@ impl CadCommand for CircleCDCommand {
                     self.plane,
                 ))));
             }
+            return crate::command::refuse_value("Value must be positive and nonzero.");
         }
         None
     }
@@ -1690,7 +1693,7 @@ impl CadCommand for CircleTTRCommand {
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
         let r = crate::entities::common::parse_typed_length(text)?;
         if r <= 0.0 {
-            return Some(CmdResult::NeedPoint);
+            return crate::command::refuse_value("Value must be positive and nonzero.");
         }
         matches!(self.step, StepTTR::Radius { .. })
             .then(|| self.result_for_radius(r, self.last_cursor))

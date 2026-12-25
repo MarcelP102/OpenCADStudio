@@ -1192,6 +1192,16 @@ impl OpenCADStudio {
                     let flow = dimstyle_flow(current, existing);
                     start(self, ScriptPromptCommand::new("-DIMSTYLE", flow));
                 } else {
+                    // A prompt run arrives as a JSON array, the typed write
+                    // form of VARIABLES as words.
+                    let args: Vec<String> = serde_json::from_str(rest).unwrap_or_else(|_| {
+                        let mut words = split_quoted(rest);
+                        if let Some(option) = words.first_mut() {
+                            *option = "VARIABLES".to_string();
+                        }
+                        words
+                    });
+                    let arg = |n: usize| args.get(n).map(String::as_str).unwrap_or("");
                     self.dash_dimstyle(i, &args);
                     // After a new style from ANnotative the options come again.
                     if arg(0) == "ANNOTATIVE" {
@@ -1253,7 +1263,7 @@ impl OpenCADStudio {
 
     /// The document's layers named by a comma-separated, wildcard list;
     /// a plain name that matches nothing is reported.
-    fn listed_layers(&mut self, i: usize, list: &str) -> Vec<String> {
+    pub(in crate::app) fn listed_layers(&mut self, i: usize, list: &str) -> Vec<String> {
         let names = crate::app::layer_filters::expand_layer_list(
             self.tabs[i].scene.session.document.layers.iter(),
             &self.layer_manager.layer_filters,
@@ -1318,12 +1328,20 @@ impl OpenCADStudio {
     /// Add the layers in `list` that do not exist yet (one undo step).
     fn create_layers(&mut self, i: usize, list: &str) {
         let doc = &self.tabs[i].scene.session.document;
+        let mut refused = Vec::new();
         let new: Vec<String> = list
             .split(',')
             .map(str::trim)
             .filter(|name| !name.is_empty() && !doc.layers.contains(name))
-            .map(str::to_string)
+            .filter_map(|name| {
+                crate::app::symbol_names::validated_layer_name(name)
+                    .map_err(|reason| refused.push(reason))
+                    .ok()
+            })
             .collect();
+        for reason in refused {
+            self.command_line.push_error(&format!("LAYER: {reason}."));
+        }
         if new.is_empty() {
             return;
         }
@@ -1346,7 +1364,7 @@ impl OpenCADStudio {
     fn dash_linetype(&mut self, i: usize, args: &[String]) -> Task<Message> {
         use crate::scene::linetype_service as service;
         let usage = |app: &mut Self| {
-            app.command_line.push_info(
+            app.command_line.push_error(
                 crate::t!("Usage: -LINETYPE CREATE <name> [description] <pattern> | RENAME <old> <new> | DELETE <name> | EXPORT <names> <file> | SAVE <name> | RELOAD | LIST | LOAD [<names> [file]] | SET <name>").as_ref(),
             );
         };
@@ -1916,7 +1934,10 @@ impl OpenCADStudio {
                     if !shape_font(main) =>
                 {
                     draft.pick_system_font(
+                        // A stand-in only draws the font here; the style keeps
+                        // the font that was asked for.
                         crate::scene::text::sysfont::canonical_family_name(&family)
+                            .filter(|name| crate::scene::text::sysfont::stands_for(name).is_none())
                             .unwrap_or(family),
                     )
                 }
@@ -2147,6 +2168,21 @@ impl OpenCADStudio {
                         .push_error(crate::tf!("DIMSTYLE: '{}' not found.", current).as_ref());
                     return;
                 };
+                // The variables changed since the style was made current are
+                // part of what is saved.
+                let changed = self.tabs[i].scene.annotation_edits.dim_overrides.as_ref();
+                if let Some((_, values)) =
+                    changed.filter(|(owner, _)| owner.eq_ignore_ascii_case(&current))
+                {
+                    crate::entities::dim_override::apply_pairs(&mut style, values);
+                    // A text style override names its style by handle.
+                    if let Some(text) =
+                        doc.text_styles.iter().find(|text| text.handle == style.dimtxsty_handle)
+                    {
+                        style.dimtxsty = text.name.clone();
+                    }
+                }
+                style.dimdli = crate::scene::creation_style::drawing_dimdli(doc);
                 let undo =
                     self.begin_dim_style_undo(i, "DIMSTYLE SAVE", std::slice::from_ref(&name));
                 let doc = &mut self.tabs[i].scene.session.document;
@@ -2162,6 +2198,8 @@ impl OpenCADStudio {
                         let _ = doc.dim_styles.add(style);
                     }
                 }
+                // They are the saved style's own values now.
+                self.tabs[i].scene.annotation_edits.dim_overrides = None;
                 self.tabs[i].dirty = true;
                 self.tabs[i].scene.invalidate_dim_style_dependencies(&name);
                 self.commit_dim_style_undo(i, undo);
@@ -2189,7 +2227,7 @@ impl OpenCADStudio {
             "RENAME" => {
                 let new_name = arg(2);
                 if new_name.trim().is_empty() {
-                    self.command_line.push_info(
+                    self.command_line.push_error(
                         crate::t!("Usage: -DIMSTYLE RENAME <old> <new>").as_ref(),
                     );
                     return;
@@ -2399,13 +2437,18 @@ impl OpenCADStudio {
                                 .collect();
                         let resolve_block = move |text: &str| block_names.get(&text.to_lowercase()).cloned();
                         let resolve_style = move |text: &str| text_style_names.get(&text.to_lowercase()).cloned();
-                        doc.dim_styles.get_mut(&style_name).map(|s| crate::app::dim_variables::set(
+                        let spacing = doc.dim_styles.get(&style_name).map(|s| s.dimdli);
+                        let set = doc.dim_styles.get_mut(&style_name).map(|s| crate::app::dim_variables::set(
                                 s,
                                 &variable,
                                 arg(3).trim(),
                                 &resolve_block,
                                 &resolve_style,
-                            ))
+                            ));
+                        if let Some(was) = spacing {
+                            crate::scene::creation_style::follow_style_dimdli(doc, &style_name, was);
+                        }
+                        set
                     };
                     match result {
                         Some(Ok((_old, new_value))) => {
@@ -2456,7 +2499,7 @@ impl OpenCADStudio {
                 let first_name = name.clone();
                 let second_name = arg(2);
                 if second_name.is_empty() {
-                    self.command_line.push_info(
+                    self.command_line.push_error(
                         crate::t!("Usage: -DIMSTYLE COMPARE <first> <second>").as_ref(),
                     );
                     return;

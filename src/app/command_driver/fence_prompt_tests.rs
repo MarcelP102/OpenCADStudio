@@ -617,3 +617,65 @@ fn stretch_undo_and_regen_redraw_a_hatch_without_associativity() {
     app.undo_active_tab();
     assert!((drawn_to(&app) - 100.0).abs() < 1e-3, "undo: {}", drawn_to(&app));
 }
+
+/// Without a window the canvas has no size; typed corners and paths still
+/// name the same objects.
+#[test]
+fn typed_corners_and_paths_select_without_a_canvas() {
+    let erased = |answers: &[&str]| {
+        let (mut app, inside, crossing, away) = drawing();
+        let i = app.active_tab;
+        app.tabs[i].scene.selection.borrow_mut().view.vp_size = (0.0, 0.0);
+        let _ = app.run_command_line("ERASE");
+        for answer in answers {
+            feed(&mut app, answer);
+        }
+        feed(&mut app, "");
+        assert!(app.tabs[i].active_cmd.is_none(), "ERASE must finish: {answers:?}");
+        [inside, crossing, away].map(|h| !exists(&app, h))
+    };
+    assert_eq!(erased(&["W", "2,2", "10,8"]), [true, false, false]);
+    assert_eq!(erased(&["C", "2,2", "10,8"]), [true, true, false]);
+    // Without a keyword the direction decides.
+    assert_eq!(erased(&["2,2", "10,8"]), [true, false, false]);
+    assert_eq!(erased(&["10,8", "2,2"]), [true, true, false]);
+    assert_eq!(erased(&["F", "12,2", "12,8", ""]), [false, true, false]);
+    assert_eq!(erased(&["CP", "2,2", "10,2", "10,8", "2,8", ""]), [true, true, false]);
+}
+
+/// After Window or Crossing the next point is a corner of the box, also when
+/// it lies on an object; the object there is not picked.
+#[test]
+fn a_box_asked_for_by_name_may_start_on_an_object() {
+    for typed in [true, false] {
+        for (keyword, taken) in [("W", (false, false)), ("C", (true, true))] {
+            let (mut app, inside, crossing, away) = drawing();
+            let _ = app.run_command_line("ERASE");
+            feed(&mut app, keyword);
+            // On the line `inside`, then beyond the start of the other line.
+            if typed {
+                feed(&mut app, "4.5,4.5");
+                feed(&mut app, "12,7");
+            } else {
+                click(&mut app, 4.5, 4.5);
+                click(&mut app, 12.0, 7.0);
+            }
+            feed(&mut app, "");
+            let gone = (!exists(&app, inside), !exists(&app, crossing));
+            assert_eq!(gone, taken, "{keyword}, typed: {typed}");
+            assert!(exists(&app, away));
+        }
+    }
+}
+
+/// The keyword holds for one box: the next point picks the object under it.
+#[test]
+fn the_point_after_the_box_picks_an_object_again() {
+    let (mut app, inside, crossing, _) = drawing();
+    let _ = app.run_command_line("ERASE");
+    for text in ["W", "4.5,4.5", "12,7", "10,5", ""] {
+        feed(&mut app, text);
+    }
+    assert!(exists(&app, inside));
+    assert!(!exists(&app, crossing));
+}

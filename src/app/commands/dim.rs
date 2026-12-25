@@ -745,7 +745,11 @@ inventory::submit!(crate::app::commands::AppCommandStart::new(
     start_leader
 ));
 
-fn start_mleader(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+/// MLEADER with the current style, scale and layer of tab `i`.
+pub(super) fn mleader_command(
+    app: &OpenCADStudio,
+    i: usize,
+) -> crate::modules::annotate::mleader_cmd::MLeaderCommand {
     use crate::modules::annotate::mleader_cmd::MLeaderCommand;
     let name = app.tabs[i]
         .scene
@@ -792,12 +796,16 @@ fn start_mleader(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
         .iter()
         .map(|style| (style.name.clone(), style.handle))
         .collect();
-    let new_cmd = style
+    style
         .map_or_else(MLeaderCommand::new, |style| {
             MLeaderCommand::with_style(*(style), multiplier)
         })
         .with_drawing_resources(block_sources, layers, text_styles)
-        .with_layer(app.mleader_layer(i));
+        .with_layer(app.mleader_layer(i))
+}
+
+fn start_mleader(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    let new_cmd = mleader_command(app, i);
     app.command_line.push_info(&new_cmd.prompt());
     app.tabs[i].active_cmd = Some(Box::new(new_cmd));
     Some(app.finish_dispatch(command_text))
@@ -816,6 +824,45 @@ fn start_tolerance(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Op
 inventory::submit!(crate::app::commands::AppCommandStart::new(
     &["TOLERANCE"],
     start_tolerance
+));
+
+/// The text height and style the mechanical symbols are drawn with: the
+/// current dimension style's, scaled as its dimensions are.
+fn symbol_text(app: &OpenCADStudio, i: usize) -> (f64, String) {
+    let scene = &app.tabs[i].scene;
+    let defaults = crate::scene::creation_style::current_dimension_defaults(&scene.session.document);
+    let scale = if defaults.annotative {
+        scene.creation_annotation_multiplier()
+    } else {
+        defaults.scale
+    };
+    (defaults.text_height * scale, defaults.text_style_name)
+}
+
+fn start_symbol(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    use crate::command::CadCommand;
+    use crate::modules::annotate::{surface_symbol::SurfaceSymbolCommand, weld_symbol::WeldSymbolCommand};
+    let (h, style) = symbol_text(app, i);
+    let mut command: Box<dyn CadCommand> = if command_text.eq_ignore_ascii_case("WELDSYM") {
+        Box::new(WeldSymbolCommand::new(h, style))
+    } else {
+        Box::new(SurfaceSymbolCommand::new(h, style))
+    };
+    let plane = if app.tabs[i].editing_model_space() {
+        app.tabs[i].ucs_xform().working_plane()
+    } else {
+        crate::command::WorkingPlane::default()
+    };
+    command.set_working_plane(plane);
+    app.command_line.push_info(&command.prompt());
+    app.command_line.set_step_options(command.options());
+    app.tabs[i].active_cmd = Some(command);
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SURFSYM", "WELDSYM"],
+    start_symbol
 ));
 
 fn start_table(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
@@ -985,12 +1032,22 @@ fn start_stretch(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
             let win_min = glam::DVec3::new(min_x, min_y, 0.0);
             let win_max = glam::DVec3::new(max_x, max_y, 0.0);
 
-            let touches = |h: document::Handle| -> bool {
-                aabb_by_handle.get(&h).is_some_and(|boxes| {
-                    boxes.iter().any(|[x0, y0, x1, y1]| {
-                        *x0 <= max_x && *x1 >= min_x && *y0 <= max_y && *y1 >= min_y
-                    })
-                })
+            let overlaps = |[x0, y0, x1, y1]: [f64; 4]| {
+                x0 <= max_x && x1 >= min_x && y0 <= max_y && y1 >= min_y
+            };
+            let touches = |h: document::Handle| {
+                // A rounded display box can miss a small crossing window by
+                // centimetres. Check the model before inferring a whole pick.
+                aabb_by_handle
+                    .get(&h)
+                    .is_some_and(|boxes| boxes.iter().copied().any(overlaps))
+                    || app.tabs[i]
+                        .scene
+                        .session
+                        .document
+                        .get_entity(h)
+                        .and_then(crate::scene::entity_world_aabb_f64)
+                        .is_some_and(overlaps)
             };
 
             if handles.iter().any(|h| touches(*h)) {
@@ -1648,7 +1705,7 @@ fn start_tcase_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
             | "TITLE"
     ) {
         app.command_line
-            .push_info(crate::t!("Usage: TCASE <Upper|Lower|Sentence|Title>").as_ref());
+            .push_error(crate::t!("Usage: TCASE <Upper|Lower|Sentence|Title>").as_ref());
         return Some(Task::none());
     }
     let conv = move |s: &str| -> String {
@@ -1715,7 +1772,7 @@ fn start_tcircle_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
             ) {
                 Ok(value) if value >= 0.0 => factor = value,
                 _ => {
-                    app.command_line.push_info(
+                    app.command_line.push_error(
                         crate::t!("Usage: TCIRCLE [Circles|Slots|Rectangles] [offset factor] [Constant|Variable]").as_ref(),
                     );
                     return Some(Task::none());
@@ -1876,30 +1933,34 @@ fn start_zoom_center_args(app: &mut OpenCADStudio, command_text: &str, i: usize)
         words
             .get(k)
             .and_then(|w| crate::entities::common::parse_length(w))
-            .map(|v| v as f32)
     };
     let (Some(x), Some(y), Some(z), Some(value)) =
         (coord(0), coord(1), coord(2), words.get(3))
     else {
+        app.command_line
+            .push_error("Usage: ZOOM CENTER <x> <y> <z> <height|nX>");
         return Some(Task::none());
     };
-    let current = 2.0 * app.tabs[i].scene.navigation_camera().ortho_size();
+    let current = 2.0 * f64::from(app.tabs[i].scene.navigation_camera().ortho_size());
     let value = value.to_ascii_uppercase();
     let height = match value.strip_suffix('X') {
         // `nX` magnifies by a factor; a bare value is a height in drawing units.
         Some(n) => {
             crate::entities::entry::parse_entry(n, crate::entities::entry::EntryKind::Scalar)
                 .ok()
-                .map(|n| current / n as f32)
+                .map(|n| current / n)
         }
-        None => crate::entities::common::parse_length(&value).map(|h| h as f32),
+        None => crate::entities::common::parse_length(&value),
     }
     .filter(|h| h.is_finite() && *h > 0.0);
     if let Some(h) = height {
-        let half = glam::Vec3::new(h, h, 0.0) * 0.5;
-        let c = glam::Vec3::new(x, y, z);
+        let half = glam::DVec3::new(h, h, 0.0) * 0.5;
+        let c = glam::DVec3::new(x, y, z);
         app.tabs[i].scene.remember_current_view();
         app.tabs[i].scene.zoom_to_window(c - half, c + half);
+    } else {
+        app.command_line
+            .push_error(crate::t!("Value must be positive and nonzero.").as_ref());
     }
     Some(app.finish_dispatch(command_text))
 }
@@ -1927,7 +1988,7 @@ fn start_arctext_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
     let cmd = command_text;
     let text = cmd.strip_prefix("ARCTEXT").unwrap_or("").trim().to_string();
     if text.is_empty() {
-        app.command_line.push_info(
+        app.command_line.push_error(
             crate::t!(
                 "Usage: ARCTEXT <text>   (select an arc first; the text follows it)"
             )
@@ -2207,6 +2268,8 @@ fn start_textmask_args(app: &mut OpenCADStudio, command_text: &str, i: usize) ->
             .push_error(crate::t!("TEXTMASK: select text objects first.").as_ref());
         return Some(Task::none());
     }
+    app.finish_pending_history(i);
+    let undo_before = app.tabs[i].history.undo_stack.len();
     app.push_undo_snapshot(i, "TEXTMASK");
     let n = app.apply_textmasks(i, &handles);
     app.tabs[i]
@@ -2215,7 +2278,11 @@ fn start_textmask_args(app: &mut OpenCADStudio, command_text: &str, i: usize) ->
     app.tabs[i].dirty = true;
     app.command_line
         .push_output(crate::tf!("TEXTMASK: masked {n} text object(s).").as_ref());
-    app.dispatch_families("DRAWORDER FRONT", i)
+    let task = app.dispatch_families("DRAWORDER FRONT", i);
+    // The masks and the text put in front of them are one undo step.
+    app.finish_pending_history(i);
+    app.tabs[i].history.join_entries_from(undo_before);
+    task
 }
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
@@ -2323,7 +2390,7 @@ fn start_textfit_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
     {
         Some(v) if v > 0.0 => v,
         _ => {
-            app.command_line.push_info(
+            app.command_line.push_error(
                 crate::t!("Usage: TEXTFIT <target width>   (fits selected text to that width)").as_ref(),
             );
             return Some(Task::none());
@@ -3217,7 +3284,9 @@ fn start_zoom_scale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) 
             app.command_line
                 .push_output(crate::tf!("Zoom Scale ×{factor:.3}").as_ref());
         }
-        None => {}
+        None => app
+            .command_line
+            .push_error(crate::t!("Value must be positive and nonzero.").as_ref()),
     }
     Some(app.finish_dispatch(command_text))
 }
@@ -3251,5 +3320,41 @@ mod typed_unit_tests {
         let _ = app.update(Message::CommandInput(String::new()));
         let _ = app.run_command_line("TEXTMASK OFFSET 1cm");
         assert_eq!(app.textmask_offset(i), Some(10.0));
+    }
+
+    /// Survey coordinates: an f32 there steps by 3 cm in X, a third of this
+    /// window, so the view and the drawing's extents moved off the geometry.
+    #[test]
+    fn zooms_and_extents_are_exact_at_survey_coordinates() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        let i = app.active_tab;
+        let _ = app.run_command_line("LINE 500000.01,300000.01 500000.11,300000.06 ");
+
+        let (min, max) = app.tabs[i].scene.model_space_extents_exact().unwrap();
+        for (got, want) in [
+            (min.x, 500_000.01),
+            (min.y, 300_000.01),
+            (max.x, 500_000.11),
+            (max.y, 300_000.06),
+        ] {
+            assert!((got - want).abs() < 1e-6, "extents: got {got}, want {want}");
+        }
+
+        let view = |app: &OpenCADStudio| {
+            let camera = app.tabs[i].scene.navigation_camera();
+            (camera.target.x, camera.target.y, 2.0 * f64::from(camera.ortho_size()))
+        };
+        let _ = app.run_command_line("ZOOM C 500000.01,300000.01 0.1");
+        let (x, y, height) = view(&app);
+        assert!((x - 500_000.01).abs() < 1e-6 && (y - 300_000.01).abs() < 1e-6, "{x}, {y}");
+        assert!(height.is_finite() && height >= 0.1 - 1e-6, "{height}");
+
+        app.handle_zoom_to_window(
+            glam::DVec3::new(500_000.01, 300_000.01, 0.0),
+            glam::DVec3::new(500_000.11, 300_000.06, 0.0),
+        );
+        let (x, y, _) = view(&app);
+        assert!((x - 500_000.06).abs() < 1e-6 && (y - 300_000.035).abs() < 1e-6, "{x}, {y}");
     }
 }

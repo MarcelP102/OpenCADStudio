@@ -856,7 +856,7 @@ fn slide_out_button(
         command,
     );
     let face: Element<'static, Message> =
-        crate::ui::kit::tooltip(face, tip, tooltip::Position::Bottom);
+        super::preview::tooltip(face, tip, command, tooltip::Position::Bottom, crate::ui::style::kit_metrics::TOOL_GAP);
     let face = keytips::anchor_with(|| keytips::item_anchor(panel_id, command), face);
     if tool.options.is_empty() {
         return face;

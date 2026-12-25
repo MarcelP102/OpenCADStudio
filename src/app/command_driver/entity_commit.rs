@@ -415,28 +415,7 @@ impl OpenCADStudio {
                 if layer != "0" || entity.as_entity().layer().is_empty() {
                     entity.as_entity_mut().set_layer(layer);
                 }
-                crate::scene::view::dispatch::apply_named_color(
-                    &mut entity,
-                    self.ribbon.active_color,
-                    self.ribbon.active_color_name(),
-                );
-                crate::scene::view::dispatch::apply_common_prop(
-                    &mut entity,
-                    "linetype",
-                    &self.ribbon.active_linetype.clone(),
-                );
-                crate::scene::view::dispatch::apply_line_weight(
-                    &mut entity,
-                    self.ribbon.active_lineweight,
-                );
-                let celtscale = self.tabs[i]
-                    .scene
-                    .session.document
-                    .header
-                    .current_entity_linetype_scale;
-                if (celtscale - 1.0).abs() > 1e-9 && celtscale.abs() > 1e-9 {
-                    entity.common_mut().linetype_scale = celtscale;
-                }
+                self.apply_current_appearance(i, &mut entity);
                 crate::scene::creation_style::apply_current_creation_styles(
                     &self.tabs[i].scene.session.document,
                     &mut entity,
@@ -488,9 +467,17 @@ impl OpenCADStudio {
                                         }
                                     },
                                 );
-                                self.tabs[i]
-                                    .scene
-                                    .attach_dimension_association(handle, sources.clone());
+                                // A point snapped to a midpoint, a centre or a
+                                // crossing has no end point to infer from.
+                                let snaps = self.accepted_snaps().to_vec();
+                                let scene = &mut self.tabs[i].scene;
+                                if source.is_some()
+                                    || !scene.attach_snapped_dimension_association(
+                                        handle, &sources, &snaps,
+                                    )
+                                {
+                                    scene.attach_dimension_association(handle, sources.clone());
+                                }
                                 changes.extend(
                                     sources
                                         .into_iter()
@@ -576,28 +563,7 @@ impl OpenCADStudio {
                 if layer != "0" || entity.as_entity().layer().is_empty() {
                     entity.as_entity_mut().set_layer(layer);
                 }
-                crate::scene::view::dispatch::apply_named_color(
-                    &mut entity,
-                    self.ribbon.active_color,
-                    self.ribbon.active_color_name(),
-                );
-                crate::scene::view::dispatch::apply_common_prop(
-                    &mut entity,
-                    "linetype",
-                    &self.ribbon.active_linetype.clone(),
-                );
-                crate::scene::view::dispatch::apply_line_weight(
-                    &mut entity,
-                    self.ribbon.active_lineweight,
-                );
-                let celtscale = self.tabs[i]
-                    .scene
-                    .session.document
-                    .header
-                    .current_entity_linetype_scale;
-                if (celtscale - 1.0).abs() > 1e-9 && celtscale.abs() > 1e-9 {
-                    entity.common_mut().linetype_scale = celtscale;
-                }
+                self.apply_current_appearance(i, &mut entity);
                 crate::scene::creation_style::apply_current_creation_styles(
                     &self.tabs[i].scene.session.document,
                     &mut entity,
@@ -924,8 +890,13 @@ impl OpenCADStudio {
     }
 
     /// A hatch whose settings reorder it is undone with its sort table: the
-    /// draw order lives in an object, outside the entity delta.
+    /// draw order lives in an object, outside the entity delta. So does a
+    /// layer that is made for the hatch.
     fn hatch_undo_delta_safe(&self, i: usize) -> bool {
+        let layers = &self.tabs[i].scene.session.document.layers;
+        if !layers.contains(&self.hatch_layer(i)) {
+            return false;
+        }
         self.tabs[i]
             .active_cmd
             .as_ref()
@@ -934,9 +905,10 @@ impl OpenCADStudio {
     }
 
     /// The layer a hatch of the running command goes on (the Hatch panel's,
-    /// else the current one), and the panel's settings.
+    /// else that of `hatch_layer`, made when it does not exist yet), and the
+    /// panel's settings.
     fn hatch_commit_layer(
-        &self,
+        &mut self,
         i: usize,
     ) -> (
         String,
@@ -950,8 +922,27 @@ impl OpenCADStudio {
             .as_ref()
             .and_then(|settings| settings.layer.clone())
             .filter(|layer| self.tabs[i].scene.session.document.layers.get(layer).is_some())
-            .unwrap_or_else(|| self.tabs[i].active_layer.clone());
+            .unwrap_or_else(|| self.hatch_layer(i));
+        self.tabs[i].scene.ensure_layer(&layer);
         (layer, settings)
+    }
+
+    /// Add a hatch in the drawing's current colour, linetype and lineweight,
+    /// as any new object; `inherited` is the colour and transparency of the
+    /// hatch it was copied from.
+    fn add_new_hatch(
+        &mut self,
+        i: usize,
+        hatch: crate::scene::HatchModel,
+        layer: &str,
+        inherited: Option<(document::types::Color, document::types::Transparency)>,
+    ) -> document::Handle {
+        let mut entity = self.tabs[i].scene.hatch_entity(hatch, Some(layer), inherited);
+        self.apply_current_appearance(i, &mut entity);
+        if let Some((color, _)) = inherited {
+            crate::scene::view::dispatch::apply_named_color(&mut entity, color, None);
+        }
+        self.tabs[i].scene.add_entity(entity)
     }
 
     /// What the Hatch panel sets on a new hatch entity once it exists:
@@ -1028,6 +1019,8 @@ impl OpenCADStudio {
         }
         if let Some(color) = &settings.color {
             hatch.common.color = *color;
+            hatch.common.color_name = None;
+            hatch.common.color_book_handle = None;
         }
         if let Some(percent) = settings.transparency {
             hatch.common.transparency =
@@ -1052,7 +1045,7 @@ impl OpenCADStudio {
         let label = self.history_label_from_active_cmd(i, "HATCH");
         let pending = self.begin_undo(i, label, 1, self.hatch_undo_delta_safe(i));
         let (layer, hatch_options) = self.hatch_commit_layer(i);
-        let new_handle = self.tabs[i].scene.add_hatch(hatch, Some(&layer), None);
+        let new_handle = self.add_new_hatch(i, hatch, &layer, None);
         self.apply_hatch_commit_options(i, new_handle, hatch_options.as_ref());
         if !new_handle.is_null() {
             self.tabs[i].scene.select_entity(new_handle, true);
@@ -1086,10 +1079,7 @@ impl OpenCADStudio {
         let label = self.history_label_from_active_cmd(i, "HATCH");
         let pending = self.begin_undo(i, label, 1, self.hatch_undo_delta_safe(i));
         let (layer, hatch_options) = self.hatch_commit_layer(i);
-        let new_handle =
-            self.tabs[i]
-                .scene
-                .add_hatch(hatch, Some(&layer), Some((color, transparency)));
+        let new_handle = self.add_new_hatch(i, hatch, &layer, Some((color, transparency)));
         self.apply_hatch_commit_options(i, new_handle, hatch_options.as_ref());
         if !new_handle.is_null() {
             self.tabs[i].scene.select_entity(new_handle, true);
@@ -1140,9 +1130,7 @@ impl OpenCADStudio {
         }
         hatch.boundary_sources = Some(std::sync::Arc::new(sources));
         let (layer, hatch_options) = self.hatch_commit_layer(i);
-        let new_handle = self.tabs[i]
-            .scene
-            .add_hatch(hatch, Some(&layer), entity_style);
+        let new_handle = self.add_new_hatch(i, hatch, &layer, entity_style);
         self.apply_hatch_commit_options(i, new_handle, hatch_options.as_ref());
         if !new_handle.is_null() {
             self.tabs[i].scene.select_entity(new_handle, true);
@@ -1175,9 +1163,7 @@ impl OpenCADStudio {
         let label = self.history_label_from_active_cmd(i, "HATCH");
         let pending = self.begin_undo(i, label, 1, self.hatch_undo_delta_safe(i));
         let (layer, hatch_options) = self.hatch_commit_layer(i);
-        let new_handle = self.tabs[i]
-            .scene
-            .add_hatch(hatch, Some(&layer), entity_style);
+        let new_handle = self.add_new_hatch(i, hatch, &layer, entity_style);
         self.apply_hatch_commit_options(i, new_handle, hatch_options.as_ref());
         self.tabs[i].dirty = true;
         if let Some(pd) = pending {
@@ -1206,9 +1192,7 @@ impl OpenCADStudio {
         let pending = self.begin_undo(i, label, hatches.len(), self.hatch_undo_delta_safe(i));
         let (layer, hatch_options) = self.hatch_commit_layer(i);
         for hatch in hatches {
-            let new_handle = self.tabs[i]
-                .scene
-                .add_hatch(hatch, Some(&layer), entity_style);
+            let new_handle = self.add_new_hatch(i, hatch, &layer, entity_style);
             self.apply_hatch_commit_options(i, new_handle, hatch_options.as_ref());
             if !new_handle.is_null() {
                 self.tabs[i].scene.select_entity(new_handle, true);
@@ -1243,7 +1227,10 @@ impl OpenCADStudio {
         }
         let label = self.history_label_from_active_cmd(i, "EDIT");
         self.push_undo_snapshot(i, label);
-        let is_dimension = matches!(entity, document::EntityType::Dimension(_));
+        let dimension_before = match self.tabs[i].scene.session.document.get_entity(handle) {
+            Some(document::EntityType::Dimension(before)) => Some(before.clone()),
+            _ => None,
+        };
         // The updated object's xdata applications must be registered, as
         // for a new object.
         let apps: Vec<String> = entity
@@ -1258,8 +1245,11 @@ impl OpenCADStudio {
         }
         if let Some(current) = self.tabs[i].scene.session.document.get_entity_mut(handle) {
             *current = entity;
-            if is_dimension {
+            if let Some(before) = dimension_before {
                 self.tabs[i].scene.invalidate_dim_block_recorded(handle);
+                // An annotative dimension is drawn from the place its scale
+                // keeps, not from the object's own (#5796).
+                self.tabs[i].scene.sync_displayed_dimension_edit(handle, &before);
             }
             self.tabs[i]
                 .scene
@@ -1625,6 +1615,63 @@ impl OpenCADStudio {
         if let Some(p) = prompt {
             self.command_line.push_info(&p);
         }
+    }
+}
+
+#[cfg(test)]
+mod hatch_current_appearance_tests {
+    use crate::app::OpenCADStudio;
+    use crate::command::StepInput;
+    use document::types::Color;
+
+    fn app() -> OpenCADStudio {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        for line in ["CIRCLE 0,0 5", "CIRCLE 20,0 5", "COLOR 1", "CELWEIGHT 50"] {
+            let _ = app.run_command_line(line);
+        }
+        app
+    }
+
+    fn last_hatch(app: &OpenCADStudio) -> document::entities::EntityCommon {
+        let document = &app.tabs[app.active_tab].scene.session.document;
+        document
+            .entities()
+            .filter(|entity| matches!(entity, document::EntityType::Hatch(_)))
+            .max_by_key(|entity| entity.common().handle.value())
+            .expect("a hatch")
+            .common()
+            .clone()
+    }
+
+    /// A hatch came out in the colour and lineweight of its layer, whatever
+    /// the current ones were.
+    #[test]
+    fn a_new_hatch_takes_the_current_colour_and_lineweight() {
+        let mut app = app();
+        let _ = app.run_command_line("-HATCH P S 1,1");
+        let _ = app.feed_command(StepInput::Enter);
+        let hatch = last_hatch(&app);
+        assert_eq!(hatch.color, Color::Index(1));
+        assert_eq!(hatch.line_weight.value(), 50);
+    }
+
+    /// A colour set on the Hatch panel goes before the current one.
+    #[test]
+    fn the_panel_colour_goes_before_the_current_one() {
+        let mut app = app();
+        let i = app.active_tab;
+        let _ = app.dispatch_command("HATCH");
+        let command = app.tabs[i].active_cmd.as_mut().expect("HATCH runs");
+        let mut settings =
+            command.hatch_panel().and_then(|c| c.hatch_settings()).expect("panel settings");
+        settings.color = Some(Color::Index(3));
+        command.hatch_panel_mut().map(|c| c.set_hatch_settings(settings));
+        let _ = app.feed_command(StepInput::Point(glam::DVec3::new(21.0, 1.0, 0.0)));
+        if app.tabs[i].active_cmd.is_some() {
+            let _ = app.feed_command(StepInput::Enter);
+        }
+        assert_eq!(last_hatch(&app).color, Color::Index(3));
     }
 }
 

@@ -613,11 +613,7 @@ impl Scene {
         let prev: rustc_hash::FxHashSet<Handle> = self.session.selection_set.selected.iter().copied().collect();
         // Handles only: a block copy drawn as a stub names its reference, so
         // the stubs need not be expanded into a copy of every wire.
-        let all: Vec<Handle> = self
-            .whole_hit_test_wires()
-            .iter()
-            .filter_map(|w| Self::handle_from_wire_name(&w.name))
-            .collect();
+        let all: Vec<Handle> = self.whole_hit_test_wires().handles().collect();
         self.session.selection_set.selected.clear();
         self.session.selection_set.selected_order.clear();
         for h in all {
@@ -1082,7 +1078,7 @@ impl Scene {
                                     QSelectValueEditor::Choice(vec!["false".into(), "true".into()])
                                 }
                                 PropValue::AttrText { .. } => QSelectValueEditor::Text,
-                                PropValue::PluginParam { .. } => {
+                                PropValue::PluginParam { .. } | PropValue::PluginEdit { .. } => {
                                     // A class parameter's record value is text to the
                                     // quick-select reader; the committed edit stays on
                                     // the class's own record path (API v14).
@@ -1291,7 +1287,7 @@ impl Scene {
                     PropValue::HatchPatternChoice(s) => s,
                     PropValue::BoolToggle { value, .. } => value.to_string(),
                     PropValue::AttrText { value, .. } => value,
-                    PropValue::PluginParam { value, .. } => value,
+                    PropValue::PluginParam { value, .. } | PropValue::PluginEdit { value, .. } => value,
                     PropValue::Stepper { display, .. } => display,
                     PropValue::BlockNumber { .. }
                     | PropValue::BlockChoice { .. }
@@ -1376,10 +1372,15 @@ impl Scene {
         expand_linked: bool,
     ) {
         let erase_handles = if expand_linked {
-            self.handles_expanded_for_leader_annotations(handles)
+            let mut linked = self.handles_expanded_for_leader_annotations(handles);
+            // A wall takes the doors, windows and openings in it along.
+            let held = crate::entities::arch::openings_held_by(&self.session.document, &linked);
+            linked.extend(held);
+            linked
         } else {
             handles.to_vec()
         };
+        crate::entities::arch::keep_plans(&self.session.document, &erase_handles);
 
         // One pass over document.objects instead of a scan per erased handle.
         let mut managers_by_section: HashMap<Handle, Vec<Handle>> = HashMap::default();
@@ -1482,7 +1483,7 @@ impl Scene {
                         .objects
                         .iter()
                         .filter(|(_, o)| {
-                            matches!(o, ObjectType::Arch(a) if a.dxf_name.starts_with("AECC_POINT")
+                            matches!(o, ObjectType::Civil(a) if a.dxf_name.starts_with("AECC_POINT")
                                 || a.dxf_name == "AECC_QUERY_STATEMENT")
                         })
                         .map(|(h, o)| (*h, o.clone()))
@@ -1521,6 +1522,10 @@ impl Scene {
         }
         // Erased dimensions take their DIMASSOC along.
         self.detach_erased_dimension_associations(&handle_set);
+        // The walls an erased wall or opening joined or cut close again.
+        let gone: Vec<Handle> = erased.iter().map(|(handle, _)| *handle).collect();
+        let written = crate::entities::arch::redraw_neighbours(&mut self.session.document, &gone);
+        erased.extend(self.keep_written(written).into_iter().map(|handle| (handle, ChangeKind::Modified)));
         // Once for the whole batch: per handle this is quadratic in the selection.
         if selection_changed {
             self.session.selection_set.selected_order

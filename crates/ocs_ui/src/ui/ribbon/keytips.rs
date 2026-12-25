@@ -712,7 +712,7 @@ impl Ribbon {
 
     fn tab_tips(&self) -> Vec<Tip> {
         let tabs = self.modules.iter().enumerate().filter(|(index, module)| {
-            module.id() != "layout" && !self.contextual_off(module.id()) && !self.tab_hidden(*index)
+            !self.contextual_off(module.id()) && !self.tab_hidden(*index)
         });
         let mut tips: Vec<Tip> = tabs
             .map(|(index, module)| Tip {
@@ -730,8 +730,7 @@ impl Ribbon {
         for (tip, (_, module)) in
             tips.iter_mut()
                 .zip(self.modules.iter().enumerate().filter(|(index, module)| {
-                    module.id() != "layout"
-                        && !self.contextual_off(module.id())
+                    !self.contextual_off(module.id())
                         && !self.tab_hidden(*index)
                 }))
         {

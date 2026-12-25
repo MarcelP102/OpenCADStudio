@@ -34,7 +34,13 @@ impl OpenCADStudio {
             .as_ref()
             .and_then(|(_, values)| values.iter().find(|(c, _)| *c == code))
             .map(|(_, value)| value.clone());
+        // Baseline spacing is the drawing's own value (DIM's Offset sets it too).
+        let is_dimdli = code == ov::DIMDLI;
         let current = match overridden {
+            _ if is_dimdli => ov::real_text(
+                code,
+                crate::scene::creation_style::drawing_dimdli(&scene.session.document),
+            ),
             Some(document::xdata::XDataValue::Real(v)) => ov::real_text(code, v),
             Some(document::xdata::XDataValue::Integer16(v)) => v.to_string(),
             Some(document::xdata::XDataValue::String(v)) => v,
@@ -57,6 +63,9 @@ impl OpenCADStudio {
             return ask(self);
         };
         let scene = &mut self.tabs[i].scene;
+        if let (true, document::xdata::XDataValue::Real(spacing)) = (is_dimdli, &new) {
+            scene.session.document.header.dim_line_increment = *spacing;
+        }
         let (_, values) = scene
             .annotation_edits.dim_overrides
             .get_or_insert_with(|| (style_name, Vec::new()));
@@ -221,6 +230,13 @@ impl OpenCADStudio {
                                         | "DYNPICOORDS"
                                         | "DYNPIVIS"
                                         | "DYNPROMPT"
+                                        | "DYNDIGRIP"
+                                        | "DYNDIVIS"
+                                        | "LINETYPE3DPLINE"
+                                        | "LWDEFAULT"
+                                        | "REBUILD2DCV"
+                                        | "REBUILD2DDEGREE"
+                                        | "REBUILD2DOPTION"
                                 ) {
                                     self.persist_settings_if_changed();
                                 } else {
@@ -329,37 +345,22 @@ impl OpenCADStudio {
         match name {
             "CANNOSCALE" => match value {
                 None => {
-                    let current = self.tabs[i]
-                        .scene
-                        .session.document
-                        .header
-                        .current_annotation_scale
-                        .clone();
+                    let current = self.tabs[i].scene.working_annotation_scale().0;
                     self.command_line
                         .push_output(crate::tf!("CANNOSCALE = {current}").as_ref());
                 }
                 Some(value) => {
                     let value = value.trim();
                     if value.is_empty() {
-                        let current = self.tabs[i]
-                            .scene
-                            .session.document
-                            .header
-                            .current_annotation_scale
-                            .clone();
+                        let current = self.tabs[i].scene.working_annotation_scale().0;
                         self.command_line
                             .push_output(crate::tf!("CANNOSCALE = {current}").as_ref());
                         return Task::none();
                     }
-                    match self.tabs[i].scene.set_annotation_scale_named(value) {
+                    match self.set_working_annotation_scale(i, value) {
                         Some(_) => {
                             self.tabs[i].dirty = true;
-                            let current = self.tabs[i]
-                                .scene
-                                .session.document
-                                .header
-                                .current_annotation_scale
-                                .clone();
+                            let current = self.tabs[i].scene.working_annotation_scale().0;
                             self.command_line
                                 .push_output(crate::tf!("CANNOSCALE = {current}").as_ref());
                         }
@@ -624,7 +625,13 @@ fn command_color(arg: &str) -> Option<document::types::Color> {
         "BLUE" => Some(Color::Index(5)),
         "MAGENTA" => Some(Color::Index(6)),
         "WHITE" => Some(Color::Index(7)),
-        index => index.parse::<i16>().ok().map(Color::from_index).or_else(|| {
+        // A number outside 0-256 is no colour; `from_index` would make it white.
+        index if index.parse::<f64>().is_ok() => index
+            .parse::<i16>()
+            .ok()
+            .filter(|n| (0..=256).contains(n))
+            .map(Color::from_index),
+        index => Some(index).and_then(|index| {
             // The colour names as the prompt shows them in the UI language.
             let colors = &crate::ui::window::attman_dialog::COLORS;
             (2..colors.len())
@@ -710,7 +717,7 @@ fn rename_symbol(doc: &mut document::Document, ty: &str, old: &str, new: &str) -
             }
             true
         }
-        "LINETYPE" | "LT" => {
+        "LINETYPE" => {
             // The three built-ins are fixed names every drawing relies on.
             if ["BYLAYER", "BYBLOCK", "CONTINUOUS"].contains(&old.to_uppercase().as_str()) {
                 return false;
@@ -828,19 +835,64 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_cetransparency_args,
 });
 
+/// The properties CHPROP changes: label, keyword, prompt for the value.
+const CHPROP_OPTIONS: [(&str, &str, Option<&str>); 8] = [
+    ("Layer", "LAYER", Some("CHPROP  new layer name:")),
+    (
+        "Color",
+        "COLOR",
+        Some("CHPROP  new colour (name / 1-255 / ByLayer):"),
+    ),
+    ("Linetype", "LINETYPE", Some("CHPROP  new linetype name:")),
+    ("LtScale", "LTSCALE", Some("CHPROP  new linetype scale:")),
+    (
+        "LWeight",
+        "LWEIGHT",
+        Some("CHPROP  new lineweight (mm / ByLayer / ByBlock / Default):"),
+    ),
+    (
+        "Transparency",
+        "TRANSPARENCY",
+        Some("CHPROP  transparency 0-90:"),
+    ),
+    ("Thickness", "THICKNESS", Some("CHPROP  new thickness:")),
+    (
+        "Material",
+        "MATERIAL",
+        Some("CHPROP  new material name (ByLayer / ByBlock / Global):"),
+    ),
+];
+
+/// `LT` is the linetype; by its letters alone it would start only LTSCALE.
+/// `T` stays the transparency, and `TH` is the thickness.
+const CHPROP_ALIASES: [(&str, &str); 2] = [("LT", "LINETYPE"), ("T", "TRANSPARENCY")];
+
 fn start_chprop_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
     // Usage: CHPROP <property> <value>
     // Applies to currently selected entities.
-    // Properties: LAYER, COLOR, LINETYPE, LTSCALE
-    let parts: Vec<&str> = cmd.split_whitespace().collect();
-    let prop = parts.get(1).map(|s| s.to_uppercase()).unwrap_or_default();
-    let value = parts.get(2).map(|s| s.trim()).unwrap_or("").to_string();
+    // Properties: LAYER, COLOR, LINETYPE, LTSCALE, LWEIGHT, TRANSPARENCY, THICKNESS, MATERIAL
+    let words = cmd.trim_start();
+    let words = words.split_once(char::is_whitespace).map_or("", |(_, rest)| rest.trim());
+    let (prop, value) = words.split_once(char::is_whitespace).unwrap_or((words, ""));
+    // The same words the prompt takes, so `C 1` and `LT DASHED` mean the same
+    // on one line as they do there.
+    let prop = CHPROP_ALIASES
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(prop))
+        .map(|(_, keyword)| (*keyword).to_string())
+        .or_else(|| {
+            crate::command::match_cmd_option(&CHPROP_OPTIONS, prop)
+                .map(|(_, keyword, _)| (*keyword).to_string())
+        })
+        .unwrap_or_else(|| prop.to_uppercase());
+    // A layer or linetype name may hold spaces, with or without quotes.
+    let value = crate::app::command_driver::unquote(value.trim()).to_string();
 
     if prop.is_empty() {
-        app.command_line.push_info(
+        app.command_line.push_error(
             crate::t!(
-                "Usage: CHPROP <prop> <val>  (props: LAYER COLOR LINETYPE LTSCALE)"
+                "Usage: CHPROP <prop> <val>  (props: LAYER COLOR LINETYPE LTSCALE LWEIGHT TRANSPARENCY THICKNESS MATERIAL)"
             )
             .as_ref(),
         );
@@ -865,20 +917,69 @@ fn start_chprop_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
             let color_val: Option<document::types::Color> =
                 if prop == "COLOR" { command_color(&value) } else { None };
             let ltscale_val: Option<f64> = if prop == "LTSCALE" {
-                factor(&value)
+                factor(&value).filter(|scale| *scale > 0.0)
             } else {
                 None
             };
+            // The name as the table spells it; a name it does not hold is refused.
+            let document = &app.tabs[i].scene.session.document;
+            let name_val: Option<String> = match prop.as_str() {
+                "LAYER" => document.layers.get(&value).map(|layer| layer.name.clone()),
+                "LINETYPE" => ["ByLayer", "ByBlock"]
+                    .into_iter()
+                    .find(|name| name.eq_ignore_ascii_case(&value))
+                    .map(str::to_string)
+                    .or_else(|| document.line_types.get(&value).map(|lt| lt.name.clone())),
+                _ => None,
+            };
             let transparency_val: Option<document::types::Transparency> = if prop == "TRANSPARENCY"
             {
-                factor(&value).map(document::types::Transparency::from_percent)
+                // The prompt asks for 0-90 percent.
+                factor(&value)
+                    .filter(|percent| (0.0..=90.0).contains(percent))
+                    .map(document::types::Transparency::from_percent_points)
+            } else {
+                None
+            };
+
+            let weight_val = if prop == "LWEIGHT" {
+                crate::ui::window::attman_dialog::parse_lineweight(&value)
+            } else {
+                None
+            };
+
+            let thickness_val = if prop == "THICKNESS" {
+                crate::entities::entry::parse_entry(&value, crate::entities::entry::LENGTH).ok()
+            } else {
+                None
+            };
+
+            // The stored source of the material, and its handle for a named one.
+            let material_val: Option<(u8, Option<document::Handle>)> = if prop == "MATERIAL" {
+                match value.to_ascii_uppercase().as_str() {
+                    "BYLAYER" => Some((0, None)),
+                    "BYBLOCK" => Some((1, None)),
+                    "GLOBAL" => Some((2, None)),
+                    _ => document.objects.iter().find_map(|(handle, object)| match object {
+                        document::objects::ObjectType::Material(material)
+                            if material.name.eq_ignore_ascii_case(&value) =>
+                        {
+                            Some((3, Some(*handle)))
+                        }
+                        _ => None,
+                    }),
+                }
             } else {
                 None
             };
 
             if (prop == "COLOR" && color_val.is_none())
+                || (prop == "LWEIGHT" && weight_val.is_none())
                 || (prop == "LTSCALE" && ltscale_val.is_none())
                 || (prop == "TRANSPARENCY" && transparency_val.is_none())
+                || (prop == "THICKNESS" && thickness_val.is_none())
+                || (prop == "MATERIAL" && material_val.is_none())
+                || (matches!(prop.as_str(), "LAYER" | "LINETYPE") && name_val.is_none())
             {
                 app.command_line.push_error(
                     crate::tf!("CHPROP: invalid value '{}' for {}.", value, prop)
@@ -887,11 +988,18 @@ fn start_chprop_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
             } else {
                 let known = matches!(
                     prop.as_str(),
-                    "LAYER" | "LINETYPE" | "LT" | "LTSCALE" | "COLOR" | "TRANSPARENCY"
+                    "LAYER"
+                        | "LINETYPE"
+                        | "LTSCALE"
+                        | "LWEIGHT"
+                        | "COLOR"
+                        | "TRANSPARENCY"
+                        | "THICKNESS"
+                        | "MATERIAL"
                 );
                 if !known {
                     app.command_line.push_error(crate::tf!(
-                    "CHPROP: unknown property '{}'. Use: LAYER COLOR LINETYPE LTSCALE TRANSPARENCY", prop
+                    "CHPROP: unknown property '{}'. Use: LAYER COLOR LINETYPE LTSCALE LWEIGHT TRANSPARENCY THICKNESS MATERIAL", prop
                 ).as_ref());
                 } else {
                     let mut changed = 0usize;
@@ -899,18 +1007,30 @@ fn start_chprop_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
                         if let Some(entity) =
                             app_name.tabs[i].scene.session.document.get_entity_mut(handle)
                         {
+                            if let Some(thickness) = thickness_val {
+                                // Only some objects carry one.
+                                if crate::entities::dispatch::entity_thickness(entity).is_some() {
+                                    crate::entities::dispatch::set_entity_thickness(entity, thickness);
+                                    changed += 1;
+                                }
+                                return;
+                            }
                             let common = entity.common_mut();
                             match prop.as_str() {
                                 "LAYER" => {
-                                    common.layer = value.clone();
+                                    common.layer = name_val.clone().unwrap();
                                     changed += 1;
                                 }
-                                "LINETYPE" | "LT" => {
-                                    common.linetype = value.clone();
+                                "LINETYPE" => {
+                                    common.linetype = name_val.clone().unwrap();
                                     changed += 1;
                                 }
                                 "LTSCALE" => {
                                     common.linetype_scale = ltscale_val.unwrap();
+                                    changed += 1;
+                                }
+                                "LWEIGHT" => {
+                                    common.line_weight = weight_val.unwrap();
                                     changed += 1;
                                 }
                                 "COLOR" => {
@@ -921,6 +1041,12 @@ fn start_chprop_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
                                 }
                                 "TRANSPARENCY" => {
                                     common.transparency = transparency_val.unwrap();
+                                    changed += 1;
+                                }
+                                "MATERIAL" => {
+                                    let (source, handle) = material_val.unwrap();
+                                    common.material_flags = source;
+                                    common.material_handle = handle;
                                     changed += 1;
                                 }
                                 _ => unreachable!(),
@@ -1086,6 +1212,30 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_compare_args,
 });
 
+/// Takes the traces of erased objects out of an audit report. A block keeps
+/// the handle of an object that ERASE or UNDO took away, so that it can come
+/// back at its old place in the list. No file gets such an entry, so it is no
+/// error of the drawing.
+fn drop_erased_members(report: &mut document::AuditReport, document: &document::Document) {
+    use document::{AuditIssueCode, AuditLocation};
+    let erased: rustc_hash::FxHashSet<(document::Handle, document::Handle)> = document
+        .block_records
+        .iter()
+        .flat_map(|record| {
+            record
+                .entity_handles
+                .iter()
+                .filter(|member| document.get_entity(**member).is_none())
+                .map(|member| (record.handle, *member))
+        })
+        .collect();
+    report.issues.retain(|issue| {
+        !(issue.code == AuditIssueCode::DanglingReference
+            && matches!(&issue.location, AuditLocation::Reference { owner, target }
+                if erased.contains(&(*owner, *target))))
+    });
+}
+
 /// AUDIT runs the codec's audit; `AUDIT Yes` also applies its
 /// repair, undoable as one step.
 fn start_audit_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -1093,7 +1243,8 @@ fn start_audit_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     // Report as other CAD auditors do: "N objects audited" and
     // "Total errors found X fixed Y".
     let fix = cmd[6..].trim().to_uppercase().starts_with('Y');
-    let report = app.tabs[i].scene.session.document.audit();
+    let mut report = app.tabs[i].scene.session.document.audit();
+    drop_erased_members(&mut report, &app.tabs[i].scene.session.document);
     // ponytail: first 50 issues only; the totals below cover the rest.
     for issue in report.issues.iter().take(50) {
         app.command_line
@@ -1102,7 +1253,8 @@ fn start_audit_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     let mut fixed = 0;
     if fix && !report.is_clean() {
         app.push_undo_snapshot(i, "AUDIT");
-        let repair = app.tabs[i].scene.session.document.repair();
+        let mut repair = app.tabs[i].scene.session.document.repair();
+        drop_erased_members(&mut repair.after, &app.tabs[i].scene.session.document);
         fixed = report
             .error_count()
             .saturating_sub(repair.after.error_count());
@@ -1144,7 +1296,7 @@ fn start_rename_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     let new_name = parts.get(3).map(|s| s.trim()).unwrap_or("").to_string();
 
     if type_str.is_empty() || old_name.is_empty() || new_name.is_empty() {
-        app.command_line.push_info(
+        app.command_line.push_error(
             crate::t!("Usage: RENAME <type> <old> <new>  (types: LAYER BLOCK STYLE DIMSTYLE LINETYPE UCS VIEW)").as_ref()
         );
     } else {
@@ -2048,24 +2200,11 @@ fn start_chprop(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     let has_sel = !app.tabs[i].scene.selected_entities().is_empty();
     let c = SelectThenKeywordCommand::new(
         "CHPROP",
-        "CHPROP  property  [Layer / Color / Linetype / LtScale / Transparency]:",
-        vec![
-            ("Layer", "LAYER", Some("CHPROP  new layer name:")),
-            (
-                "Color",
-                "COLOR",
-                Some("CHPROP  new colour (name / 1-255 / ByLayer):"),
-            ),
-            ("Linetype", "LINETYPE", Some("CHPROP  new linetype name:")),
-            ("LtScale", "LTSCALE", Some("CHPROP  new linetype scale:")),
-            (
-                "Transparency",
-                "TRANSPARENCY",
-                Some("CHPROP  transparency 0-90:"),
-            ),
-        ],
+        "CHPROP  property  [Layer / Color / Linetype / LtScale / LWeight / Transparency / Thickness / Material]:",
+        CHPROP_OPTIONS.to_vec(),
         has_sel,
-    );
+    )
+    .with_aliases(&CHPROP_ALIASES);
     app.command_line.push_info(&c.prompt());
     app.tabs[i].active_cmd = Some(Box::new(c));
     Some(app.finish_dispatch(command_text))
@@ -2301,7 +2440,7 @@ fn start_linetype_args(app: &mut OpenCADStudio, command_text: &str, i: usize) ->
         "SET" | "CURRENT" | "S" => {
             let name = parts.get(1).map(String::as_str).unwrap_or("");
             if name.is_empty() {
-                app.command_line.push_info(
+                app.command_line.push_error(
                     crate::t!("Usage: LINETYPE SET <name | ByLayer | ByBlock>")
                         .as_ref(),
                 );
@@ -2326,6 +2465,7 @@ fn start_linetype_args(app: &mut OpenCADStudio, command_text: &str, i: usize) ->
                 };
                 match canon {
                     Some((nm, handle)) => {
+                        app.push_undo_snapshot(i, "LINETYPE");
                         let h = &mut app.tabs[i].scene.session.document.header;
                         h.current_linetype_name = nm.clone();
                         h.current_linetype_handle = handle;
@@ -2346,7 +2486,7 @@ fn start_linetype_args(app: &mut OpenCADStudio, command_text: &str, i: usize) ->
         }
         _ => {
             app.command_line
-                .push_info(crate::t!("Usage: LINETYPE LIST | SET <name>").as_ref());
+                .push_error(crate::t!("Usage: LINETYPE LIST | SET <name>").as_ref());
         }
     }
     Some(app.finish_dispatch(command_text))

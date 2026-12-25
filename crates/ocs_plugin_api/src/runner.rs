@@ -71,7 +71,9 @@ pub fn run_with_plugin(
     mut plugin: Box<dyn BuiltinPlugin>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use crate::version_info::{SELF_HOSTED_API_VERSION, WIRE_SCHEMA_ENV, wire_schema};
-    if version >= SELF_HOSTED_API_VERSION {
+    if plugin.codec_free() {
+        crate::ipc::codec_free::declare();
+    } else if version >= SELF_HOSTED_API_VERSION {
         if let Ok(host) = std::env::var(WIRE_SCHEMA_ENV) {
             if host != wire_schema() {
                 return Err(format!(
@@ -130,7 +132,12 @@ fn run_v3(
         eprintln!("[runner] host -> runner: {msg:?}");
         match msg {
             HostToPlugin::Request(req) => {
-                let resp = handle_host_request(plugin, interactive, &client, req);
+                let resp = crate::ipc::codec_free::check_response(handle_host_request(
+                    plugin,
+                    interactive,
+                    &client,
+                    req,
+                ));
                 eprintln!("[runner] runner -> host: {resp:?}");
                 send(&mut client.stream_ref(), &PluginToHost::Response(resp))?;
             }
@@ -319,7 +326,7 @@ fn run_v4(
                     api_version,
                     payload,
                 ) {
-                    client.send_response(id, resp)?;
+                    client.send_response(id, crate::ipc::codec_free::check_response(resp))?;
                     // API v13: the notification subscription is verifiably
                     // live — a request has been fully served, so the loop is
                     // draining and the host knows this process's id. The host
@@ -377,6 +384,7 @@ fn notification_api_version(notification: &crate::host::HostNotification) -> u32
         // whose declared version predates the enum that holds the variant.
         N::EntityActivated { .. } => 53,
         N::TabActivated { .. } => 65,
+        N::SelectionPropertyEdited { .. } => 88,
         N::DocumentOpened { .. } => 9,
         N::CommandStateChanged { .. } | N::DrawingChanged { .. } => 7,
         N::DocumentChangedV4 { .. }
@@ -1276,6 +1284,7 @@ mod tests {
     use crate::ipc::v4::client::V4Client;
     use crate::manifest::{ApiVersion, PluginManifest};
     use crate::ribbon::{CadModule, RibbonGroup};
+    use crate::test_lock::ENV_LOCK;
 
     static TEST_MANIFEST: PluginManifest = PluginManifest {
         id: "test.repl",
@@ -1872,6 +1881,9 @@ mod tests {
     }
 
     fn drain_boundary_pair_through_run_v4(api_version: u32) -> Vec<HostNotification> {
+        // The client reads its queue size from the environment for each
+        // notification, and another test sets it to 1.
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (host_stream, runner_stream) = connect_pair();
         let client = V4Client::from_stream_for_test(runner_stream);
         let interactive: InteractiveRegistry = Rc::new(RefCell::new(HashMap::new()));
@@ -2013,6 +2025,8 @@ mod tests {
     /// harness of the boundary pair, with the new variant in the second
     /// slot.
     fn drain_entity_activated_through_run_v4(api_version: u32) -> Vec<HostNotification> {
+        // As in `drain_boundary_pair_through_run_v4`: two notifications queue.
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (host_stream, runner_stream) = connect_pair();
         let client = V4Client::from_stream_for_test(runner_stream);
         let interactive: InteractiveRegistry = Rc::new(RefCell::new(HashMap::new()));

@@ -22,6 +22,7 @@ use glam::DVec3;
 
 use crate::command::{CadCommand, CmdResult, EntityTransform, WorkingPlane};
 use crate::modules::draw::defaults;
+use crate::scene::assoc_array::polar_item_spacing;
 
 /// The Associative option button, labelled with its current state.
 fn associative_option(on: bool) -> crate::command::CmdOption {
@@ -85,6 +86,17 @@ pub fn array_limit_error() -> CmdResult {
 /// arithmetic works (`2*4`) and `2.5` is refused.
 fn typed_count(text: &str) -> Option<u32> {
     crate::entities::common::parse_typed_count(text).and_then(|n| u32::try_from(n).ok())
+}
+
+/// The answer to a word that is not the count the prompt asks for. Only an
+/// empty answer takes the default.
+pub(super) fn count_error() -> CmdResult {
+    CmdResult::ReportError(crate::t!("Requires a positive integer.").into_owned())
+}
+
+/// The same for a distance or an angle.
+pub(super) fn number_error() -> CmdResult {
+    CmdResult::ReportError(crate::t!("Not a numeric value").into_owned())
 }
 
 // ── Rectangular Array ──────────────────────────────────────────────────────
@@ -219,6 +231,9 @@ impl CadCommand for ArrayRectCommand {
     }
 
     fn options(&self) -> Vec<crate::command::CmdOption> {
+        if self.awaiting_base {
+            return Vec::new();
+        }
         vec![
             associative_option(self.associative),
             crate::command::CmdOption::new("Basepoint", "B"),
@@ -232,6 +247,9 @@ impl CadCommand for ArrayRectCommand {
     }
 
     fn prompt(&self) -> String {
+        if self.awaiting_base {
+            return crate::t!("ARRAYRECT  Specify base point:").into_owned();
+        }
         match self.step {
             RectStep::Rows => {
                 crate::tf!("ARRAYRECT  Enter row count <{}>:", self.default_rows).into_owned()
@@ -258,7 +276,8 @@ impl CadCommand for ArrayRectCommand {
     }
 
     fn wants_text_input(&self) -> bool {
-        true
+        // The base point is a point: picked, or typed in the current UCS.
+        !self.awaiting_base
     }
 
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
@@ -266,23 +285,6 @@ impl CadCommand for ArrayRectCommand {
             self.associative = !self.associative;
             defaults::set_array_assoc(f64::from(u8::from(self.associative)));
             return None;
-        }
-        if self.awaiting_base {
-            self.awaiting_base = false;
-            let mut parts = text.split(',');
-            let parsed = (|| {
-                let x = parts.next()?.trim().parse().ok()?;
-                let y = parts.next()?.trim().parse().ok()?;
-                let z = parts.next().and_then(|z| z.trim().parse().ok()).unwrap_or(0.0);
-                Some(DVec3::new(x, y, z))
-            })();
-            return Some(match parsed {
-                Some(pt) => {
-                    self.base_point = Some(pt);
-                    CmdResult::NeedPoint
-                }
-                None => CmdResult::ReportError("Enter a base point as x,y[,z].".to_string()),
-            });
         }
         if matches!(text.trim().to_ascii_uppercase().as_str(), "B" | "BASEPOINT" | "BP") {
             self.awaiting_base = true;
@@ -292,10 +294,18 @@ impl CadCommand for ArrayRectCommand {
         let t = t.as_str();
         match self.step {
             RectStep::Rows => {
+                // ARRAY starts here: the answer to a type question that is
+                // already settled is no row count.
+                if matches!(t.to_ascii_uppercase().as_str(), "R" | "RECTANGULAR") {
+                    return Some(CmdResult::NeedPoint);
+                }
                 let rows = if t.is_empty() {
                     self.default_rows
                 } else {
-                    let v = typed_count(t).unwrap_or(self.default_rows).max(1);
+                    let Some(v) = typed_count(t) else {
+                        return Some(count_error());
+                    };
+                    let v = v.max(1);
                     if !array_items_within_limit(&[v as u64]) {
                         return Some(array_limit_error());
                     }
@@ -310,7 +320,10 @@ impl CadCommand for ArrayRectCommand {
                 let cols = if t.is_empty() {
                     self.default_cols
                 } else {
-                    typed_count(t).unwrap_or(self.default_cols).max(1)
+                    let Some(v) = typed_count(t) else {
+                        return Some(count_error());
+                    };
+                    v.max(1)
                 };
                 if !array_items_within_limit(&[rows as u64, cols as u64]) {
                     return Some(array_limit_error());
@@ -326,7 +339,10 @@ impl CadCommand for ArrayRectCommand {
                 let row_sp = if t.is_empty() {
                     self.default_row_sp
                 } else {
-                    crate::entities::common::parse_typed_length(t).unwrap_or(self.default_row_sp)
+                    let Some(v) = crate::entities::common::parse_typed_length(t) else {
+                        return Some(number_error());
+                    };
+                    v
                 };
                 self.step = RectStep::ColSp { rows, cols, row_sp };
                 None
@@ -335,7 +351,10 @@ impl CadCommand for ArrayRectCommand {
                 let col_sp = if t.is_empty() {
                     self.default_col_sp
                 } else {
-                    crate::entities::common::parse_typed_length(t).unwrap_or(self.default_col_sp)
+                    let Some(v) = crate::entities::common::parse_typed_length(t) else {
+                        return Some(number_error());
+                    };
+                    v
                 };
                 if self.associative && world_plane(self.plane) {
                     return Some(CmdResult::Edit(DocumentEdit::AssocArray {
@@ -386,7 +405,7 @@ impl CadCommand for ArrayRectCommand {
                 if let EntityTransform::Translate(delta) = t {
                     self.wire_models
                         .iter()
-                        .map(|w| w.translated(delta.as_vec3()))
+                        .map(|w| w.translated_precise(*delta))
                         .collect::<Vec<_>>()
                 } else {
                     vec![]
@@ -404,6 +423,11 @@ impl CadCommand for ArrayRectCommand {
     }
 
     fn on_enter(&mut self) -> CmdResult {
+        if self.awaiting_base {
+            // No other base point: back to the question it came from.
+            self.awaiting_base = false;
+            return CmdResult::NeedPoint;
+        }
         // Enter with empty input = use default for current step
         self.on_text_input("").map_or(CmdResult::NeedPoint, |r| r)
     }
@@ -419,6 +443,9 @@ impl CadCommand for ArrayRectCommand {
 
 impl crate::command::DynamicInput for ArrayRectCommand {
     fn dyn_field(&self) -> crate::command::DynField {
+        if self.awaiting_base {
+            return crate::command::DynField::Point;
+        }
         crate::command::DynField::Scalar
     }
 }
@@ -504,7 +531,10 @@ impl CadCommand for ArrayPolarCommand {
                 let count = if t.is_empty() {
                     self.default_count
                 } else {
-                    let v = typed_count(t).unwrap_or(self.default_count).max(2);
+                    let Some(v) = typed_count(t) else {
+                        return Some(count_error());
+                    };
+                    let v = v.max(2);
                     if !array_items_within_limit(&[v as u64]) {
                         return Some(array_limit_error());
                     }
@@ -522,9 +552,10 @@ impl CadCommand for ArrayPolarCommand {
                     self.default_angle
                 } else {
                     // Held in degrees, which is what the stored default is.
-                    let v = crate::entities::common::parse_typed_angle(t)
-                        .map(f64::to_degrees)
-                        .unwrap_or(self.default_angle);
+                    let Some(v) = crate::entities::common::parse_typed_angle(t) else {
+                        return Some(number_error());
+                    };
+                    let v = v.to_degrees();
                     defaults::set_array_p_angle(v);
                     v
                 };
@@ -539,7 +570,7 @@ impl CadCommand for ArrayPolarCommand {
                         },
                     }));
                 }
-                let step_rad = total_deg.to_radians() / count as f64;
+                let step_rad = polar_item_spacing(f64::from(count), total_deg.to_radians());
                 let transforms = (1..count)
                     .map(|n| EntityTransform::Rotate {
                         center,
@@ -559,26 +590,16 @@ impl CadCommand for ArrayPolarCommand {
             PolarStep::Count { center } => (*center, self.default_count, self.default_angle),
             PolarStep::Angle { center, count } => (*center, *count, self.default_angle),
         };
-        let step_rad = total_deg.to_radians() / count as f64;
+        let step_rad = polar_item_spacing(f64::from(count), total_deg.to_radians());
         let axis = self.plane.z;
-        let mut out: Vec<WireModel> = (1..count)
+        (1..count)
             .flat_map(|n| {
-                let angle_rad = step_rad * n as f64;
+                let angle_rad = step_rad * f64::from(n);
                 self.wire_models
                     .iter()
                     .map(move |wire| wire.rotated_about_axis(center, axis, angle_rad))
             })
-            .collect();
-        // Rubber-band from center to cursor while picking the center point.
-        if matches!(self.step, PolarStep::Center) {
-            out.push(WireModel::solid(
-                "rubber_band".into(),
-                vec![center.as_vec3().to_array(), pt.as_vec3().to_array()],
-                WireModel::CYAN,
-                false,
-            ));
-        }
-        out
+            .collect()
     }
 
     fn on_point(&mut self, pt: DVec3) -> CmdResult {
@@ -615,18 +636,14 @@ impl crate::command::DynamicInput for ArrayPolarCommand {
 //
 // ARRAYPATH:
 //   Copies selected objects at equal arc-length intervals along a path entity.
-//   1. Select path entity (Line, Arc, Circle, LwPolyline)
-//   2. Enter item count (total, including the original at the path start)
-//   → Returns BatchCopy with Translate transforms derived from path samples.
+//   The first item keeps its drawn position and orientation. Subsequent
+//   items follow the change in path position and tangent from that item.
 
-use crate::entities::curve::entity_curve;
+use crate::entities::curve::{curve_points, entity_curve};
 use document::EntityType;
-use std::f64::consts::PI as FPI;
-use std::f64::consts::TAU as FTAU;
+use ocs_geom::space::PlanarCurve;
 pub use crate::scene::assoc_array::{array_items_within_limit, MAX_ARRAY_ITEMS};
 use crate::command::result::DocumentEdit;
-
-// ── Path geometry helpers ──────────────────────────────────────────────────
 
 // ── State machine ──────────────────────────────────────────────────────────
 
@@ -700,14 +717,18 @@ impl ArrayPathCommand {
         }
     }
 
-    /// Whether the pick chose the path's far end as the start.
-    fn picked_end(&self, entity: &EntityType) -> bool {
-        let Some(curve) = entity_curve(entity) else {
-            return false;
-        };
-        let start = DVec3::from_array(curve.point_at_distance(0.0));
-        let end = DVec3::from_array(curve.point_at_distance(curve.length()));
-        self.pick_pt.distance_squared(end) < self.pick_pt.distance_squared(start)
+    fn path_curve(entity: &EntityType) -> Option<PlanarCurve> {
+        entity_curve(entity).filter(|curve| {
+            let length = curve.length();
+            length.is_finite() && length > 0.0
+        })
+    }
+
+    /// Closed paths have no far end. The final Divide station is not an endpoint.
+    fn picked_end(&self, curve: &PlanarCurve) -> bool {
+        !curve.is_closed()
+            && self.pick_pt.distance_squared(DVec3::from_array(curve.point_at(1.0)))
+                < self.pick_pt.distance_squared(DVec3::from_array(curve.point_at(0.0)))
     }
 
     /// The array as an associative path array, when that is on and the
@@ -726,7 +747,7 @@ impl ArrayPathCommand {
                 items,
                 spacing,
                 divide: !self.measure,
-                reversed: self.picked_end(path_entity),
+                reversed: entity_curve(path_entity).is_some_and(|curve| self.picked_end(&curve)),
             },
         }))
     }
@@ -746,18 +767,9 @@ impl ArrayPathCommand {
         if self.default_spacing > 0.0 {
             return self.default_spacing;
         }
-        let xs = self
-            .wire_models
-            .iter()
-            .flat_map(|w| w.points.iter())
-            .map(|p| p[0])
-            .filter(|x| x.is_finite());
-        let (lo, hi) = xs.fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), x| {
-            (lo.min(x), hi.max(x))
-        });
-        let width = f64::from(hi - lo);
+        let (width, _) = selection_size(&self.wire_models, self.plane);
         if width.is_finite() && width > 1e-9 {
-            return width * 1.5;
+            return width * SPACING_FACTOR;
         }
         entity_curve(path_entity).map_or(1.0, |curve| curve.length() / 5.0)
     }
@@ -781,186 +793,75 @@ impl ArrayPathCommand {
         items.clamp(1.0, MAX_ARRAY_ITEMS as f64) as u32
     }
 
-    /// `count` points `spacing` apart from the path's start.
-    fn spaced_samples(&self, entity: &EntityType, spacing: f64, count: usize) -> Vec<DVec3> {
-        let Some(curve) = entity_curve(entity) else {
-            return vec![];
-        };
-        let length = curve.length();
-        // Walk from the end nearest the pick, as Divide does.
-        let start_point = curve.point_at_distance(0.0);
-        let end_point = curve.point_at_distance(length);
-        let from_end = self.pick_pt.distance_squared(DVec3::from_array(end_point))
-            < self
-                .pick_pt
-                .distance_squared(DVec3::from_array(start_point));
-        (0..count)
-            .map(|i| {
-                let along = (spacing * i as f64).min(length);
-                let p = curve.point_at_distance(if from_end { length - along } else { along });
-                DVec3::new(p[0], p[1], p[2])
-            })
-            .collect()
-    }
-
-    /// The copies at `pts`, or `Cancel` when there are none.
-    fn result(&self, pts: &[DVec3]) -> CmdResult {
-        let transforms = Self::build_transforms(pts);
+    fn result(&self, path: &EntityType, count: u32, spacing: f64) -> CmdResult {
+        if let Some(result) = self.associative_result(path, count, spacing) {
+            return result;
+        }
+        let transforms = self.build_transforms(path, count, self.measure.then_some(spacing));
         if transforms.is_empty() {
             return CmdResult::Cancel;
         }
         CmdResult::Edit(DocumentEdit::BatchCopy(self.handles.clone(), transforms))
     }
 
-    /// The preview points of the current step.
-    fn preview_samples(&self) -> Vec<DVec3> {
+    fn preview_transforms(&self) -> Vec<EntityTransform> {
         match &self.step {
             PathStep::SelectPath => vec![],
             PathStep::Count { path_entity } => {
-                self.oriented_samples(path_entity, self.default_count as usize)
+                self.build_transforms(path_entity, self.default_count, None)
             }
             PathStep::Spacing { path_entity } => {
                 let spacing = self.offered_spacing(path_entity);
                 let count = Self::measured_maximum(path_entity, spacing);
-                self.spaced_samples(path_entity, spacing, count as usize)
+                self.build_transforms(path_entity, count, Some(spacing))
             }
             PathStep::MeasuredCount {
                 path_entity,
                 spacing,
                 maximum,
-            } => self.spaced_samples(path_entity, *spacing, *maximum as usize),
+            } => self.build_transforms(path_entity, *maximum, Some(*spacing)),
         }
     }
 
-    /// Sample the path and orient the points so index 0 is the end nearest the
-    /// pick point, giving the user control over the array's travel direction.
-    fn oriented_samples(&self, entity: &EntityType, count: usize) -> Vec<DVec3> {
-        let mut pts = Self::sample_path(entity, count);
-        if pts.len() >= 2 {
-            let d_first = self.pick_pt.distance_squared(pts[0]);
-            let d_last = self.pick_pt.distance_squared(pts[pts.len() - 1]);
-            if d_last < d_first {
-                pts.reverse();
-            }
-        }
-        pts
-    }
-
-    /// Sample `count` evenly-spaced points along `entity`.
-    /// `count` points spaced evenly **by distance** along the path.
-    ///
-    /// By distance, not by parameter. The two agree on a line, a circle and a
-    /// circular arc, which is how a per-type version got away with confusing
-    /// them; on an ellipse or a spline they do not, and copies laid out at
-    /// even parameters bunch up wherever the parameter runs slow. The path's
-    /// own OCS is honoured too, so an arc carrying a mirrored normal is
-    /// walked along the side it is drawn on.
-    fn sample_path(entity: &EntityType, count: usize) -> Vec<DVec3> {
-        if count == 0 {
-            return vec![];
-        }
-        let Some(curve) = entity_curve(entity) else {
-            return vec![DVec3::ZERO; count];
+    /// Match the associative source block: station zero leaves the selection
+    /// unchanged. All copies use the same path positions and tangent changes.
+    fn build_transforms(
+        &self,
+        path: &EntityType,
+        count: u32,
+        spacing: Option<f64>,
+    ) -> Vec<EntityTransform> {
+        let Some(curve) = Self::path_curve(path) else {
+            return Vec::new();
         };
-        let total = curve.length();
-        if !total.is_finite() || total <= 0.0 {
-            return vec![DVec3::ZERO; count];
-        }
-        // A closed path has no far end to stop short of, so the last copy
-        // must not land on top of the first.
-        let steps = if curve.is_closed() {
-            count as f64
-        } else {
-            (count - 1).max(1) as f64
+        let mut stations = crate::scene::assoc_array::path_stations(
+            &curve, count, spacing, self.picked_end(&curve),
+        );
+        let Some((start, initial)) = stations.next() else {
+            return Vec::new();
         };
-        (0..count)
-            .map(|i| {
-                let p = curve.point_at_distance(total * (i as f64 / steps));
-                DVec3::new(p[0], p[1], p[2])
-            })
-            .collect()
-    }
-
-    /// Continuous path-tangent angle (XY) at each sample, via central
-    /// differences and unwrapped so the sequence stays smooth across an arc
-    /// that turns more than ±π in total.
-    fn tangents(pts: &[DVec3]) -> Vec<f64> {
-        let n = pts.len();
-        let mut a = vec![0.0f64; n];
-        for i in 0..n {
-            let prev = if i > 0 { pts[i - 1] } else { pts[i] };
-            let next = if i + 1 < n { pts[i + 1] } else { pts[i] };
-            let d = next - prev;
-            a[i] = if d.x.abs() < 1e-12 && d.y.abs() < 1e-12 {
-                if i > 0 {
-                    a[i - 1]
-                } else {
-                    0.0
+        stations
+            .map(|(point, tangent)| {
+                let delta = point - start;
+                let angle_rad = initial.perp_dot(tangent).atan2(initial.dot(tangent));
+                // Rounding alone turns two segments of a straight run by up to
+                // 1e-9 at survey coordinates. The centre of such a turn lies
+                // too far away to place the copy exactly.
+                if angle_rad.abs() < 1e-7 {
+                    return EntityTransform::Translate(delta);
                 }
-            } else {
-                d.y.atan2(d.x)
-            };
-        }
-        // Unwrap to remove ±2π jumps.
-        for i in 1..n {
-            while a[i] - a[i - 1] > FPI {
-                a[i] -= FTAU;
-            }
-            while a[i] - a[i - 1] <= -FPI {
-                a[i] += FTAU;
-            }
-        }
-        a
-    }
-
-    /// Build per-copy transforms that array the selection along the path with
-    /// the items aligned to the path tangent (the first item keeps its drawn
-    /// orientation; each copy rotates by the tangent change at its sample).
-    /// On a straight path the tangent never changes, so every copy is a pure
-    /// `Translate` — identical to a non-aligned array.
-    fn build_transforms(pts: &[DVec3]) -> Vec<EntityTransform> {
-        if pts.len() < 2 {
-            return vec![];
-        }
-        let p0 = pts[0];
-        let tans = Self::tangents(pts);
-        let t0 = tans[0];
-        pts.iter()
-            .enumerate()
-            .skip(1)
-            .map(|(i, &p)| {
-                let dth = tans[i] - t0;
-                if dth.abs() < 1e-5 {
-                    EntityTransform::Translate(p - p0)
-                } else {
-                    // The aligned copy is the rigid motion x' = p + R(x - p0),
-                    // which is a pure rotation by `dth` about its fixed point.
-                    let center = Self::rigid_center(p0, p, dth);
-                    EntityTransform::Rotate {
-                        center,
-                        axis: DVec3::Z,
-                        angle_rad: dth,
-                    }
+                // Rotate about the fixed point of x' = point + R(x - start).
+                // Work with the local chord, avoiding cancellation of large
+                // world coordinates and of 1 - cos(angle) on shallow arcs.
+                let center = start
+                    + (delta + DVec3::Z.cross(delta) / (angle_rad * 0.5).tan()) * 0.5;
+                EntityTransform::Rotate {
+                    center,
+                    axis: DVec3::Z,
+                    angle_rad,
                 }
             })
             .collect()
-    }
-
-    /// Fixed point of the rigid motion `x' = pi + R(dth)·(x - p0)`; rotating an
-    /// entity by `dth` about this point reproduces that motion exactly.
-    fn rigid_center(p0: DVec3, pi: DVec3, dth: f64) -> DVec3 {
-        let (s, c) = dth.sin_cos();
-        // b = pi - R·p0
-        let bx = pi.x - (c * p0.x - s * p0.y);
-        let by = pi.y - (s * p0.x + c * p0.y);
-        // c = (I - R)^{-1} · b,  with (I-R)^{-1} = 1/(2(1-c)) [[1-c, -s],[s, 1-c]]
-        let one_c = 1.0 - c;
-        let det = 2.0 * one_c;
-        DVec3::new(
-            (one_c * bx - s * by) / det,
-            (s * bx + one_c * by) / det,
-            p0.z,
-        )
     }
 }
 
@@ -1025,6 +926,7 @@ impl CadCommand for ArrayPathCommand {
             .all_entities
             .iter()
             .find(|e| e.common().handle == handle)
+            .filter(|entity| Self::path_curve(entity).is_some())
             .cloned()
         {
             self.pick_pt = pt;
@@ -1070,7 +972,7 @@ impl CadCommand for ArrayPathCommand {
                 } else {
                     match crate::entities::common::parse_typed_length(&t) {
                         Some(v) if v.is_finite() && v > 0.0 => v,
-                        _ => return None,
+                        _ => return Some(number_error()),
                     }
                 };
                 self.default_spacing = spacing;
@@ -1093,14 +995,10 @@ impl CadCommand for ArrayPathCommand {
                 } else {
                     match typed_count(&t) {
                         Some(v) if v >= 1 => v.min(*maximum),
-                        _ => return None,
+                        _ => return Some(count_error()),
                     }
                 };
-                if let Some(result) = self.associative_result(path_entity, count, *spacing) {
-                    return Some(result);
-                }
-                let pts = self.spaced_samples(path_entity, *spacing, count as usize);
-                return Some(self.result(&pts));
+                return Some(self.result(path_entity, count, *spacing));
             }
             _ => {}
         }
@@ -1110,7 +1008,10 @@ impl CadCommand for ArrayPathCommand {
         let count = if t.is_empty() {
             self.default_count
         } else {
-            let v = typed_count(&t).unwrap_or(self.default_count).max(2);
+            let Some(v) = typed_count(&t) else {
+                return Some(count_error());
+            };
+            let v = v.max(2);
             if !array_items_within_limit(&[v as u64]) {
                 return Some(array_limit_error());
             }
@@ -1118,30 +1019,24 @@ impl CadCommand for ArrayPathCommand {
             self.default_count = v;
             v
         };
-        if let Some(result) = self.associative_result(path_entity, count, 0.0) {
-            return Some(result);
-        }
-        let pts = self.oriented_samples(path_entity, count as usize);
-        Some(self.result(&pts))
+        Some(self.result(path_entity, count, 0.0))
     }
 
     fn on_preview_wires(&mut self, _pt: DVec3) -> Vec<WireModel> {
-        let pts = self.preview_samples();
-        let transforms = Self::build_transforms(&pts);
-        transforms
+        self.preview_transforms()
             .iter()
             .flat_map(|t| match t {
                 EntityTransform::Translate(delta) => self
                     .wire_models
                     .iter()
-                    .map(|w| w.translated(delta.as_vec3()))
+                    .map(|w| w.translated_precise(*delta))
                     .collect::<Vec<_>>(),
                 EntityTransform::Rotate {
-                    center, angle_rad, ..
+                    center, axis, angle_rad,
                 } => self
                     .wire_models
                     .iter()
-                    .map(|w| w.rotated(center.as_vec3(), *angle_rad as f32))
+                    .map(|w| w.rotated_about_axis(*center, *axis, *angle_rad))
                     .collect::<Vec<_>>(),
                 _ => vec![],
             })
@@ -1186,17 +1081,8 @@ impl crate::command::HoverEntity for ArrayPathCommand {
             .iter()
             .find(|e| e.common().handle == handle)
         {
-            let pts = Self::sample_path(entity, 64);
-            if pts.len() >= 2 {
-                return vec![WireModel::solid(
-                    "arraypath_hover".into(),
-                    pts.iter()
-                        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                        .collect(),
-                    WireModel::hover(),
-                    false,
-                )
-                .into_halo(WireModel::hover())];
+            if let Some(curve) = Self::path_curve(entity) {
+                return vec![WireModel::halo("arraypath_hover", curve_points(&curve), WireModel::hover())];
             }
         }
         vec![]
@@ -1363,7 +1249,10 @@ impl CadCommand for Array3DCommand {
                 let v = if t.is_empty() {
                     2
                 } else {
-                    typed_count(t).unwrap_or(2).max(1)
+                    let Some(v) = typed_count(t) else {
+                        return Some(count_error());
+                    };
+                    v.max(1)
                 };
                 if !array_items_within_limit(&[v as u64]) {
                     return Some(array_limit_error());
@@ -1375,7 +1264,10 @@ impl CadCommand for Array3DCommand {
                 let v = if t.is_empty() {
                     2
                 } else {
-                    typed_count(t).unwrap_or(2).max(1)
+                    let Some(v) = typed_count(t) else {
+                        return Some(count_error());
+                    };
+                    v.max(1)
                 };
                 if !array_items_within_limit(&[rows as u64, v as u64]) {
                     return Some(array_limit_error());
@@ -1387,7 +1279,10 @@ impl CadCommand for Array3DCommand {
                 let v = if t.is_empty() {
                     2
                 } else {
-                    typed_count(t).unwrap_or(2).max(1)
+                    let Some(v) = typed_count(t) else {
+                        return Some(count_error());
+                    };
+                    v.max(1)
                 };
                 if !array_items_within_limit(&[rows as u64, cols as u64, v as u64]) {
                     return Some(array_limit_error());
@@ -1403,7 +1298,10 @@ impl CadCommand for Array3DCommand {
                 let v: f64 = if t.is_empty() {
                     1.0
                 } else {
-                    crate::entities::common::parse_typed_length(t).unwrap_or(1.0)
+                    let Some(v) = crate::entities::common::parse_typed_length(t) else {
+                        return Some(number_error());
+                    };
+                    v
                 };
                 self.step = Array3DStep::ColSp {
                     rows,
@@ -1422,7 +1320,10 @@ impl CadCommand for Array3DCommand {
                 let v: f64 = if t.is_empty() {
                     1.0
                 } else {
-                    crate::entities::common::parse_typed_length(t).unwrap_or(1.0)
+                    let Some(v) = crate::entities::common::parse_typed_length(t) else {
+                        return Some(number_error());
+                    };
+                    v
                 };
                 self.step = Array3DStep::LvlSp {
                     rows,
@@ -1443,7 +1344,10 @@ impl CadCommand for Array3DCommand {
                 let v: f64 = if t.is_empty() {
                     1.0
                 } else {
-                    crate::entities::common::parse_typed_length(t).unwrap_or(1.0)
+                    let Some(v) = crate::entities::common::parse_typed_length(t) else {
+                        return Some(number_error());
+                    };
+                    v
                 };
                 let transforms = Self::build_transforms(rows, cols, levels, row_sp, col_sp, v);
                 Some(CmdResult::Edit(DocumentEdit::BatchCopy(self.handles.clone(), transforms)))
@@ -1535,6 +1439,12 @@ mod item_limit_tests {
 }
 
 #[cfg(test)]
+mod path_tests;
+
+#[cfg(test)]
+mod precision_tests;
+
+#[cfg(test)]
 mod default_grid_tests {
     use super::*;
     use crate::scene::assoc_array::AssocArraySpec;
@@ -1563,6 +1473,18 @@ mod default_grid_tests {
             }) => (columns, rows, column_spacing, row_spacing),
             _ => panic!("accepting every default builds the array"),
         }
+    }
+
+    #[test]
+    fn a_typed_array_type_is_not_a_row_count() {
+        let mut rect = ArrayRectCommand::new(vec![Handle::new(1)], Vec::new());
+        for word in ["R", "rectangular"] {
+            assert!(matches!(rect.on_text_input(word), Some(CmdResult::NeedPoint)));
+            assert!(matches!(rect.step, RectStep::Rows));
+        }
+        assert!(matches!(rect.on_text_input("x"), Some(CmdResult::ReportError(_))));
+        assert!(rect.on_text_input("2").is_none());
+        assert!(matches!(rect.step, RectStep::Cols { rows: 2 }));
     }
 
     #[test]
@@ -1639,6 +1561,63 @@ mod typed_unit_tests {
             let _ = command.on_text_input("1cm");
             assert!(matches!(command.step, Array3DStep::ColSp { row_sp, .. } if row_sp == 10.0));
         });
+    }
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    fn error(result: Option<CmdResult>) -> bool {
+        matches!(result, Some(CmdResult::ReportError(_)))
+    }
+
+    /// A word that is no number was taken as Enter: the default went in.
+    #[test]
+    fn a_word_does_not_accept_the_default() {
+        let mut rect = ArrayRectCommand::new(vec![], vec![]);
+        assert!(error(rect.on_text_input("wide")));
+        // The type ARRAY asks for is already settled here.
+        assert!(matches!(rect.on_text_input("R"), Some(CmdResult::NeedPoint)));
+        assert!(matches!(rect.step, RectStep::Rows));
+        assert!(rect.on_text_input("2").is_none() && rect.on_text_input("3").is_none());
+        assert!(error(rect.on_text_input("wide")));
+        assert!(matches!(rect.step, RectStep::RowSp { rows: 2, cols: 3 }));
+
+        let mut polar = ArrayPolarCommand::new(vec![], vec![]);
+        polar.step = PolarStep::Count { center: DVec3::ZERO };
+        assert!(error(polar.on_text_input("I")));
+        assert!(polar.on_text_input("4").is_none());
+        assert!(error(polar.on_text_input("half")));
+        assert!(matches!(polar.step, PolarStep::Angle { count: 4, .. }));
+
+        let mut cube = Array3DCommand::new(vec![]);
+        assert!(error(cube.on_text_input("P")));
+        assert!(matches!(cube.step, Array3DStep::Rows));
+    }
+
+    /// The last item of an open polar array lies at the end of the fill
+    /// angle, as in an associative one.
+    #[test]
+    fn an_open_polar_array_ends_at_its_fill_angle() {
+        let angles = |fill: &str| {
+            let mut polar = ArrayPolarCommand::new(vec![Handle::new(1)], vec![]);
+            polar.associative = false;
+            polar.step = PolarStep::Angle { center: DVec3::ZERO, count: 4 };
+            match polar.on_text_input(fill) {
+                Some(CmdResult::Edit(DocumentEdit::BatchCopy(_, turns))) => turns
+                    .iter()
+                    .map(|turn| match turn {
+                        EntityTransform::Rotate { angle_rad, .. } => angle_rad.to_degrees().round(),
+                        _ => panic!("a polar array only turns"),
+                    })
+                    .collect::<Vec<_>>(),
+                _ => panic!("the angle ends the command"),
+            }
+        };
+        assert_eq!(angles("90"), [30.0, 60.0, 90.0]);
+        assert_eq!(angles("-90"), [-30.0, -60.0, -90.0]);
+        assert_eq!(angles("360"), [90.0, 180.0, 270.0]);
     }
 }
 

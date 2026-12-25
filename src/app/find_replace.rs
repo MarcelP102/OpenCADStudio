@@ -22,7 +22,7 @@ impl OpenCADStudio {
         state.scope = FindScope::Drawing;
         state.selection.clear();
         self.reset_find_search();
-        self.dialogs.find_replace.undo_pushed = false;
+        self.dialogs.find_replace.last_step = None;
         self.active_modal = Some(super::ModalKind::FindReplace);
         self.modal_frame.modal_offset = iced::Vector::ZERO;
         self.modal_frame.modal_resize = iced::Vector::ZERO;
@@ -98,8 +98,16 @@ impl OpenCADStudio {
                 self.reset_find_search();
             }
             FindMsg::Find => return self.find_replace_find(),
-            FindMsg::Replace => return self.find_replace_one(),
-            FindMsg::ReplaceAll => return self.find_replace_all(),
+            FindMsg::Replace => {
+                let task = self.find_replace_one();
+                self.close_find_step();
+                return task;
+            }
+            FindMsg::ReplaceAll => {
+                let task = self.find_replace_all();
+                self.close_find_step();
+                return task;
+            }
             FindMsg::Done => {
                 self.clear_find_highlight();
                 self.active_modal = None;
@@ -169,7 +177,11 @@ impl OpenCADStudio {
                 return self.find_select_results(all);
             }
             FindMsg::Dismiss => self.dialogs.find_replace.notice = None,
-            FindMsg::Answer(answer) => return self.find_answer(answer),
+            FindMsg::Answer(answer) => {
+                let task = self.find_answer(answer);
+                self.close_find_step();
+                return task;
+            }
             FindMsg::Open => return self.open_find_replace(),
         }
         Task::none()
@@ -612,12 +624,28 @@ impl OpenCADStudio {
         Task::none()
     }
 
-    /// The window is one undo step.
+    /// Opens the undo step of a click on Replace, Replace All or an answer.
     fn ensure_find_undo(&mut self, i: usize) {
-        if !self.dialogs.find_replace.undo_pushed {
+        if self.tabs[i].history.pending.is_none() {
             self.push_undo_snapshot(i, "FIND");
-            self.dialogs.find_replace.undo_pushed = true;
         }
+    }
+
+    /// Closes it. The window is one undo step, so it joins that of the click
+    /// before, unless something else was done in between.
+    fn close_find_step(&mut self) {
+        let i = self.active_tab;
+        let step = |tab: &super::DocumentTab| (tab.id, tab.edit_revision);
+        let before = step(&self.tabs[i]);
+        self.finish_pending_history(i);
+        let after = step(&self.tabs[i]);
+        if after == before {
+            return;
+        }
+        if self.dialogs.find_replace.last_step == Some(before) {
+            self.tabs[i].history.join_entry_below();
+        }
+        self.dialogs.find_replace.last_step = Some(after);
     }
 
     fn after_find_changes(&mut self) {
@@ -705,13 +733,17 @@ impl OpenCADStudio {
         if edits.is_empty() {
             return;
         }
+        let mut before = Vec::new();
         for (handle, replaced) in edits {
+            before.push((handle, source.get_entity_arc(handle)));
             match source.get_entity_mut(handle) {
                 Some(EntityType::Text(t)) => t.value = replaced,
                 Some(EntityType::MText(t)) => t.value = replaced,
                 _ => {}
             }
         }
+        let edited = before.iter().map(|(handle, before)| (*handle, before.as_deref()));
+        crate::entities::text_start::follow_edits(&mut source, edited);
         if crate::io::save(&source, &path).is_ok() {
             let insert_keys: rustc_hash::FxHashSet<Handle> = self.tabs[i]
                 .scene
@@ -753,15 +785,26 @@ impl OpenCADStudio {
         let spaces = space_blocks(scene);
         let active = active_space_block(scene, &spaces);
         let doc = &scene.session.document;
-        let mut tops: Vec<(usize, Handle)> = Vec::new();
+        // An object without an owner shows in the space that lists it, so a
+        // search finds it there too.
+        let listed: rustc_hash::FxHashMap<Handle, usize> = doc
+            .block_records
+            .iter()
+            .filter_map(|record| Some((spaces.iter().position(|(h, _)| *h == record.handle)?, record)))
+            .flat_map(|(n, record)| record.entity_handles.iter().map(move |handle| (*handle, n)))
+            .collect();
+        let mut tops: Vec<(usize, &EntityType)> = Vec::new();
         for entity in doc.entities() {
-            let owner = entity.common().owner_handle;
-            if let Some(n) = spaces.iter().position(|(h, _)| *h == owner) {
-                tops.push((n, entity.common().handle));
-            }
+            let common = entity.common();
+            let space = if common.owner_handle.is_null() {
+                listed.get(&common.handle).copied()
+            } else {
+                spaces.iter().position(|(h, _)| *h == common.owner_handle)
+            };
+            tops.extend(space.map(|n| (n, entity)));
         }
-        tops.sort_by_key(|(n, h)| (*n, h.value()));
-        let tops: Vec<(usize, Handle)> = match state.scope {
+        tops.sort_by_key(|(n, entity)| (*n, entity.common().handle.value()));
+        let tops: Vec<(usize, &EntityType)> = match state.scope {
             FindScope::Drawing => tops,
             FindScope::Space => tops
                 .into_iter()
@@ -770,7 +813,7 @@ impl OpenCADStudio {
             FindScope::Selection => state
                 .selection
                 .iter()
-                .filter_map(|h| tops.iter().find(|(_, t)| t == h).copied())
+                .filter_map(|h| tops.iter().find(|(_, t)| t.common().handle == *h).copied())
                 .collect(),
         };
         let mut walk = Walk {
@@ -780,10 +823,8 @@ impl OpenCADStudio {
             pattern,
             out: Vec::new(),
         };
-        for (n, handle) in tops {
-            if let Some(entity) = doc.get_entity(handle) {
-                walk.entity(handle, entity, &spaces[n].1, None, 0);
-            }
+        for (n, entity) in tops {
+            walk.entity(entity.common().handle, entity, &spaces[n].1, None, 0);
         }
         walk.out
     }
@@ -1238,16 +1279,9 @@ fn match_quads(
                 .into_iter()
                 .map(|b| (b.vis, b.local.map(f64::from)))
                 .collect();
-            let flip = if crate::entities::text_support::resolve_text_style(&m.style, doc)
-                .is_upside_down
-            {
-                std::f64::consts::PI
-            } else {
-                0.0
-            };
             to_quads(
                 [m.insertion_point.x, m.insertion_point.y],
-                m.rotation + flip,
+                m.rotation,
                 runs(&cells, &mtext_visible_text(&m.value)),
             )
         }
@@ -1388,4 +1422,30 @@ fn one_line(value: &str) -> String {
         text.push('…');
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use document::entities::{AttributeEntity, Insert};
+    use document::types::Vector3;
+
+    /// #5789: a block reference that names no owner shows in the drawing, as
+    /// the space lists it, but a search left it out.
+    #[test]
+    fn a_search_finds_the_attributes_of_a_block_without_an_owner() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        let i = app.active_tab;
+        let mut insert = Insert::new("DOOR", Vector3::ZERO);
+        insert.attributes.push(AttributeEntity::new("TAG".to_string(), "D-101".to_string()));
+        let handle = app.tabs[i].scene.add_entity(EntityType::Insert(insert.into()));
+        app.dialogs.find_replace.search = "d-101".into();
+        assert_eq!(app.collect_find_matches(i).len(), 1);
+        let doc = &mut app.tabs[i].scene.session.document;
+        doc.get_entity_mut(handle).unwrap().common_mut().owner_handle = Handle::NULL;
+        let found = app.collect_find_matches(i);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].key.target, found[0].location.as_str()), (handle, "Model"));
+    }
 }

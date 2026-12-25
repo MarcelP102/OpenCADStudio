@@ -132,6 +132,9 @@ pub(super) struct State {
     /// can detect highlight changes without polling the full selection.
     selection_revision: u64,
     pub(super) routing: bool,
+    /// An idle rollover belongs to the view, not to the operation that
+    /// changed a layer. The operation must not wait for background picking.
+    pub(super) idle_rollover: Option<Task<Message>>,
     /// Live `user_select` request — the client asked the person at the screen
     /// to pick entities; Some until that person answers with Enter/Escape.
     pub(super) user_select: Option<UserSelectSession>,
@@ -246,6 +249,7 @@ fn lossy_refusal(losses: &super::automation::SaveLosses) -> Value {
     error[..1].make_ascii_uppercase();
     let mut reply = failure("lossy_conversion_not_acknowledged", error);
     reply["dropped_on_save"] = json!(losses.dropped);
+    reply["dropped_records"] = losses.records_json();
     reply["mtext_losses"] = losses.mtext_json();
     reply
 }
@@ -273,6 +277,31 @@ fn background_mutation(op: &str) -> bool {
             | "undo"
             | "redo"
             | "save"
+    )
+}
+
+/// How long an automation transaction may stay open before the next request
+/// rolls it back automatically.
+const TRANSACTION_TTL_SECS: u64 = 600;
+
+/// Operations the transaction owner may not run while its transaction holds
+/// the history scope; they would replace, split or escape the single entry.
+fn transaction_disallowed_op(op: &str) -> bool {
+    matches!(
+        op,
+        "undo"
+            | "redo"
+            | "new"
+            | "open"
+            | "activate"
+            | "switch_document"
+            | "close"
+            | "save"
+            | "save_verified"
+            | "tx_begin"
+            | "checkpoint_save"
+            | "checkpoint_restore"
+            | "checkpoint_discard"
     )
 }
 
@@ -578,6 +607,7 @@ pub(super) fn xref_status_name(status: &crate::io::xref::XrefStatus) -> &'static
         S::Failed => "failed",
         S::NotFound => "not_found",
         S::Unloaded => "unloaded",
+        S::Deferred => "deferred",
     }
 }
 
@@ -677,7 +707,7 @@ impl OpenCADStudio {
             },
             "plugin_panels":self.plugin_panels.iter().map(|(id,panel)|{
                 let number = self.plugins.plugin_panel_by_num.iter().find_map(|(number,panel_id)| (panel_id == id).then_some(*number));
-                json!({"id":id,"dock_id":number,"owner":panel.owner_plugin_id,"title":panel.def.title,"visible":panel.visible,"on_screen":number.map(|number|self.dock_panel_on_screen(crate::ui::dock::PanelId::Plugin(number))),"location":number.and_then(|number|self.dock_ui.dock.location(crate::ui::dock::PanelId::Plugin(number))).map(|(side,group)|json!({"side":format!("{:?}",side),"group":group})),"auto_collapse":number.map(|number|self.dock_ui.dock.auto_collapse(crate::ui::dock::PanelId::Plugin(number))),"fields":panel.def.controls.iter().map(|control|match control {
+                json!({"id":id,"dock_id":number,"owner":panel.owner_plugin_id,"title":panel.def.title,"visible":panel.visible,"on_screen":number.map(|number|panel.visible && self.dock_panel_on_screen(crate::ui::dock::PanelId::Plugin(number))),"location":number.and_then(|number|self.dock_ui.dock.location(crate::ui::dock::PanelId::Plugin(number))).map(|(side,group)|json!({"side":format!("{:?}",side),"group":group})),"auto_collapse":number.map(|number|self.dock_ui.dock.auto_collapse(crate::ui::dock::PanelId::Plugin(number))),"fields":panel.def.controls.iter().map(|control|match control {
                     ocs_plugin_api::dialog::DialogControl::Text { id, label, default } => json!({"id":id,"kind":"Text","label":label,"value":panel.text_values.get(id).cloned().unwrap_or_else(||default.clone())}),
                     ocs_plugin_api::dialog::DialogControl::Number { id, label, .. } => json!({"id":id,"kind":"Number","label":label,"value":panel.text_values.get(id)}),
                     ocs_plugin_api::dialog::DialogControl::InfoText { text, .. } => json!({"kind":"InfoText","text":text}),
@@ -688,6 +718,7 @@ impl OpenCADStudio {
                     // automation reads typed state without parsing Rust
                     // debug output.
                     ocs_plugin_api::dialog::DialogControl::Checkbox { id, .. } => json!({"id":id,"kind":"Checkbox","value":panel.bool_values.get(id)}),
+                    ocs_plugin_api::dialog::DialogControl::ListRow { id, title, detail, note, button, tree, heads_group, .. } => json!({"id":id,"kind":"ListRow","title":title,"detail":detail,"note":note,"button":button,"depth":tree.depth,"expanded":tree.expanded,"heads_group":heads_group,"value":panel.bool_values.get(id)}),
                     ocs_plugin_api::dialog::DialogControl::Choice { id, options, .. } => {
                         let index = panel.choice_values.get(id).copied();
                         let text = index.map(|index| options.get(index).cloned().unwrap_or_default());
@@ -745,7 +776,15 @@ impl OpenCADStudio {
             "mtext_editor":self.mtext_editor.as_ref().map(|e|json!({"text":e.content.text(),"height":e.height,"style":e.style})),
             "text_editor":self.text_inline.is_some(),"event_cursor":self.control.serial,
             "operation":self.control.pending.as_ref().map(|p| &p.id),
-            "capabilities":["commands","command_manifest","step_input","batch","compact_results","entity_pick","structure_pick","selection","user_select","properties","records","record_schemas","record_filters","atomic_record_updates","layers","history","documents","events","capture","viewport_capture","measure","spatial_query","audit","verified_save","explicit_save_version"]
+            "transaction":tab.history.transaction.as_ref().map(|tx|json!({
+                "tx_id":tx.id,
+                "label":tx.label,
+                "document_id":tx.document_id,
+                "client_id":tx.client,
+                "undo_depth":tx.undo_depth,
+                "elapsed_ms":tx.started.elapsed().as_millis() as u64,
+            })),
+            "capabilities":["commands","command_manifest","step_input","batch","compact_results","entity_pick","structure_pick","selection","user_select","properties","records","record_schemas","record_filters","atomic_record_updates","layers","history","checkpoints","transactions","documents","events","capture","viewport_capture","measure","spatial_query","audit","verified_save","explicit_save_version"]
         })
     }
 
@@ -780,6 +819,7 @@ impl OpenCADStudio {
             }
         }
         let op = req["op"].as_str().unwrap_or("");
+        self.expire_open_transaction();
         let query = matches!(
             op,
             "state"
@@ -812,6 +852,7 @@ impl OpenCADStudio {
                 | "page_setup_get"
                 | "header"
                 | "history"
+                | "checkpoint_list"
                 | "xdata_get"
                 | "get_selection"
                 | "audit"
@@ -1172,23 +1213,26 @@ impl OpenCADStudio {
                         if vw <= 1.0 || vh <= 1.0 {
                             false
                         } else {
-                            let tile = self.tabs[i].scene.active_model_tile_bounds(vw, vh);
+                            let (edit_cam, tile) = self.snap_query_frame(i, (vw, vh));
                             let bounds = iced::Rectangle {
                                 x: 0.0,
                                 y: 0.0,
                                 width: tile.width,
                                 height: tile.height,
                             };
-                            self.tabs[i]
-                                .scene
-                                .view_state.camera
-                                .borrow()
+                            let scene = &self.tabs[i].scene;
+                            let sheet_cam = scene.view_state.camera.borrow();
+                            edit_cam.as_ref().unwrap_or(&sheet_cam)
                                 .project(world, bounds)
                                 .is_none_or(|p| {
                                     p.x < 0.0
                                         || p.y < 0.0
                                         || p.x > bounds.width
                                         || p.y > bounds.height
+                                        || p.x + tile.x < 0.0
+                                        || p.y + tile.y < 0.0
+                                        || p.x + tile.x > vw
+                                        || p.y + tile.y > vh
                                 })
                         }
                     };
@@ -1218,11 +1262,17 @@ impl OpenCADStudio {
                 "history" => {
                     json!({"ok":true,"entries":self.command_line.history.iter().map(|e|json!({"kind":format!("{:?}",e.kind),"text":e.text})).collect::<Vec<_>>()})
                 }
+                "checkpoint_list" => self.control_checkpoint_list(),
                 _ => self.automation_op_inner(&req.to_string()),
             };
             return (response, Task::none());
         }
         let client = req["client_id"].as_str().unwrap_or("default").to_owned();
+        if let Some(refusal) =
+            self.transaction_request_refusal(op, query, &client, &req)
+        {
+            return (refusal, Task::none());
+        }
         // The attribute form an attributed insertion raises is modal, and the
         // command it parked waits for those answers, so they reach it through
         // the action surface while that command is still the active one. The
@@ -1338,8 +1388,11 @@ impl OpenCADStudio {
         if !offscreen_capture_req && self.tabs[self.active_tab].active_cmd.is_some() {
             self.control.owner = Some((self.tabs[self.active_tab].id, client));
         }
-        if matches!(op, "new" | "activate" | "switch_document" | "dgn_import")
-            && self
+        // A command line may leave another drawing current too (NEW, QNEW).
+        if matches!(
+            op,
+            "new" | "activate" | "switch_document" | "dgn_import" | "run" | "start"
+        ) && self
                 .control
                 .pending
                 .as_ref()
@@ -1560,7 +1613,13 @@ impl OpenCADStudio {
                             }
                             _ => return Err(failure("invalid_space", "Use wcs, ucs or relative")),
                         };
-                        self.feed_command(StepInput::Point(p))
+                        // At an object prompt the point is a pick on the object
+                        // there, as the same coordinate typed.
+                        let typed = format!("*{},{},{}", p.x, p.y, p.z);
+                        match self.coordinate_names_object(i, &typed).then(|| self.typed_object_pick(&typed)) {
+                            Some(Some(task)) => task,
+                            _ => self.feed_command(StepInput::Point(p)),
+                        }
                     }
                     "entity" | "structure" => {
                         let h = handle(req)?;
@@ -1568,11 +1627,11 @@ impl OpenCADStudio {
                             return Err(failure("entity_absent", "Unknown entity"));
                         }
                         let p = point(req)?;
-                        self.feed_command(if req["kind"] == "structure" {
-                            StepInput::StructurePick(h, p)
+                        if req["kind"] == "structure" {
+                            self.feed_command(StepInput::StructurePick(h, p))
                         } else {
-                            StepInput::EntityPick(h, p)
-                        })
+                            self.feed_picked_object(h, p)
+                        }
                     }
                     "selection" => {
                         // `handles` hands the prompt a set directly: a
@@ -1611,6 +1670,30 @@ impl OpenCADStudio {
             "cancel" => self.control_cancel(),
             "undo" => self.update(Message::History(HistoryMsg::Undo)),
             "redo" => self.update(Message::History(HistoryMsg::Redo)),
+            "tx_begin" => {
+                self.control_tx_begin(req)?;
+                Task::none()
+            }
+            "tx_commit" => {
+                self.control_tx_commit(req)?;
+                Task::none()
+            }
+            "tx_rollback" => {
+                self.control_tx_rollback(req)?;
+                Task::none()
+            }
+            "checkpoint_save" => {
+                self.control_checkpoint_save(req)?;
+                Task::none()
+            }
+            "checkpoint_restore" => {
+                self.control_checkpoint_restore(req)?;
+                Task::none()
+            }
+            "checkpoint_discard" => {
+                self.control_checkpoint_discard(req)?;
+                Task::none()
+            }
             "select" => {
                 if let Some(hs) = req["handles"].as_array() {
                     for v in hs {
@@ -1769,6 +1852,7 @@ impl OpenCADStudio {
                     "saved":path,
                     "target_format":super::automation::source_format(Some(&path), is_dxf),
                     "target_version":format!("{version:?}"),"dropped_on_save":dropped,
+                    "dropped_records":losses.records_json(),
                     "mtext_losses":losses.mtext_json(),
                 }));
                 if self.windows.main_window.is_none() {
@@ -1929,8 +2013,8 @@ impl OpenCADStudio {
                             bounds[2].as_f64(),
                             bounds[3].as_f64(),
                         ) {
-                            let p1 = glam::Vec3::new(x0 as f32, y0 as f32, 0.0);
-                            let p2 = glam::Vec3::new(x1 as f32, y1 as f32, 0.0);
+                            let p1 = glam::DVec3::new(x0, y0, 0.0);
+                            let p2 = glam::DVec3::new(x1, y1, 0.0);
                             self.tabs[self.active_tab].scene.zoom_to_window(p1, p2);
                         }
                     }
@@ -1964,6 +2048,294 @@ impl OpenCADStudio {
         })
     }
 
+    fn expire_open_transaction(&mut self) {
+        let Some((i, tx)) = self.open_transaction_tab() else {
+            return;
+        };
+        if tx.started.elapsed() < std::time::Duration::from_secs(TRANSACTION_TTL_SECS) {
+            return;
+        }
+        self.rollback_transaction(i);
+        self.command_line
+            .push_info(crate::t!("Transaction rolled back after its time limit elapsed.").as_ref());
+    }
+
+    fn transaction_request_refusal(
+        &self,
+        op: &str,
+        query: bool,
+        client: &str,
+        req: &Value,
+    ) -> Option<Value> {
+        if query || op == "capture" {
+            return None;
+        }
+        let (tx_tab, tx) = self.open_transaction_tab()?;
+        if matches!(op, "tx_commit" | "tx_rollback") {
+            if client != tx.client {
+                return Some(failure(
+                    "transaction_busy",
+                    format!("Transaction '{}' belongs to another client", tx.id),
+                ));
+            }
+            if tx_tab != self.active_tab
+                || req["document_id"]
+                    .as_u64()
+                    .is_some_and(|id| id != tx.document_id)
+            {
+                return Some(failure(
+                    "transaction_busy",
+                    "Commit or roll back the open transaction on its own document first",
+                ));
+            }
+            if let Some(tx_id) = req["tx_id"].as_str() {
+                if tx_id != tx.id {
+                    return Some(failure(
+                        "transaction_mismatch",
+                        format!("Open transaction is '{}', not '{tx_id}'", tx.id),
+                    ));
+                }
+            }
+            return None;
+        }
+        if client != tx.client {
+            return Some(failure(
+                "transaction_busy",
+                format!(
+                    "Another client holds an open transaction on document {}",
+                    tx.document_id
+                ),
+            ));
+        }
+        if transaction_disallowed_op(op) {
+            return Some(failure(
+                "operation_not_allowed_in_transaction",
+                format!(
+                    "Operation '{op}' is not allowed while a transaction is open; commit or roll it back first"
+                ),
+            ));
+        }
+        if tx_tab != self.active_tab || self.tabs[self.active_tab].id != tx.document_id {
+            return Some(failure(
+                "transaction_busy",
+                "Finish the open transaction on its document before changing another document",
+            ));
+        }
+        None
+    }
+
+    fn control_tx_begin(&mut self, req: &Value) -> Result<(), Value> {
+        let i = self.active_tab;
+        if self.open_transaction_tab().is_some() {
+            return Err(failure(
+                "transaction_busy",
+                "Another transaction is already open",
+            ));
+        }
+        if self.tabs[i].is_start {
+            return Err(failure("no_document", "Create or open a drawing first"));
+        }
+        let tx_id = string(req, "request_id")?.to_owned();
+        let label = req["label"]
+            .as_str()
+            .filter(|label| !label.trim().is_empty())
+            .unwrap_or("Transaction")
+            .to_owned();
+        if label.len() > 128 {
+            return Err(failure(
+                "invalid_label",
+                "label must be at most 128 bytes",
+            ));
+        }
+        let client = req["client_id"].as_str().unwrap_or("default").to_owned();
+        self.begin_transaction(i, tx_id.clone(), label.clone(), client)
+            .map_err(|error| failure("scope_busy", error))?;
+        let document_id = self.tabs[i].id;
+        let undo_depth = self.tabs[i].history.transaction.as_ref().map(|tx| tx.undo_depth);
+        self.set_control_result(json!({
+            "tx_id": tx_id,
+            "label": label,
+            "document_id": document_id,
+            "undo_depth": undo_depth,
+        }));
+        Ok(())
+    }
+
+    fn control_tx_commit(&mut self, req: &Value) -> Result<(), Value> {
+        let i = self.active_tab;
+        let Some(tx) = self.tabs[i].history.transaction.clone() else {
+            return Err(failure("no_transaction", "No open transaction"));
+        };
+        let client = req["client_id"].as_str().unwrap_or("default");
+        if tx.client != client {
+            return Err(failure(
+                "transaction_busy",
+                format!("Transaction '{}' belongs to another client", tx.id),
+            ));
+        }
+        if let Some(tx_id) = req["tx_id"].as_str() {
+            if tx_id != tx.id {
+                return Err(failure(
+                    "transaction_mismatch",
+                    format!("Open transaction is '{}', not '{tx_id}'", tx.id),
+                ));
+            }
+        }
+        let (label, entries) = self
+            .commit_transaction(i)
+            .ok_or_else(|| failure("no_transaction", "No open transaction"))?;
+        let document_id = self.tabs[i].id;
+        let undo_depth = self.tabs[i].history.undo_stack.len();
+        self.set_control_result(json!({
+            "tx_id": tx.id,
+            "label": label,
+            "document_id": document_id,
+            "entries": entries,
+            "committed": entries > 0,
+            "undo_depth": undo_depth,
+        }));
+        Ok(())
+    }
+
+    fn control_tx_rollback(&mut self, req: &Value) -> Result<(), Value> {
+        let i = self.active_tab;
+        let Some(tx) = self.tabs[i].history.transaction.clone() else {
+            return Err(failure("no_transaction", "No open transaction"));
+        };
+        let client = req["client_id"].as_str().unwrap_or("default");
+        if tx.client != client {
+            return Err(failure(
+                "transaction_busy",
+                format!("Transaction '{}' belongs to another client", tx.id),
+            ));
+        }
+        if let Some(tx_id) = req["tx_id"].as_str() {
+            if tx_id != tx.id {
+                return Err(failure(
+                    "transaction_mismatch",
+                    format!("Open transaction is '{}', not '{tx_id}'", tx.id),
+                ));
+            }
+        }
+        let undone_entries = self
+            .rollback_transaction(i)
+            .ok_or_else(|| failure("no_transaction", "No open transaction"))?;
+        let document_id = self.tabs[i].id;
+        let undo_depth = self.tabs[i].history.undo_stack.len();
+        self.set_control_result(json!({
+            "tx_id": tx.id,
+            "label": tx.label,
+            "document_id": document_id,
+            "undone_entries": undone_entries,
+            "rolled_back": undone_entries > 0,
+            "undo_depth": undo_depth,
+        }));
+        Ok(())
+    }
+
+    fn checkpoint_name(req: &Value) -> Result<String, Value> {
+        let name = req["name"]
+            .as_str()
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| failure("invalid_name", "Supply a non-empty checkpoint name"))?;
+        if name.len() > 128 {
+            return Err(failure("invalid_name", "name must be at most 128 bytes"));
+        }
+        Ok(name.to_owned())
+    }
+
+    fn control_checkpoint_list(&self) -> Value {
+        let tab = &self.tabs[self.active_tab];
+        json!({
+            "ok": true,
+            "document_id": tab.id,
+            "undo_depth": tab.history.undo_stack.len(),
+            "redo_depth": tab.history.redo_stack.len(),
+            "transaction": tab.history.transaction.as_ref().map(|tx| json!({
+                "tx_id": tx.id,
+                "label": tx.label,
+                "client_id": tx.client,
+                "undo_depth": tx.undo_depth,
+            })),
+            "checkpoints": tab.history.checkpoints.iter().map(|checkpoint| json!({
+                "name": checkpoint.name,
+                "undo_depth": checkpoint.undo_depth,
+                "revision": checkpoint.revision,
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    fn control_checkpoint_save(&mut self, req: &Value) -> Result<(), Value> {
+        let name = Self::checkpoint_name(req)?;
+        let i = self.active_tab;
+        let evicted = self.save_history_checkpoint(i, name.clone());
+        let checkpoint = self.tabs[i]
+            .history
+            .checkpoints
+            .iter()
+            .find(|checkpoint| checkpoint.name == name)
+            .map(|checkpoint| (checkpoint.undo_depth, checkpoint.revision));
+        let (undo_depth, revision) = checkpoint.ok_or_else(|| {
+            failure(
+                "checkpoint_failed",
+                "The checkpoint could not be recorded at the current state",
+            )
+        })?;
+        let mut result = json!({
+            "name": name,
+            "document_id": self.tabs[i].id,
+            "undo_depth": undo_depth,
+            "revision": revision,
+        });
+        if let Some(evicted) = evicted {
+            result["evicted"] = json!(evicted);
+        }
+        self.set_control_result(result);
+        Ok(())
+    }
+
+    fn control_checkpoint_restore(&mut self, req: &Value) -> Result<(), Value> {
+        let name = Self::checkpoint_name(req)?;
+        let i = self.active_tab;
+        let (direction, steps) = self
+            .restore_history_checkpoint(i, &name)
+            .map_err(|code| match code {
+                "checkpoint_not_found" => failure(
+                    "checkpoint_not_found",
+                    format!("No checkpoint named '{name}'"),
+                ),
+                _ => failure(
+                    "stale_checkpoint",
+                    "The checkpoint is no longer reachable on the undo stream",
+                ),
+            })?;
+        self.set_control_result(json!({
+            "name": name,
+            "document_id": self.tabs[i].id,
+            "direction": direction,
+            "steps": steps,
+            "undo_depth": self.tabs[i].history.undo_stack.len(),
+            "revision": self.tabs[i].edit_revision,
+        }));
+        Ok(())
+    }
+
+    fn control_checkpoint_discard(&mut self, req: &Value) -> Result<(), Value> {
+        let name = Self::checkpoint_name(req)?;
+        let i = self.active_tab;
+        if !self.discard_history_checkpoint(i, &name) {
+            return Err(failure(
+                "checkpoint_not_found",
+                format!("No checkpoint named '{name}'"),
+            ));
+        }
+        self.set_control_result(json!({
+            "name": name,
+            "document_id": self.tabs[i].id,
+        }));
+        Ok(())
+    }
+
     pub(super) fn set_control_result(&mut self, value: Value) {
         if let Some(operation) = self.control.pending.as_mut() {
             operation.result = value;
@@ -1980,6 +2352,14 @@ impl OpenCADStudio {
     }
 
     pub(super) fn control_track(&mut self, task: Task<Message>) -> Task<Message> {
+        let operation = self.control_track_operation(task);
+        match self.control.idle_rollover.take() {
+            Some(pick) => Task::batch([operation, pick]),
+            None => operation,
+        }
+    }
+
+    fn control_track_operation(&mut self, task: Task<Message>) -> Task<Message> {
         let track_zero_unit = self.control.pending.as_ref().is_some_and(|p| {
             p.request["op"] == "run"
                 && p.request["cmd"].as_str().is_some_and(|cmd| {
@@ -2082,7 +2462,7 @@ impl OpenCADStudio {
     }
 
     pub(super) fn control_observe_user_message(&mut self, message: &Message) {
-        if self.control.routing || self.control.owner.is_none() {
+        if self.control.routing {
             return;
         }
         if matches!(
@@ -2100,7 +2480,14 @@ impl OpenCADStudio {
                 | Message::MText(MTextMsg::Cancel)
                 | Message::TextInline(TextInlineMsg::Ok)
         ) {
-            self.control.owner = None;
+            if let Some((i, _)) = self.open_transaction_tab() {
+                self.rollback_transaction(i);
+                self.command_line
+                    .push_info(crate::t!("Transaction rolled back after user interaction.").as_ref());
+            }
+            if self.control.owner.is_some() {
+                self.control.owner = None;
+            }
         }
     }
     pub(super) fn control_settle(&mut self) {
@@ -3470,11 +3857,11 @@ impl OpenCADStudio {
                                     arg_error = Some(failure("entity_absent", "Unknown entity"));
                                     break;
                                 }
-                                self.feed_command(if kind == "structure" {
-                                    StepInput::StructurePick(h, p)
+                                if kind == "structure" {
+                                    self.feed_command(StepInput::StructurePick(h, p))
                                 } else {
-                                    StepInput::EntityPick(h, p)
-                                })
+                                    self.feed_picked_object(h, p)
+                                }
                             }
                             (Err(e), _) | (_, Err(e)) => {
                                 arg_error = Some(e);
@@ -4382,6 +4769,30 @@ mod tests {
         );
     }
 
+    /// An object fed one at a time joins the set, as a click on it does.
+    #[test]
+    fn entity_input_at_a_selection_prompt_adds_the_object() {
+        let mut app = OpenCADStudio::new_for_test();
+        request(&mut app, json!({"op":"new"}));
+        request(&mut app, json!({"op":"run","cmd":"CIRCLE 0,0 2"}));
+        request(&mut app, json!({"op":"run","cmd":"CIRCLE 20,0 2"}));
+        let found = request(&mut app, json!({"op":"query","type":"Circle"}));
+        let handles: Vec<String> =
+            (0..2).map(|k| found["entities"][k]["handle"].as_str().unwrap().to_string()).collect();
+        for command in ["REVOLVE", "EXTRUDE", "MOVE"] {
+            request(&mut app, json!({"op":"select","clear":true}));
+            request(&mut app, json!({"op":"start","cmd":command}));
+            for (k, handle) in handles.iter().enumerate() {
+                let fed = request(&mut app, json!({"op":"input","kind":"entity","handle":handle,"point":[2,0,0]}));
+                assert_eq!(fed["ok"], true, "{command}: {fed}");
+                assert_eq!(fed["state"]["selection"].as_array().unwrap().len(), k + 1, "{command}: {fed}");
+            }
+            let next = request(&mut app, json!({"op":"input","kind":"enter"}));
+            assert_eq!(next["status"], "waiting_input", "{command}: {next}");
+            request(&mut app, json!({"op":"cancel"}));
+        }
+    }
+
     /// A selection prompt used to take its set only from the scene selection:
     /// a caller had to select first, then say "selection", and had no way to
     /// name the handles it meant. `handles` on the input request closes that.
@@ -4629,6 +5040,38 @@ mod tests {
         let r = request(&mut app, json!({"op":"snap","point":[0.0,0.0,0.0]}));
         assert_ne!(r["snap"], json!(null), "in-view snaps still answer: {r}");
         assert_eq!(r.get("reason"), None, "{r}");
+    }
+
+    #[test]
+    fn snap_inside_entered_viewport_projects_the_model_point_in_its_own_frame() {
+        let mut app = OpenCADStudio::new_for_test();
+        request(&mut app, json!({"op":"new"}));
+        request(&mut app, json!({"op":"run","cmd":"LINE 7600000,5500000 7600010,5500000"}));
+        let i = app.active_tab;
+        let res = request(&mut app, json!({
+            "op":"viewport_create","layout":"Layout1","rect":[20,20,220,140],
+            "model_center":[7600000,5500000],"scale":1.0
+        }));
+        assert_eq!(res["ok"], true, "{res}");
+        let handle = document::Handle::new(
+            u64::from_str_radix(res["result"]["handle"].as_str().unwrap(), 16).unwrap(),
+        );
+        let scene = &mut app.tabs[i].scene;
+        scene.set_current_layout("Layout1".to_owned());
+        scene.selection.borrow_mut().view.vp_size = (1200.0, 900.0);
+        scene.view_state.camera.borrow_mut().fit_to_bounds_f64(
+            glam::DVec3::ZERO,
+            glam::DVec3::new(240.0, 160.0, 0.0),
+            1200.0 / 900.0,
+        );
+        scene.session.active_viewport = Some(handle);
+        app.snapper.snap_enabled = true;
+        app.snapper.enabled.insert(crate::snap::SnapType::Endpoint);
+        let hit = request(&mut app, json!({"op":"snap","point":[7600000,5500000,0]}));
+        assert_eq!(hit["snap"], "Endpoint", "{hit}");
+        assert_eq!(hit["world"], json!([7600000.0,5500000.0,0.0]));
+        let off = request(&mut app, json!({"op":"snap","point":[7600500,5500000,0]}));
+        assert_eq!(off["reason"], "point_outside_viewport", "{off}");
     }
 
     /// EDCONSTRAINT takes four point picks and only resolves them on the
@@ -6643,6 +7086,51 @@ mod tests {
         assert!(app.tabs[tab].plugin_status.is_empty());
     }
 
+    /// API v92: a list row of a panel is clicked, opened, ticked and its button
+    /// pressed over the bridge, each reaching the plugin as its own action.
+    #[test]
+    fn a_plugin_list_row_is_driven() {
+        use ocs_plugin_api::dialog::{DialogControl, ListTreeRow, PanelDef, RowMark, TextStyle};
+        use ocs_plugin_api::host::HostApi;
+        let mut app = OpenCADStudio::new_for_test();
+        let row = |id: &str, mark, button: Option<String>| DialogControl::ListRow {
+            id: id.into(),
+            title: id.into(),
+            detail: None,
+            detail_style: TextStyle::Normal,
+            mark,
+            note: None,
+            tree: ListTreeRow { depth: 0, expanded: button.is_some().then_some(false) },
+            button,
+            icon: None,
+            heads_group: false,
+        };
+        let panel = PanelDef::new("map", "Map")
+            .with_control(row("roads", Some(RowMark::Eye(false)), Some("Add".into())))
+            .with_control(row("plain", None, None));
+        assert!(crate::plugin::host::HostSession::new(&mut app, 0).register_panel(panel));
+        let mut act = |id: &str, action: &str, value: Value| {
+            crate::plugin::v4_support::take_test_dispatch_log();
+            let reply = request(
+                &mut app,
+                json!({"op":"panel_action","panel_id":"map","control_id":id,"action":action,"value":value}),
+            );
+            let mark = app.plugin_panels["map"].bool_values.get("roads").copied();
+            // The first request also tells the plugins about the drawing.
+            let mut heard = crate::plugin::v4_support::take_test_dispatch_log();
+            heard.retain(|notification| notification.starts_with("PanelAction"));
+            (reply["ok"] == true, heard, mark)
+        };
+        let heard = |action: &str| vec![format!("PanelAction(map.roads, {action})")];
+        assert_eq!(act("roads", "click", Value::Null), (true, heard("click"), Some(false)));
+        assert_eq!(act("roads", "toggle", Value::Null), (true, heard("toggle"), Some(false)));
+        assert_eq!(act("roads", "button", Value::Null), (true, heard("button"), Some(false)));
+        assert_eq!(act("roads", "change", json!(true)), (true, heard("change"), Some(true)));
+        assert!(!act("plain", "change", json!(true)).0);
+        assert!(!act("plain", "toggle", Value::Null).0);
+        assert!(!act("plain", "button", Value::Null).0);
+    }
+
     #[test]
     fn direct_user_input_takes_command_ownership() {
         let mut app = OpenCADStudio::new_for_test();
@@ -6702,6 +7190,45 @@ mod tests {
         let xrefs = opened["state"]["xrefs"].as_array().unwrap();
         assert_eq!(xrefs.len(), 2, "{opened}");
         assert!(xrefs.iter().all(|x| x["status"] == "not_found"), "{opened}");
+    }
+
+    /// A picture whose file is gone is named like a missing reference; one
+    /// that lies in its folder beside the drawing is not.
+    #[test]
+    fn open_with_a_missing_picture_names_it() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("Maps")).unwrap();
+        std::fs::write(folder.path().join("Maps/here.png"), b"x").unwrap();
+        let mut doc = document::Document::new();
+        for name in ["here.png", "gone.png"] {
+            let handle = doc.allocate_handle();
+            let stored = format!("/no/such/place/Maps/{name}");
+            let mut definition = document::objects::ImageDefinition::with_dimensions(&stored, 10, 10);
+            definition.handle = handle;
+            doc.objects.insert(handle, document::objects::ObjectType::ImageDefinition(definition));
+            let mut image = document::entities::RasterImage::new(
+                &stored,
+                document::types::Vector3::new(0.0, 0.0, 0.0),
+                10.0,
+                10.0,
+            );
+            image.definition_handle = Some(handle);
+            doc.add_entity(document::EntityType::RasterImage(image)).unwrap();
+        }
+        let path = folder.path().join("site.dwg");
+        crate::io::save(&doc, &path).unwrap();
+        let mut app = OpenCADStudio::new_for_test();
+        let opened = request(&mut app, json!({"op":"open","path":path}));
+        assert_eq!(opened["ok"], true, "{opened}");
+        let missing: Vec<_> = opened["state"]["xrefs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (entry["name"].as_str().unwrap(), entry["status"].as_str().unwrap()))
+            .collect();
+        assert_eq!(missing, [("gone.png", "not_found")], "{opened}");
+        let said = app.command_line.history_plain_text();
+        assert!(said.contains("/no/such/place/Maps/gone.png"), "{said}");
     }
 
     #[test]
@@ -7405,7 +7932,7 @@ mod tests {
             .unwrap();
             pdf.pages()
                 .iter()
-                .map(|page| page.raw().contains_key(b"VP"))
+                .map(|page| crate::io::geopdf::is_geospatial(page))
                 .collect::<Vec<_>>()
         };
 
@@ -7465,7 +7992,7 @@ mod tests {
         let pdf = hayro::hayro_syntax::Pdf::new(std::sync::Arc::new(bytes)).unwrap();
         pdf.pages()
             .iter()
-            .map(|page| page.raw().contains_key(b"VP"))
+            .map(|page| crate::io::geopdf::is_geospatial(page))
             .collect()
     }
 
@@ -8547,6 +9074,8 @@ mod tests {
         use ocs_plugin_api::dialog::{DialogControl, PanelDef};
 
         let mut app = OpenCADStudio::new_for_test();
+        // The panel's button runs a drawing command: refused on the start page.
+        app.tabs[0].is_start = false;
         let panel_id = "cvifc.ifc_h_properties";
         let panel = PanelDef::new(panel_id, "IFC properties")
             .with_control(DialogControl::Number {
@@ -8624,7 +9153,9 @@ mod tests {
                 "control_id": "apply",
             }),
         );
-        assert_eq!(response["ok"], true, "{response}");
+        // The button runs its command; no plugin is loaded here to know it.
+        assert_eq!(response["ok"], false, "{response}");
+        assert!(response.to_string().contains("CVI_IFC_PANEL_APPLY"), "{response}");
         assert_eq!(app.tabs[0].scene.session.document, before);
         assert_eq!(app.tabs[0].history.undo_stack.len(), before_undo);
     }

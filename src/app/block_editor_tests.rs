@@ -674,14 +674,17 @@ fn stretch_pair_sets_guide_both_frames_with_undo_and_cancel() {
                     let _ = app.feed_command(StepInput::Point(point));
                 }
             }
-            assert!(app.tabs[i]
-                .active_cmd
-                .as_ref()
-                .unwrap()
-                .selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
-            let _ = app.feed_command(StepInput::SelectionComplete(targets.clone()));
-            let _ = app.feed_command(StepInput::Enter);
-            let _ = app.feed_command(StepInput::Point(glam::DVec3::new(3., 4., 0.)));
+            // The frame of a Stretch names its objects.
+            if kind == Kind::Move {
+                assert!(app.tabs[i]
+                    .active_cmd
+                    .as_ref()
+                    .unwrap()
+                    .selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
+                let _ = app.feed_command(StepInput::SelectionComplete(targets.clone()));
+                let _ = app.feed_command(StepInput::Enter);
+                let _ = app.feed_command(StepInput::Point(glam::DVec3::new(3., 4., 0.)));
+            }
             let authored = actions::actions(&app.tabs[i].scene.session.document, definition);
             assert_eq!(authored.len(), side + 1);
             assert_eq!(authored[side].2, kind);
@@ -836,17 +839,19 @@ fn xy_box_set_guides_four_separate_action_selections() {
                     let _ = app.feed_command(crate::command::StepInput::Point(point));
                 }
             }
-            assert!(app.tabs[i]
-                .active_cmd
-                .as_ref()
-                .unwrap()
-                .prompt()
-                .contains(key_point));
-            let _ = app.feed_command(crate::command::StepInput::SelectionComplete(
-                targets.clone(),
-            ));
-            let _ = app.feed_command(crate::command::StepInput::Enter);
-            let _ = app.feed_command(crate::command::StepInput::Point(glam::DVec3::ZERO));
+            if kind == Kind::Move {
+                assert!(app.tabs[i]
+                    .active_cmd
+                    .as_ref()
+                    .unwrap()
+                    .prompt()
+                    .contains(key_point));
+                let _ = app.feed_command(crate::command::StepInput::SelectionComplete(
+                    targets.clone(),
+                ));
+                let _ = app.feed_command(crate::command::StepInput::Enter);
+                let _ = app.feed_command(crate::command::StepInput::Point(glam::DVec3::ZERO));
+            }
             let authored = actions::actions(&app.tabs[i].scene.session.document, definition);
             let action = authored.last().unwrap();
             let document::objects::ObjectType::DynamicBlock(object) =
@@ -1612,6 +1617,7 @@ fn visibility_mode_dims_the_hidden_members_it_reveals() {
                 1.0,
                 800.0,
             )
+            .wires
             .iter()
             .find(|wire| crate::scene::Scene::handle_from_wire_name(&wire.name) == Some(member))
             .map(|wire| wire.color)
@@ -1944,10 +1950,6 @@ fn block_polygon_stretch_command_cancel_close_replace_and_local_history() {
         feed(&mut app, value);
     }
     let _ = app.feed_command(crate::command::StepInput::Enter);
-    let targets = members(&app);
-    let _ = app.feed_command(crate::command::StepInput::SelectionComplete(targets));
-    let _ = app.feed_command(crate::command::StepInput::Enter);
-    feed(&mut app, "4,4");
     assert!(app.tabs[i].active_cmd.is_none());
     let action = actions::actions(&app.tabs[i].scene.session.document, definition)
         .iter()
@@ -4115,6 +4117,7 @@ mod scalar_grip_bindings;
 mod alignment_insertion;
 
 mod parameter_preview;
+mod stretch_one_frame;
 
 mod action_parameter_first;
 mod array_spacing_prompts;

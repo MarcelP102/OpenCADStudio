@@ -100,6 +100,16 @@ fn selected_lines_with_profile(
             selection,
         })
         .map_err(|e| format!("{}: {}", e.code, e.message))?;
+    project_prepared(model, &plan, profile, retain_comparison, model.anchor)
+}
+
+pub(super) fn project_prepared(
+    model: &PlanModel,
+    plan: &bim_drawing_ifc::PreparedPlan<'_>,
+    profile: ProjectionProfile,
+    retain_comparison: bool,
+    origin: [f64; 3],
+) -> Result<ProjectedLines, String> {
     let selection_report = plan.selection_report();
     log::info!(
         "IFC selection: {}/{} objects, {} triangles",
@@ -190,13 +200,7 @@ fn selected_lines_with_profile(
                 segment_bindings[i].push(segment_index);
             }
             if i == lines.len() {
-                let mm = |p: [f64; 2]| {
-                    [
-                        (p[0] + model.anchor[0]) * 1000.,
-                        (p[1] + model.anchor[1]) * 1000.,
-                        0.,
-                    ]
-                };
+                let mm = |p: [f64; 2]| [(p[0] + origin[0]) * 1000., (p[1] + origin[1]) * 1000., 0.];
                 lines.push(PlanLine {
                     start: mm(from),
                     end: mm(to),
@@ -217,7 +221,7 @@ fn selected_lines_with_profile(
         l.sources.dedup();
     }
     if lines.is_empty() && !retain_comparison {
-        return Err("No lines at this cut height or within the view depth.".into());
+        return Err(NO_LINES.into());
     }
     Ok(ProjectedLines {
         lines,
@@ -425,4 +429,44 @@ pub(super) fn projection_options(profile: ProjectionProfile) -> ProjectionOption
             pixel_bias,
         },
     }
+}
+
+/// What [`project_prepared`] says when a view holds no line.
+pub(super) const NO_LINES: &str = "No lines at this cut height or within the view depth.";
+
+/// Where the upright plane through `origin` (local metres, on the ground)
+/// along `right` cuts the model: each cut segment's two ends as (distance
+/// along `right` from `origin`, height in the IFC's own frame, the anchor's
+/// height added), in metres, with the STEP ids of the objects it belongs
+/// to. Only the cut, none of what lies beyond. For Quick Profile.
+///
+/// The same walk and cut as the plan and the vertical views
+/// ([`crate::preview::Vertical::project`]): `prepare_vertical`, then
+/// [`project_prepared`]; only the plane differs.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn upright_cut(
+    model: &PlanModel,
+    origin: [f64; 2],
+    right: [f64; 2],
+) -> Result<Vec<([[f64; 2]; 2], Vec<u32>)>, String> {
+    let frame = ViewFrame::vertical([origin[0], origin[1], 0.], right)
+        .ok_or_else(|| "Invalid section line".to_string())?;
+    // A shallow slab: the cut is on its front face, and little lies within
+    // it to project.
+    let plan = model
+        .prepared
+        .prepare_vertical(frame, 1e-3, true)
+        .map_err(|e| format!("{}: {}", e.code, e.message))?;
+    // Heights come back from the anchor's, as the vertical views draw them.
+    let lines = match project_prepared(model, &plan, ProjectionProfile::Current, false, [0., model.anchor[2], 0.]) {
+        Ok(projected) => projected.lines,
+        Err(e) if e == NO_LINES => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let metres = |p: [f64; 3]| [p[0] / 1000., p[1] / 1000.];
+    Ok(lines
+        .into_iter()
+        .filter(|l| l.layer == CUT_LAYER)
+        .map(|l| ([metres(l.start), metres(l.end)], l.sources))
+        .collect())
 }

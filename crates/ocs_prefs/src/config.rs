@@ -346,7 +346,8 @@ impl AppConfig {
 /// A field that is `None` when its value cannot be read, so that one bad
 /// value does not reset the whole profile.
 /// The pallets' own settings, without where they are (the workspace keeps
-/// that).
+/// that). A plugin's pallets, which a workspace does not name, keep their
+/// places here.
 fn dock_settings_only<S: serde::Serializer>(
     dock: &crate::ui::dock::DockState,
     serializer: S,
@@ -355,6 +356,12 @@ fn dock_settings_only<S: serde::Serializer>(
     if let Some(fields) = value.as_object_mut() {
         for field in crate::ui::dock::LAYOUT_FIELDS {
             fields.remove(field);
+        }
+        if let Some(places) = dock.with_plugin_places_only() {
+            let mut places = serde_json::to_value(places).map_err(serde::ser::Error::custom)?;
+            for field in ["left", "right", "floating"] {
+                fields.insert(field.to_string(), places[field].take());
+            }
         }
     }
     value.serialize(serializer)

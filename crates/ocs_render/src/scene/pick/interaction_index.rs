@@ -188,6 +188,164 @@ impl SpatialBvh3 {
     }
 }
 
+/// Shared, local-coordinate broad phase for a large block prototype. Nested
+/// stubs and geometry with incomplete bounds stay in the conservative list.
+struct PrototypeScreenIndex {
+    entries: Vec<Entry3<usize>>,
+    tree: SpatialBvh3,
+    unbounded: Vec<usize>,
+}
+
+impl PrototypeScreenIndex {
+    fn build(prototype: &[WireModel]) -> Self {
+        let mut entries = Vec::with_capacity(prototype.len());
+        let mut unbounded = Vec::new();
+        let mut nested = rustc_hash::FxHashMap::default();
+        for (index, wire) in prototype.iter().enumerate() {
+            if let Some(bounds) = prototype_wire_bounds(wire, &mut nested) {
+                entries.push(Entry3::new(bounds, index));
+            } else {
+                unbounded.push(index);
+            }
+        }
+        let tree = SpatialBvh3::build(&entries);
+        Self { entries, tree, unbounded }
+    }
+
+    fn query(&self, query: ([f32; 4], Mat4, DVec3, Rectangle), offset: [f64; 3]) -> Vec<usize> {
+        let (rect, view, eye, bounds) = query;
+        let mut selected = self.tree.query_screen(&self.entries, rect, view, eye - DVec3::from_array(offset), bounds);
+        selected.extend_from_slice(&self.unbounded);
+        selected.sort_unstable();
+        selected.dedup();
+        selected
+    }
+}
+
+/// Conservative bounds of a translated leaf or nested prototype in its own
+/// coordinates. Unknown geometry stays unbounded, never silently discarded.
+fn prototype_wire_bounds(
+    wire: &WireModel,
+    nested: &mut rustc_hash::FxHashMap<usize, Option<[f64; 6]>>,
+) -> Option<[f64; 6]> {
+    use crate::scene::model::wire_model::TangentGeom;
+    let mut bounds = if let Some(stub) = wire.stub() {
+        if stub.linear.is_some() {
+            return None;
+        }
+        let key = Arc::as_ptr(&stub.prototype) as usize;
+        let local = if let Some(known) = nested.get(&key) {
+            *known
+        } else {
+            let union = stub.prototype.iter().try_fold(
+                [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
+                |mut union, child| {
+                    let child = prototype_wire_bounds(child, nested)?;
+                    for axis in 0..3 {
+                        union[axis] = union[axis].min(child[axis]);
+                        union[axis+3] = union[axis+3].max(child[axis+3]);
+                    }
+                    Some(union)
+                },
+            );
+            nested.insert(key, union);
+            union
+        }?;
+        std::array::from_fn(|axis| local[axis] + stub.delta[axis % 3])
+    } else {
+        if wire.point_marker.is_some() {
+            return None;
+        }
+        finite_wire_aabb3(wire)?
+    };
+    // Arc/chord tessellation bounds can be slightly smaller than the analytic
+    // curve. Inflate to a conservative sphere for every exact curve.
+    for geom in &wire.tangent_geoms {
+        let (center, radius) = match *geom {
+            TangentGeom::Line { p1, p2 } => {
+                if !p1.iter().chain(p2.iter()).all(|v| v.is_finite()) {
+                    return None;
+                }
+                for axis in 0..3 {
+                    bounds[axis] = bounds[axis].min(f64::from(p1[axis].min(p2[axis])));
+                    bounds[axis + 3] = bounds[axis + 3].max(f64::from(p1[axis].max(p2[axis])));
+                }
+                continue;
+            }
+            TangentGeom::Circle { center, radius } => (center.map(f64::from), f64::from(radius).abs()),
+            TangentGeom::PlanarCircle { center, axis_x, axis_y, radius }
+            | TangentGeom::Arc { center, axis_x, axis_y, radius, .. } => (
+                center, radius.abs() * (DVec3::from_array(axis_x).length() + DVec3::from_array(axis_y).length()),
+            ),
+            TangentGeom::PlanarEllipse { center, major_axis, minor_axis_ratio, .. } => (
+                center, DVec3::from_array(major_axis).length() * (1.0 + minor_axis_ratio.abs()),
+            ),
+        };
+        if !radius.is_finite() || !center.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        for axis in 0..3 {
+            bounds[axis] = bounds[axis].min(center[axis] - radius);
+            bounds[axis+3] = bounds[axis+3].max(center[axis] + radius);
+        }
+    }
+    bounds.iter().all(|v| v.is_finite()).then_some(bounds)
+}
+
+const PROTOTYPE_SCREEN_INDEX_MIN_WIRES: usize = 128;
+type PrototypeScreenCacheEntry = (std::sync::Weak<Vec<WireModel>>, Arc<PrototypeScreenIndex>);
+
+fn prototype_screen_index(prototype: &Arc<Vec<WireModel>>) -> Option<Arc<PrototypeScreenIndex>> {
+    if prototype.len() < PROTOTYPE_SCREEN_INDEX_MIN_WIRES {
+        return None;
+    }
+    // Weak ownership keeps closed drawings and old block definitions reclaimable.
+    // Bound the number and total size of indexes kept across active drawings.
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::VecDeque<PrototypeScreenCacheEntry>>> = std::sync::OnceLock::new();
+    const MAX_ENTRIES: usize = 64;
+    const MAX_WIRES: usize = 1_000_000;
+    let cache = CACHE.get_or_init(Default::default);
+    let weak = Arc::downgrade(prototype);
+    let find = |cache: &mut std::collections::VecDeque<PrototypeScreenCacheEntry>| {
+        cache.retain(|(source, _)| source.strong_count() > 0);
+        let i = cache.iter().position(|(source, _)| source.ptr_eq(&weak))?;
+        let entry = cache.remove(i)?;
+        let result = Arc::clone(&entry.1);
+        cache.push_back(entry);
+        Some(result)
+    };
+    if let Some(index) = find(&mut cache.lock().unwrap_or_else(|e| e.into_inner())) {
+        return Some(index);
+    }
+    let index = Arc::new(PrototypeScreenIndex::build(prototype));
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(existing) = find(&mut cache) {
+        return Some(existing);
+    }
+    let mut count: usize = cache.iter().map(|(_, index)| index.entries.len() + index.unbounded.len()).sum();
+    while !cache.is_empty() && (cache.len() >= MAX_ENTRIES || count + prototype.len() > MAX_WIRES) {
+        if let Some((_, evicted)) = cache.pop_front() {
+            count -= evicted.entries.len() + evicted.unbounded.len();
+        }
+    }
+    cache.push_back((weak, Arc::clone(&index)));
+    Some(index)
+}
+
+fn prepare_prototype_screen_indexes(wires: &[WireModel]) {
+    fn visit(wires: &[WireModel], visited: &mut rustc_hash::FxHashSet<usize>) {
+        for wire in wires {
+            if let Some(stub) = wire.stub() {
+                if stub.linear.is_none() && visited.insert(Arc::as_ptr(&stub.prototype) as usize) {
+                    prototype_screen_index(&stub.prototype);
+                    visit(&stub.prototype, visited);
+                }
+            }
+        }
+    }
+    visit(wires, &mut rustc_hash::FxHashSet::default());
+}
+
 struct SpatialGrid {
     min: [f64; 2],
     cell: f64,
@@ -939,6 +1097,7 @@ impl InteractionIndex {
     }
 
     pub fn build(wires: &[WireModel]) -> Self {
+        prepare_prototype_screen_indexes(wires);
         #[cfg(not(target_arch = "wasm32"))]
         let perf = crate::perf::enabled();
         #[cfg(not(target_arch = "wasm32"))]
@@ -1139,6 +1298,7 @@ impl InteractionIndex {
             .name("ocs-index-screen".into())
             .spawn(move || {
                 if let Some(index) = index.upgrade() {
+                    index.prepare_snap_screen();
                     index.prepare_screen();
                 }
             })
@@ -1149,7 +1309,7 @@ impl InteractionIndex {
     }
 
     /// Whether projected entity picking can answer without building indexes.
-    /// Snap-only trees are built by the first projected object-snap query.
+    /// Snap-only trees have a separate readiness check.
     pub fn screen_ready(&self) -> bool {
         self.wires.screen_ready()
             && self.segments.0.screen_ready()
@@ -1174,6 +1334,31 @@ impl InteractionIndex {
                 ),
             ),
         );
+    }
+
+    /// All projected object-snap broad phases, including the stub-only set.
+    pub fn snap_screen_ready(&self) -> bool {
+        self.wires.screen_ready()
+            && self.stub_wires.screen_ready()
+            && self.segments.0.screen_ready()
+            && self.snap_points.screen_ready()
+            && self.key_vertices.screen_ready()
+            && self.key_segments.screen_ready()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn prepare_snap_screen(&self) {
+        let started = crate::perf::enabled().then(iced::time::Instant::now);
+        crate::par::join(
+            || crate::par::join(|| self.wires.prepare_screen(), || self.stub_wires.prepare_screen()),
+            || crate::par::join(
+                || crate::par::join(|| self.segments.0.prepare_screen(), || self.snap_points.prepare_screen()),
+                || crate::par::join(|| self.key_vertices.prepare_screen(), || self.key_segments.prepare_screen()),
+            ),
+        );
+        if crate::perf::enabled() {
+            crate::perf_record!("[perf] snap-screen-index-bg {:.1}ms", crate::perf::elapsed_ms(started));
+        }
     }
 
     pub fn pick_radius_px(
@@ -2217,6 +2402,42 @@ impl InteractionCandidates {
         }
     }
 
+    /// These candidates and `points`, the wires of plain points near the
+    /// query, after them. Block copies must be expanded already: the points
+    /// need not go through that.
+    pub fn with_points(mut self, points: Vec<WireModel>) -> Self {
+        if points.is_empty() {
+            return self;
+        }
+        let first = self.wires.slot_count() as u32;
+        if let Some(indices) = &mut self.wire_indices {
+            indices.extend(first..first + points.len() as u32);
+        }
+        for (slot, wire) in (first..).zip(&points) {
+            // A glyph of a relative size is tested whole, by its marker.
+            if let Some(segments) = self.segments.as_mut().filter(|_| wire.point_marker.is_none()) {
+                let drawn = |index: usize| wire.points[index][0].is_finite();
+                segments.extend(
+                    (1..wire.points.len())
+                        .filter(|&end| drawn(end - 1) && drawn(end))
+                        .map(|end| SegmentRef { wire: slot, start: end as u32 - 1 }),
+                );
+            }
+            if let Some(snap_points) = &mut self.snap_points {
+                snap_points.extend(
+                    (0..wire.snap_point_count() as u32)
+                        .map(|index| SnapPointRef { wire: slot, index }),
+                );
+            }
+        }
+        let points = Arc::new(points);
+        self.wires = CandidateWires::Shared(Arc::new(match &self.wires {
+            CandidateWires::Snapshot(wires) => SharedWireRuns::joined(Arc::clone(wires), points),
+            CandidateWires::Shared(runs) => runs.followed_by(points),
+        }));
+        self
+    }
+
     /// Like [`Self::all`], but records the region the caller is about to
     /// hit-test so the stub expansion can skip leaves outside it.
     ///
@@ -2231,6 +2452,38 @@ impl InteractionCandidates {
         Self {
             query_aabb: Some(query_aabb),
             ..Self::all(wires)
+        }
+    }
+
+    /// Use the resident slot directory before opening individual wire
+    /// payloads. The tail carries synthesized scene markers with no run.
+    pub(in crate::scene) fn near_with_slot_bounds(
+        wires: Arc<Vec<WireModel>>,
+        area: [f64; 4],
+        bounds: &[[f32; 4]],
+    ) -> Self {
+        if bounds.is_empty() || bounds.len() > wires.len() {
+            return Self::all_near(wires, area);
+        }
+        let [x0, y0, x1, y1] = area.map(|x| x as f32);
+        let mut slots = Vec::new();
+        let mut add = |index: usize| {
+            let w = &wires[index];
+            if w.stub().is_some() || (!holds_nothing(w) && !misses_query(w, area)) {
+                slots.push(index as u32);
+            }
+        };
+        for (index, b) in bounds.iter().enumerate() {
+            if !(b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) {
+                add(index);
+            }
+        }
+        for index in bounds.len()..wires.len() {
+            add(index);
+        }
+        Self {
+            wire_indices: Some(slots),
+            ..Self::all_near(wires, area)
         }
     }
 
@@ -2256,6 +2509,13 @@ impl InteractionCandidates {
 
     pub fn is_indexed(&self) -> bool {
         self.wire_indices.is_some()
+    }
+
+    /// Whether these stand in for an index that is still being built. Every
+    /// answered query names its region; points found near the cursor may be
+    /// here already.
+    pub fn is_pending(&self) -> bool {
+        self.is_indexed() && self.query_aabb().is_none() && self.screen_query().is_none()
     }
 
     pub fn iter(&self) -> WireIter<'_> {
@@ -2421,6 +2681,17 @@ impl InteractionCandidates {
     /// an XY query, only the wires near it are kept, the copies' and the
     /// plain ones alike, and no blank slot.
     pub fn materialize_stubs(self) -> Self {
+        self.materialize_stubs_impl(None)
+    }
+
+    /// A cursor-local projected snap can discard prototype children that cannot
+    /// project into the aperture. Area/window selection still expands whole copies.
+    pub fn materialize_screen_snap_stubs(self) -> Self {
+        let query = self.screen_query();
+        self.materialize_stubs_impl(query)
+    }
+
+    fn materialize_stubs_impl(self, screen: Option<([f32; 4], Mat4, DVec3, Rectangle)>) -> Self {
         const STUB_PAR_THRESHOLD: usize = 512;
         const STUB_CHUNK_SIZE: usize = 512;
 
@@ -2443,6 +2714,7 @@ impl InteractionCandidates {
                 let (expanded, slots) = materialize_index_chunk(
                     indices,
                     self.query_aabb,
+                    screen,
                     &self.wires,
                     base_expanded_run,
                 );
@@ -2462,6 +2734,7 @@ impl InteractionCandidates {
                         materialize_index_chunk(
                             &indices[start..end],
                             self.query_aabb,
+                            screen,
                             &self.wires,
                             base_expanded_run + chunk_idx as u32,
                         )
@@ -2486,10 +2759,11 @@ impl InteractionCandidates {
             let elapsed_ms = crate::perf::elapsed_ms(started);
             if elapsed_ms >= 3.0 {
                 crate::perf_record!(
-                    "[perf] stub-materialize {:.2}ms candidates={} expanded={} shared=true",
+                    "[perf] stub-materialize {:.2}ms candidates={} expanded={} shared=true projected={}",
                     elapsed_ms,
                     source_candidates,
                     runs.len(),
+                    screen.is_some(),
                 );
             }
             return Self {
@@ -2540,6 +2814,55 @@ impl InteractionCandidates {
             screen_view: self.screen_view,
             ..Self::all(Arc::new(wires))
         }
+    }
+
+    /// A drag can reuse the larger neighbourhood only if every nearby leaf
+    /// fits. Stop inside nested INSERTs and discard the partial result.
+    pub(in crate::scene) fn try_grip_neighbourhood(
+        &self,
+        mut count: usize,
+        mut bytes: usize,
+    ) -> Option<Arc<Vec<WireModel>>> {
+        let mut expanded = Vec::new();
+        let mut accept = |wire: &WireModel| {
+            if count == 0 {
+                return false;
+            }
+            count -= 1;
+            let Some(left) = bytes.checked_sub(wire.estimated_resident_bytes()) else {
+                return false;
+            };
+            bytes = left;
+            true
+        };
+        for wire in self.iter() {
+            if wire.stub().is_none()
+                && self.query_aabb.is_some_and(|q| holds_nothing(wire) || misses_query(wire, q))
+            {
+                continue;
+            }
+            if !crate::scene::model::instance_model::try_expand_stub_selected_into(
+                wire,
+                self.query_aabb,
+                &|_, _| None,
+                &mut expanded,
+                &mut accept,
+            ) {
+                return None;
+            }
+        }
+        Some(Arc::new(expanded))
+    }
+
+    /// Reapply the ordinary unindexed aperture to a locally expanded
+    /// drawing. Retain the same snap budgets as a fresh stub expansion.
+    pub(in crate::scene) fn from_grip_neighbourhood(
+        wires: Arc<Vec<WireModel>>,
+        query: [f64; 4],
+    ) -> Self {
+        let mut candidates = Self::all_near(wires, query);
+        candidates.exclude_wires(|w| holds_nothing(w) || misses_query(w, query));
+        candidates
     }
 
     /// Leave out every wire `drop` matches, with the segments, points and
@@ -2675,6 +2998,7 @@ impl WireSource for InteractionCandidates {
 fn materialize_index_chunk(
     chunk_indices: &[u32],
     query_aabb: Option<[f64; 4]>,
+    screen: Option<([f32; 4], Mat4, DVec3, Rectangle)>,
     wires: &CandidateWires,
     expanded_run_id: u32,
 ) -> (Vec<WireModel>, Vec<(u32, u32)>) {
@@ -2696,9 +3020,24 @@ fn materialize_index_chunk(
         };
         if wire.stub().is_some() {
             let start = expanded.len() as u32;
-            crate::scene::model::instance_model::expand_stub_near_into(
+            crate::scene::model::instance_model::expand_stub_selected_into(
                 wire,
                 query_aabb,
+                &|prototype, offset| {
+                    let query = screen?;
+                    if let Some(index) = prototype_screen_index(prototype) {
+                        return Some(index.query(query, offset));
+                    }
+                    let (rect, view, eye, bounds) = query;
+                    let frustum = ScreenRectFrustum::new(rect, view, eye - DVec3::from_array(offset), bounds);
+                    let mut nested = rustc_hash::FxHashMap::default();
+                    Some(prototype.iter().enumerate().filter_map(|(index, wire)| {
+                        let inside = prototype_wire_bounds(wire, &mut nested).is_none_or(|aabb| {
+                            frustum.aabb_intersects([aabb[0], aabb[1], aabb[2]], [aabb[3], aabb[4], aabb[5]])
+                        });
+                        inside.then_some(index)
+                    }).collect())
+                },
                 &mut expanded,
             );
             for idx in start..expanded.len() as u32 {
@@ -2784,6 +3123,24 @@ fn misses_query(wire: &WireModel, query: [f64; 4]) -> bool {
 // range is independent of a translated instance's position, so walk it once
 // per index build. Prototype arcs remain alive throughout the build.
 type PrototypeHeights = rustc_hash::FxHashMap<*const Vec<WireModel>, [f64; 2]>;
+
+/// Conservative XY bounds for the resident grip query. Only a coarse rejection:
+/// the surviving slots still go through the same f64 tests and expansion.
+/// Cast both the bounds and the query to f32, so rounding can only add hits.
+pub(in crate::scene) fn grip_snap_bounds(wire: &WireModel) -> [f32; 4] {
+    const ANY: [f32; 4] = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
+    if wire.point_marker.is_some() {
+        return ANY;
+    }
+    if wire.stub().is_some() {
+        return ANY;
+    }
+    // Includes snap-only points, off-curve centres, key vertices and the
+    // quantization allowance used by the ordinary interaction index.
+    finite_wire_aabb3(wire)
+        .map(|b| [b[0] as f32, b[1] as f32, b[3] as f32, b[4] as f32])
+        .unwrap_or(ANY)
+}
 
 fn finite_wire_aabb3(wire: &WireModel) -> Option<[f64; 6]> {
     finite_wire_aabb3_cached(wire, &mut PrototypeHeights::default())
@@ -3154,6 +3511,39 @@ mod spatial_bvh2_tests {
 
 #[cfg(test)]
 mod area_query_tests {
+    #[test]
+    fn resident_bounds_preserve_translated_leaves_and_large_coordinate_snaps() {
+        let x = 6_517_637.1566;
+        let y = 6_568_363.3497;
+        let mut copy = crate::scene::model::instance_model::stub_wire(
+            Arc::new(sample()),
+            [-1., -1., 1., 1.],
+            [x, y, 0.],
+            0.,
+        );
+        copy.name = "21".into();
+        let mut with_key = wire("22", vec![], [0., 0., 1., 1.]);
+        with_key.key_vertices.push([x, y, 0.]);
+        let mut unknown = WireModel::solid("23".into(), vec![[0., 0., 0.]], [1.; 4], false);
+        unknown.aabb = WireModel::UNBOUNDED_AABB;
+        let mut unbounded_copy = crate::scene::model::instance_model::stub_wire(
+            Arc::new(vec![unknown]),
+            WireModel::UNBOUNDED_AABB,
+            [x, y, 0.],
+            0.,
+        );
+        unbounded_copy.name = "24".into();
+        let wires = Arc::new(vec![copy, with_key, unbounded_copy, marker("25")]);
+        // The last wire stands for a synthesized marker outside the directory.
+        let bounds: Vec<_> = wires[..3].iter().map(grip_snap_bounds).collect();
+        for (u, v) in [(x, y), (x + 0.5, y + 0.5), (0., 0.), (100., 100.)] {
+            let area = [u - 0.001, v - 0.001, u + 0.001, v + 0.001];
+            let full = InteractionCandidates::all_near(Arc::clone(&wires), area).materialize_stubs();
+            let fast = InteractionCandidates::near_with_slot_bounds(Arc::clone(&wires), area, &bounds).materialize_stubs();
+            assert_eq!(names(&fast), names(&full));
+        }
+    }
+
     use super::*;
     use iced::{Point, Rectangle};
 
@@ -3496,6 +3886,44 @@ mod area_query_tests {
     }
 
     #[test]
+    fn projected_snap_materializes_only_aperture_children_of_large_nested_block() {
+        use crate::scene::model::instance_model::stub_wire;
+        let children = (0..1_000).map(|i| {
+            let x = i as f32 * 2.0;
+            wire("1", vec![[x, 0.0, 0.0], [x + 0.1, 0.1, 0.0]], [x, 0.0, x + 0.1, 0.1])
+        }).collect::<Vec<_>>();
+        let inner = stub_wire(Arc::new(children), [0.0, 0.0, 1998.1, 0.1], [0.0; 3], 0.0);
+        let mut root = stub_wire(Arc::new(vec![inner]), [0.0, 0.0, 1998.1, 0.1], [10.0, 0.0, 0.0], 0.0);
+        root.name = "42".into();
+        let wires = Arc::new(vec![root]);
+        let index = InteractionIndex::build(&wires);
+        let bounds = Rectangle { x: 0.0, y: 0.0, width: 200.0, height: 200.0 };
+        let query = || index.query_snap_screen_with_category(
+            Arc::clone(&wires), [95.0, 85.0, 115.0, 105.0],
+            Mat4::IDENTITY, DVec3::new(10.0, 0.0, 0.0), bounds,
+            SnapQueryCategory::Full,
+        );
+        assert_eq!(query().len(), 1);
+        let full = query().materialize_stubs();
+        let local = query().materialize_screen_snap_stubs();
+        assert_eq!(full.len(), 1_000);
+        assert_eq!(local.len(), 1);
+        assert_eq!(local.get(0).unwrap().name, "42");
+        assert_eq!(local.get(0).unwrap().points[0], full.get(0).unwrap().points[0]);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn projected_snap_prewarm_builds_all_feature_trees() {
+        let index = InteractionIndex::build(&sample());
+        assert!(!index.snap_screen_ready());
+        index.prepare_screen();
+        assert!(!index.snap_screen_ready());
+        index.prepare_snap_screen();
+        assert!(index.snap_screen_ready());
+    }
+
+    #[test]
     fn discrete_preview_finds_features_inside_a_nearby_instance_stub() {
         let mut leaf = wire("1", vec![[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]], [1.0, 1.0, 2.0, 1.0]);
         leaf.key_vertices = vec![[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]];
@@ -3807,6 +4235,10 @@ mod area_query_tests {
 
         let aperture = [-5.0, -5.0, 5.0, 5.0];
         let local = InteractionCandidates::all_near(Arc::clone(&arc), aperture).materialize_stubs();
+        let bounds: Vec<_> = arc.iter().map(grip_snap_bounds).collect();
+        let fast = InteractionCandidates::near_with_slot_bounds(Arc::clone(&arc), aperture, &bounds)
+            .materialize_stubs();
+        assert_eq!(names(&fast), names(&local));
         assert_eq!(
             names(&local),
             ["13", "21", "30", "5", "50", "9"],

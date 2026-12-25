@@ -283,6 +283,11 @@ pub struct UserSettings {
     pub dyn_pointer_cartesian: bool,
     pub dyn_pointer_absolute: bool,
     pub dyn_pointer_on_type: bool,
+    /// DYNDIGRIP: the dimensions a hot grip shows, one bit each (1 resulting
+    /// length, 2 length change, 4 angle, 8 angle change, 16 arc radius).
+    pub dyn_grip_dimensions: u8,
+    /// DYNDIVIS: how many of them show at once (0 one, 1 two, 2 all).
+    pub dyn_grip_visible: u8,
     /// DYNPROMPT: command prompts and typed input at the crosshairs.
     pub dyn_prompt: bool,
     pub polar: bool,
@@ -423,6 +428,9 @@ pub struct UserSettings {
     /// one-line description beside its name (CMDDESCRIPTIONS). Off, the
     /// list shows the names only.
     pub command_descriptions: bool,
+    /// Whether the command line follows the active tab into detached drawing
+    /// windows and hides from the main window while a detached tab is active.
+    pub command_line_follow_active_tab: bool,
     /// Whether the Quad cursor menu exists at all (F12, the status-bar QUAD
     /// field, `SETVAR QUAD`). Off by default: with a target present the quad
     /// takes over the right-click, so existing users keep their habit until
@@ -509,6 +517,20 @@ pub struct UserSettings {
     pub file_dia: bool,
     /// OLEHIDE: which OLE objects show (0 all, 1 paper space, 2 model space, 3 none).
     pub ole_hide: i16,
+    /// LINETYPE3DPLINE: 3D polylines draw their linetype (on) or stay
+    /// continuous (off, the default).
+    pub linetype_3d_pline: bool,
+    /// LWDEFAULT: the width of the Default lineweight, in hundredths of a
+    /// millimetre.
+    pub default_lineweight: i16,
+    /// REBUILD2DCV: the number of control vertices CVREBUILD offers for a
+    /// spline.
+    pub rebuild_2d_cv: i16,
+    /// REBUILD2DDEGREE: the degree CVREBUILD offers for a spline.
+    pub rebuild_2d_degree: i16,
+    /// REBUILD2DOPTION: CVREBUILD deletes the original spline (1) or keeps
+    /// it (0).
+    pub rebuild_2d_option: i16,
     /// OLEQUALITY: the plot quality of new OLE objects (3 automatic).
     pub ole_quality: i16,
     /// MTEXTTOOLBAR: the in-place text editor's floating toolbar (0 never,
@@ -525,6 +547,8 @@ pub struct UserSettings {
     pub selection_anno_display: i16,
     /// ANNOMONITOR: the annotation monitor (-2 to 2).
     pub anno_monitor: i16,
+    /// VPAREAS: the Model tab outlines the area of each layout viewport.
+    pub viewport_areas: bool,
     /// LOGFILEMODE: the command line is also written to a log file.
     pub log_file_mode: bool,
     /// LOGFILEPATH: the folder log files go to; empty for the default.
@@ -712,6 +736,11 @@ pub struct UserSettings {
     /// Help › Check for Updates still asks on demand.
     #[serde(default = "default_true")]
     pub check_updates_at_startup: bool,
+    /// A newer release found at startup is downloaded and put in place
+    /// without the notice, where this install takes updates in place; it
+    /// starts with the next launch (#5582).
+    #[serde(default)]
+    pub install_updates_automatically: bool,
     /// The application menu under the logo lists the recent drawings.
     #[serde(default = "default_true")]
     pub app_menu_recent: bool,
@@ -1094,6 +1123,8 @@ impl Default for UserSettings {
             dyn_pointer_cartesian: false,
             dyn_pointer_absolute: false,
             dyn_pointer_on_type: false,
+            dyn_grip_dimensions: 31,
+            dyn_grip_visible: 1,
             dyn_prompt: true,
             polar: false,
             polar_increment_deg: 45.0,
@@ -1159,6 +1190,7 @@ impl Default for UserSettings {
             input_search_delay_ms: 300,
             autocomplete: true,
             command_descriptions: true,
+            command_line_follow_active_tab: true,
             // The quad is opt-in in v1 (see the run of `quad_*` fields); when
             // it is on, every trigger except command-launch ships enabled,
             // and the layout matches the commercial default of 6 columns.
@@ -1190,12 +1222,18 @@ impl Default for UserSettings {
             layer_lock_fade: 50,
             file_dia: true,
             ole_hide: 0,
+            linetype_3d_pline: false,
+            default_lineweight: 25,
+            rebuild_2d_cv: 6,
+            rebuild_2d_degree: 3,
+            rebuild_2d_option: 1,
             ole_quality: 3,
             mtext_toolbar: 2,
             mtext_editor: Default::default(),
             group_display_mode: 2,
             selection_anno_display: 1,
             anno_monitor: -2,
+            viewport_areas: false,
             log_file_mode: false,
             log_file_path: String::new(),
             save_file_path: String::new(),
@@ -1266,6 +1304,7 @@ impl Default for UserSettings {
             trusted_servers: Vec::new(),
             allow_all_servers: false,
             check_updates_at_startup: true,
+            install_updates_automatically: false,
             app_menu_recent: true,
             start_recent: true,
             start_recent_centre: false,
@@ -1749,6 +1788,7 @@ impl UserSettings {
             M::BackupOnSaveChanged(on) => self.backup_on_save = on,
             M::CheckMissingFontsChanged(on) => self.check_missing_fonts = on,
             M::CheckUpdatesAtStartupChanged(on) => self.check_updates_at_startup = on,
+            M::InstallUpdatesAutomaticallyChanged(on) => self.install_updates_automatically = on,
             M::AppMenuRecentChanged(on) => self.app_menu_recent = on,
             M::StartRecentChanged(on) => self.start_recent = on,
             M::StartRecentCentreChanged(on) => self.start_recent_centre = on,
@@ -1783,5 +1823,23 @@ impl UserSettings {
             other => return Some(other),
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod command_line_follow_tests {
+    use super::UserSettings;
+
+    #[test]
+    fn command_line_follow_active_tab_defaults_true_and_roundtrips() {
+        let from_legacy: UserSettings = serde_json::from_str("{}").expect("empty prefs json");
+        assert!(from_legacy.command_line_follow_active_tab);
+
+        let mut prefs = UserSettings::default();
+        assert!(prefs.command_line_follow_active_tab);
+        prefs.command_line_follow_active_tab = false;
+        let json = serde_json::to_string(&prefs).expect("serialize prefs");
+        let parsed: UserSettings = serde_json::from_str(&json).expect("deserialize prefs");
+        assert!(!parsed.command_line_follow_active_tab);
     }
 }

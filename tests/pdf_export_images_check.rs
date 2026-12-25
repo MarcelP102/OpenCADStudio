@@ -140,6 +140,7 @@ fn image() -> PlotImage {
             corners,
             corners_low: [[0.0; 3]; 4],
             draw_depth: 0.5,
+            backdrop: false,
             verts: [0, 1, 2, 0, 2, 3]
                 .into_iter()
                 .map(|i| ImageQuadVertex {
@@ -155,6 +156,7 @@ fn image() -> PlotImage {
         clips: Vec::new(),
         raster_fade: 0,
         region_adjustments: None,
+        underlay_page: None,
     }
 }
 

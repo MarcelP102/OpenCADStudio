@@ -22,6 +22,7 @@
 
 #[cfg(feature = "host")]
 pub mod client;
+pub(crate) mod codec_free;
 #[cfg(feature = "host")]
 pub mod protocol;
 #[cfg(feature = "host")]
@@ -34,6 +35,19 @@ mod snapshot_patch;
 pub mod transport;
 #[cfg(feature = "host")]
 pub mod v4;
+
+// These HostApi methods return (), so surface a host refusal as well as a lost connection.
+#[cfg(feature = "host")]
+fn report_group_reply(
+    operation: &str,
+    reply: Result<protocol::PluginResponse, transport::TransportError>,
+) {
+    match reply {
+        Ok(protocol::PluginResponse::Error(reason)) => eprintln!("[plugin] {operation} rejected: {reason}"),
+        Err(error) => eprintln!("[plugin] {operation} failed: {error}"),
+        _ => {}
+    }
+}
 
 #[cfg(all(test, feature = "host"))]
 mod tests {
@@ -742,6 +756,80 @@ mod tests {
         let verdict = bincode::serialize(&PluginResponse::SetDrawOrderResult(Ok(()))).unwrap();
         let media = bincode::serialize(&PluginResponse::PlotMediaNames(Ok(Vec::new()))).unwrap();
         assert_eq!(verdict[0], media[0] + 1);
+    }
+
+    #[test]
+    fn joining_undo_group_request_tag_is_eighty_two() {
+        use crate::ipc::protocol::PluginRequest;
+        let request = PluginRequest::BeginUndoGroupJoining {
+            label: "Close gap".into(),
+            tab_id: 2,
+            version: 41,
+        };
+        let bytes = bincode::serialize(&request).unwrap();
+        assert_eq!(bytes[0], 82);
+        match bincode::deserialize::<PluginRequest>(&bytes).unwrap() {
+            PluginRequest::BeginUndoGroupJoining { label, tab_id: 2, version: 41 } => {
+                assert_eq!(label, "Close gap");
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn editable_selection_properties_request_tag_is_eighty_three() {
+        use crate::host::{
+            EditablePropertyRow, EditablePropertySection, PropertyEditor, PropertyValue,
+        };
+        use crate::ipc::protocol::{Handle, PluginRequest};
+        let sent = vec![EditablePropertySection {
+            id: "marks".into(),
+            title: "Elevation marks".into(),
+            targets: vec![Handle::new(0xA9), Handle::new(0xBE)],
+            rows: vec![EditablePropertyRow {
+                id: "height".into(),
+                label: "Text height".into(),
+                value: PropertyValue::Mixed,
+                display: String::new(),
+                editor: PropertyEditor::Number { min: Some(0.0), max: None },
+            }],
+        }];
+        let request = PluginRequest::SetEditableSelectionProperties {
+            tab_id: 3,
+            revision: 7,
+            sections: sent.clone(),
+        };
+        let bytes = bincode::serialize(&request).unwrap();
+        assert_eq!(bytes[0], 83);
+        match bincode::deserialize::<PluginRequest>(&bytes).unwrap() {
+            PluginRequest::SetEditableSelectionProperties { tab_id: 3, revision: 7, sections } => {
+                assert_eq!(sections, sent);
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn selection_properties_request_tag_is_eighty_one() {
+        use crate::host::{PropertyRow, PropertySection};
+        use crate::ipc::protocol::PluginRequest;
+        let sent = vec![PropertySection {
+            title: "Manhole".into(),
+            rows: vec![PropertyRow { label: "Cover level".into(), value: "0.42 m".into() }],
+        }];
+        let request = PluginRequest::SetSelectionProperties {
+            tab_id: 3,
+            revision: 7,
+            sections: sent.clone(),
+        };
+        let bytes = bincode::serialize(&request).unwrap();
+        assert_eq!(bytes[0], 81);
+        match bincode::deserialize::<PluginRequest>(&bytes).unwrap() {
+            PluginRequest::SetSelectionProperties { tab_id: 3, revision: 7, sections } => {
+                assert_eq!(sections, sent);
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
     }
 
     #[test]

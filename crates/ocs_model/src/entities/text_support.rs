@@ -48,6 +48,33 @@ pub const TTF_FLAG_ITALIC: i32 = 0x0100_0000;
 /// Bold bit of a text style's TrueType typeface flags.
 pub const TTF_FLAG_BOLD: i32 = 0x0200_0000;
 
+/// The common family nearest to a style's TrueType font, for a font that is
+/// not installed: an outline font must not turn into a stroke font. The style
+/// states the class of its font (serif, fixed pitch, ...) next to its name.
+/// `None` for a style that names no TrueType font, and for a symbol font,
+/// whose signs no text face has.
+fn nearest_truetype_family(style: &document::tables::TextStyle) -> Option<String> {
+    let flags = if style.true_type_font.trim().is_empty() {
+        let file = style.font_file.trim().to_ascii_lowercase();
+        [".ttf", ".otf", ".ttc"]
+            .iter()
+            .any(|extension| file.ends_with(extension))
+            .then_some(0)?
+    } else {
+        style.true_type_font_flags
+    };
+    const SYMBOL_CHARSET: i32 = 2;
+    if (flags >> 8) & 0xFF == SYMBOL_CHARSET {
+        return None;
+    }
+    let nearest = match flags & 0xF0 {
+        0x10 => "Times New Roman",
+        0x30 => "Courier New",
+        _ => "Arial",
+    };
+    crate::text::sysfont::canonical_family_name(nearest)
+}
+
 pub struct ResolvedTextStyle {
     pub font_name: String,
     pub width_factor: f32,
@@ -63,6 +90,20 @@ pub fn resolve_text_style(style_name: &str, document: &Document) -> ResolvedText
             || (style_name.trim().is_empty() && entry.name.eq_ignore_ascii_case("Standard"))
     });
     resolve_style(style, style_name, document)
+}
+
+/// [`resolve_text_style`] for multiline text (MTEXT, multileader and table
+/// cell text): a style's Backward and Upside down settings turn single-line
+/// text only and leave multiline text as it is (#5661).
+pub fn resolve_mtext_style(
+    style_name: &str,
+    document: &Document,
+) -> ResolvedTextStyle {
+    ResolvedTextStyle {
+        is_backward: false,
+        is_upside_down: false,
+        ..resolve_text_style(style_name, document)
+    }
 }
 
 /// [`resolve_text_style`] for a style record that need not be stored yet,
@@ -157,6 +198,8 @@ fn resolve_style(
     if !lff::is_builtin(&font_name) && !lff::is_shx_name(&font_name) {
         if let Some(canonical) = crate::text::sysfont::canonical_family_name(&font_name) {
             font_name = canonical;
+        } else if let Some(family) = style.and_then(nearest_truetype_family) {
+            font_name = family;
         }
     }
 
@@ -267,10 +310,7 @@ pub fn text_local_bounds(
     let mut min_y = f32::INFINITY;
     let mut max_y = f32::NEG_INFINITY;
 
-    let shaping_family = face.ttf_family().or_else(|| {
-        crate::text::web_font::requires_shaping(text)
-            .then(|| crate::text::web_font::primary_script().family())
-    });
+    let shaping_family = face.shaping_family(text);
     if let Some(family) = shaping_family {
         if let Some(run) = crate::text::ttf_glyph::shape_run(family, text) {
             let advance = run.advance * scale * wf;
@@ -355,10 +395,7 @@ pub fn text_char_cells(
     let face = Face::resolve(font_name);
     let scale = height / 9.0;
     let wf = width_factor.abs().clamp(0.01, 100.0);
-    let shaping_family = face.ttf_family().or_else(|| {
-        crate::text::web_font::requires_shaping(text)
-            .then(|| crate::text::web_font::primary_script().family())
-    });
+    let shaping_family = face.shaping_family(text);
     if let Some(run) =
         shaping_family.and_then(|family| crate::text::ttf_glyph::shape_run(family, text))
     {
@@ -391,6 +428,7 @@ pub fn text_char_cells(
 /// - `%%c` / `%%C` → `∅` (U+2205, the native diameter sign)
 /// - `%%u` / `%%U` → underline toggle (stripped — not renderable with stroke fonts)
 /// - `%%o` / `%%O` → overline toggle (stripped)
+/// - `%%k` / `%%K` → strikethrough toggle (stripped)
 /// - `%%%%` → `%`
 /// - `%%nnn` (3 decimal digits) → Unicode scalar `nnn`
 /// Any unrecognised `%%x` is passed through unchanged.
@@ -417,7 +455,7 @@ pub fn resolve_dxf_special_chars(s: &str) -> String {
                 chars.next();
                 out.push('∅');
             }
-            Some('u') | Some('o') => {
+            Some('u') | Some('o') | Some('k') => {
                 chars.next();
             } // toggle codes — strip silently
             Some('%') => {
@@ -517,7 +555,8 @@ pub struct TabStop {
 pub struct RunState {
     /// Multiplier on entity text height (`\H<v>x;` → ×v; `\H<v>;` → v / entity_h)
     pub height_mul: f32,
-    /// Multiplier on the (signed) style width-factor (`\W<v>;` → set, `\Wx;` → ×)
+    /// Multiplier on the (signed) style width factor. [`mtext_paragraphs_in_style`]
+    /// divides the style's own out of a `\W<v>;`, which replaces it.
     pub width_mul: f32,
     /// Absolute oblique angle override in radians (`\Q<deg>;`)
     pub oblique_rad: f32,
@@ -634,12 +673,27 @@ pub enum ParaLineSpacing {
 }
 
 impl MTextLine {
-    pub fn is_blank(&self) -> bool {
-        self.runs.iter().all(|r| match &r.kind {
-            MTextRunKind::Glyphs(t) => t.trim().is_empty(),
-            MTextRunKind::Tab => false,
-            MTextRunKind::Stack { .. } => false,
-        })
+    /// Whether the line holds no character at all, not even a space.
+    fn is_empty(&self) -> bool {
+        self.runs
+            .iter()
+            .all(|run| matches!(&run.kind, MTextRunKind::Glyphs(text) if text.is_empty()))
+    }
+
+    /// The height factor of a line of spaces: its tallest space, `None` for a
+    /// line that shows something or holds nothing.
+    fn blank_height_mul(&self) -> Option<f32> {
+        let mut tallest = None;
+        for run in &self.runs {
+            match &run.kind {
+                MTextRunKind::Glyphs(text) if text.is_empty() => {}
+                MTextRunKind::Glyphs(text) if text.trim().is_empty() => {
+                    tallest = Some(run.state.height_mul.max(tallest.unwrap_or(0.0)));
+                }
+                _ => return None,
+            }
+        }
+        tallest
     }
 }
 
@@ -686,6 +740,27 @@ pub fn mtext_visible_count(s: &str) -> usize {
         .sum()
 }
 
+/// [`adapt_mtext_paragraphs`] for a text in a style of width factor `style_width`:
+/// `\W<v>;` replaces the style's width factor, and only `\W<v>x;` multiplies the
+/// one in force (#5846). The text is read with the style's width set at its
+/// start, so each run knows its own; the runs keep it relative to the style's.
+fn mtext_paragraphs_in_style(
+    s: &str,
+    entity_height: f32,
+    drop_empty_end: bool,
+    style_width: f32,
+) -> Vec<MTextLine> {
+    if style_width == 1.0 || !(s.contains("\\W") || s.contains("\\w")) {
+        return adapt_mtext_paragraphs(s, entity_height, drop_empty_end);
+    }
+    let in_style = format!("\\W{style_width};{s}");
+    let mut lines = adapt_mtext_paragraphs(&in_style, entity_height, drop_empty_end);
+    for run in lines.iter_mut().flat_map(|line| &mut line.runs) {
+        run.state.width_mul /= style_width;
+    }
+    lines
+}
+
 /// Parse an MTEXT string into the layout's `Vec<MTextLine>`, using document's
 /// structured `mtext_format::parse_mtext` — OCS keeps only the layout engine
 /// (`layout_mtext` and callers read `MTextLine`/`RunState`), not a second MTEXT
@@ -701,7 +776,7 @@ pub fn mtext_visible_count(s: &str) -> usize {
 pub fn adapt_mtext_paragraphs(
     s: &str,
     entity_height: f32,
-    trim_blank_edges: bool,
+    drop_empty_end: bool,
 ) -> Vec<MTextLine> {
     use document::entities::mtext_format::{
         parse_mtext, MTextColor, MTextLineAlignment, MTextLineSpacing, MTextParagraphAlignment,
@@ -830,7 +905,8 @@ pub fn adapt_mtext_paragraphs(
         }
         let (align, indent_first, indent_left, indent_right, tab_stops) = (
             carried_align,
-            carried_left + carried_first,
+            // No further out than the edge of the text's box (#5812).
+            (carried_left + carried_first).max(0.0),
             carried_left,
             carried_right,
             carried_tabs.clone(),
@@ -919,16 +995,17 @@ pub fn adapt_mtext_paragraphs(
         lines.push(line);
     }
 
-    if !trim_blank_edges {
-        return lines;
+    // A break at the very end opens a paragraph without a character: it takes
+    // no line. One that holds a space does, and so does every paragraph above
+    // the text, which stands lower for it.
+    if drop_empty_end {
+        let end = lines
+            .iter()
+            .rposition(|line| !line.is_empty())
+            .map_or(0, |last| last + 1);
+        lines.truncate(end);
     }
-    let start = lines.iter().position(|l| !l.is_blank()).unwrap_or(0);
-    let end = lines
-        .iter()
-        .rposition(|l| !l.is_blank())
-        .map(|i| i + 1)
-        .unwrap_or(0);
-    lines[start..end].to_vec()
+    lines
 }
 
 // Legacy MText helpers (`strip_mtext_codes`, `split_mtext_lines`,
@@ -1110,9 +1187,19 @@ pub fn rtl_display_word(word: String) -> String {
 /// `متر 25 شارع` and `العرض 25` shows `25 العرض`, the number keeping its
 /// own digits in order. A number before the first right-to-left word, and
 /// punctuation after the last one, stay where they are.
-pub fn reorder_rtl_runs(atoms: Vec<LayoutAtom>) -> Vec<LayoutAtom> {
+///
+/// A word whose font draws it itself (`Face::draws_unshaped`, a Persian SHX
+/// font) keeps its place: such a font reads left to right.
+pub fn reorder_rtl_runs(atoms: Vec<LayoutAtom>, base_font: &str) -> Vec<LayoutAtom> {
     let class = |a: &LayoutAtom| match &a.kind {
-        AtomKind::Word(w) => rtl_run_class(w),
+        AtomKind::Word(w) => match rtl_run_class(w) {
+            RtlRunClass::Rtl
+                if Face::resolve(&resolve_font(&a.state, base_font)).draws_unshaped(w) =>
+            {
+                RtlRunClass::Other
+            }
+            class => class,
+        },
         _ => RtlRunClass::Other,
     };
     let space = |a: &LayoutAtom| matches!(a.kind, AtomKind::Space);
@@ -1141,7 +1228,12 @@ pub fn reorder_rtl_runs(atoms: Vec<LayoutAtom>) -> Vec<LayoutAtom> {
                 RtlRunClass::Other => break,
             }
         }
-        while end < atoms.len() && space(&atoms[end]) {
+        // The spaces after it turn round with it, up to a change of format:
+        // from there they belong to what follows.
+        while end < atoms.len()
+            && space(&atoms[end])
+            && atoms[end].state == atoms[end - 1].state
+        {
             end += 1;
         }
         atoms[i..end].reverse();
@@ -1255,7 +1347,7 @@ pub fn word_runs<'t>(text: &'t str, face: &Face) -> Vec<(&'t str, bool)> {
     if face.ttf_family().is_some() {
         return vec![(text, true)];
     }
-    if !requires_shaping(text) {
+    if !requires_shaping(text) || face.draws_unshaped(text) {
         return vec![(text, false)];
     }
     let mut runs: Vec<(&str, bool)> = Vec::new();
@@ -1703,27 +1795,32 @@ pub fn wrap_paragraph(
                 cur.push(atom);
             }
             AtomKind::Tab => {
-                let start_x = line_start_x(subline_idx);
-                let local = cur_w + start_x;
-                let is_align = tab_stops
-                    .iter()
-                    .find(|ts| ts.position > local + 1e-4)
-                    .map(|ts| !matches!(ts.kind, TabKind::Left))
-                    .unwrap_or(false);
-                let new_w =
-                    next_tab_position(cur_w + start_x, tab_stops, indent_left, entity_h) - start_x;
-                let max_w = line_max_w(subline_idx);
-                if new_w > max_w && !cur.is_empty() {
+                let step = |cur_w: f32, idx: usize| {
+                    let start_x = line_start_x(idx);
+                    next_tab_position(cur_w + start_x, tab_stops, indent_left, entity_h) - start_x
+                };
+                let mut new_w = step(cur_w, subline_idx);
+                if new_w > line_max_w(subline_idx) && !cur.is_empty() {
+                    // A tab whose stop lies past the edge starts the next line
+                    // and moves the text after it to that line's first stop.
                     sublines.push(std::mem::take(&mut cur));
                     cur_w = 0.0;
                     subline_idx += 1;
-                } else {
-                    cur.push(atom);
-                    cur_w = new_w.min(max_w);
+                    new_w = step(cur_w, subline_idx);
                 }
-                after_align_tab = is_align;
+                let local = cur_w + line_start_x(subline_idx);
+                after_align_tab = tab_stops
+                    .iter()
+                    .find(|ts| ts.position > local + 1e-4)
+                    .is_some_and(|ts| !matches!(ts.kind, TabKind::Left));
+                cur.push(atom);
+                cur_w = new_w.min(line_max_w(subline_idx));
             }
         }
+    }
+    // A tab that ends the paragraph past the edge makes no line of its own.
+    if !sublines.is_empty() && cur.iter().all(|a| matches!(a.kind, AtomKind::Tab)) {
+        cur.clear();
     }
     if !cur.is_empty() {
         sublines.push(cur);
@@ -2039,9 +2136,62 @@ const NO_WRAP_WIDTH_RATIO: f32 = 0.1;
 /// (text frame, background fill, low-detail LOD substitutes) around the
 /// text block.
 pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
+    layout_mtext_breaking(opts, 1.0)
+}
+
+/// How far the widths of two fonts of one family may lie apart when a line
+/// just fits in one of them, as a share of the box.
+const BREAK_TOLERANCE: f32 = 0.01;
+
+/// [`layout_mtext`] for a text that carries the width of its widest line from
+/// the program that wrote it. Where a line ends within a hair of the box edge,
+/// a stand-in font can break it at another word than the original font did.
+/// Then the breaks whose widest line has the stored width are taken. A width
+/// that fits none of them (the text was changed since) counts for nothing.
+///
+/// `stored` holds the candidates: the DWG reader gives the width and height of
+/// a multi-line attribute the wrong way round, so that caller passes both.
+pub fn layout_mtext_as_stored(opts: &MTextRenderOpts, stored: &[f64]) -> MTextLayout {
+    let layout = layout_mtext(opts);
+    if opts.rect_w <= 0.0 || opts.vertical_text || opts.columns.active() {
+        return layout;
+    }
+    let widest = |l: &MTextLayout| l.line_widths.iter().copied().fold(0.0_f32, f32::max);
+    let error = |l: &MTextLayout| {
+        stored
+            .iter()
+            .map(|w| (widest(l) - *w as f32).abs())
+            .fold(f32::INFINITY, f32::min)
+    };
+    let near = |w: f32, share: f32| w > opts.rect_w * (1.0 - share * BREAK_TOLERANCE);
+    // A line that only just fits may have been too long, and one that is only
+    // just too long may have fitted.
+    let shorter = near(widest(&layout), 1.0).then_some(1.0 - BREAK_TOLERANCE);
+    let longer = stored
+        .iter()
+        .any(|w| near(*w as f32, 2.0) && *w as f32 <= opts.rect_w * (1.0 + BREAK_TOLERANCE))
+        .then_some(1.0 + BREAK_TOLERANCE);
+    let mut best = layout;
+    for scale in [shorter, longer].into_iter().flatten() {
+        let other = layout_mtext_breaking(opts, scale);
+        if error(&other) < error(&best) && error(&other) <= opts.rect_w * BREAK_TOLERANCE {
+            best = other;
+        }
+    }
+    best
+}
+
+/// `break_scale` widens or narrows the width the lines break at; the box they
+/// are aligned in stays.
+fn layout_mtext_breaking(opts: &MTextRenderOpts, break_scale: f32) -> MTextLayout {
     // Vertical text stacks characters one per cell and has no runs to turn.
-    let display_word = |word: String| {
-        if opts.vertical_text {
+    // A run whose font draws it itself (a Persian SHX font) keeps its words
+    // as stored.
+    let display_word = |word: String, state: &RunState| {
+        if opts.vertical_text
+            || !word.chars().any(is_rtl_char)
+            || Face::resolve(&resolve_font(state, &opts.style.font_name)).draws_unshaped(&word)
+        {
             word
         } else {
             rtl_display_word(word)
@@ -2066,9 +2216,10 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
     };
 
     // ── 1. Parse ─────────────────────────────────────────────────────────
-    // The editor (want_glyph_boxes) keeps blank edges so a freshly typed
+    // The editor (want_glyph_boxes) keeps an empty end so a freshly typed
     // trailing newline yields an empty paragraph the caret can sit on.
-    let paragraphs = adapt_mtext_paragraphs(opts.value, entity_h, !opts.want_glyph_boxes);
+    let paragraphs =
+        mtext_paragraphs_in_style(opts.value, entity_h, !opts.want_glyph_boxes, base_wf_abs);
 
     // ── 2. Atomise + wrap each paragraph into sub-lines ──────────────────
     struct SubLine {
@@ -2091,6 +2242,8 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
         space_after: f32,
         /// Paragraph line-spacing override applied to this line's advance.
         line_spacing: Option<ParaLineSpacing>,
+        /// The character height of a line that holds only spaces.
+        blank_cap: Option<f32>,
     }
 
     let cols = opts.columns.clone();
@@ -2102,6 +2255,9 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
     let mut sub_lines: Vec<SubLine> = Vec::new();
     let mut doc_char_offset: usize = 0;
     for (para_idx, para) in paragraphs.iter().enumerate() {
+        // The editor puts a space on an empty last line for the caret: that
+        // line is no taller than the one above it.
+        let caret_line = opts.want_glyph_boxes && para_idx + 1 == paragraphs.len();
         if cols.active() && para.starts_column {
             column = (column + 1).min(last_col);
         }
@@ -2126,7 +2282,10 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
                         } else if ch == ' ' || ch == '\t' {
                             if !word.is_empty() {
                                 atoms.push(LayoutAtom {
-                                    kind: AtomKind::Word(display_word(std::mem::take(&mut word))),
+                                    kind: AtomKind::Word(display_word(
+                                        std::mem::take(&mut word),
+                                        &run.state,
+                                    )),
                                     state: run.state.clone(),
                                     char_offset: word_start,
                                 });
@@ -2154,9 +2313,10 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
                             if let Some(prev) = word.chars().last() {
                                 if cjk_break_between(prev, ch) {
                                     atoms.push(LayoutAtom {
-                                        kind: AtomKind::Word(display_word(std::mem::take(
-                                            &mut word,
-                                        ))),
+                                        kind: AtomKind::Word(display_word(
+                                            std::mem::take(&mut word),
+                                            &run.state,
+                                        )),
                                         state: run.state.clone(),
                                         char_offset: word_start,
                                     });
@@ -2169,7 +2329,7 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
                     }
                     if !word.is_empty() {
                         atoms.push(LayoutAtom {
-                            kind: AtomKind::Word(display_word(word)),
+                            kind: AtomKind::Word(display_word(word, &run.state)),
                             state: run.state.clone(),
                             char_offset: word_start,
                         });
@@ -2237,7 +2397,7 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
         } else if cols.active() {
             cols.width
         } else {
-            rect_w
+            rect_w * break_scale
         };
         let wrapped = wrap_paragraph(
             atoms,
@@ -2256,7 +2416,7 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
             let atoms = if opts.vertical_text {
                 atoms
             } else {
-                reorder_rtl_runs(atoms)
+                reorder_rtl_runs(atoms, &base_font_name)
             };
             sub_lines.push(SubLine {
                 atoms,
@@ -2278,6 +2438,10 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
                     0.0
                 },
                 line_spacing: para.line_spacing,
+                blank_cap: para
+                    .blank_height_mul()
+                    .filter(|_| !caret_line)
+                    .map(|mul| mul * entity_h),
             });
         }
     }
@@ -2296,6 +2460,7 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
             space_before: 0.0,
             space_after: 0.0,
             line_spacing: None,
+            blank_cap: None,
         });
     }
 
@@ -2313,7 +2478,8 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
         ascent: f32,
         advance: f32,
     }
-    // A blank paragraph inherits the previous line's cap height.
+    // A line of spaces has their height, an empty one the height of the line
+    // above it.
     let mut last_cap = entity_h;
     let metrics: Vec<LineMetrics> = sub_lines
         .iter()
@@ -2329,7 +2495,7 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
             // j) by that overshoot, with SHX and TrueType fonts alike
             // (measured by exploding MTEXT to TEXT).
             let measure_ascent = true;
-            let mut cap = 0.0_f32;
+            let mut cap = line.blank_cap.unwrap_or(0.0);
             let mut ascent = 0.0_f32;
             for atom in &line.atoms {
                 match &atom.kind {
@@ -2571,9 +2737,9 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
         .enumerate()
         .min_by(|a, b| a.1.total_cmp(b.1))
         .map(|(index, _)| index);
-    let last_line_descent = last_line_index
-        .and_then(|index| sub_lines.get(index))
-        .map(|line| {
+    // How far the ink of a line reaches below its baseline.
+    let line_descent = |index: usize| {
+        sub_lines.get(index).map_or(0.0, |line| {
             line.atoms
                 .iter()
                 .filter_map(|atom| {
@@ -2592,7 +2758,8 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
                 })
                 .fold(0.0_f32, f32::max)
         })
-        .unwrap_or(0.0);
+    };
+    let last_line_descent = last_line_index.map_or(0.0, line_descent);
 
     let v_offset = match opts.v_anchor {
         MTextVAnchor::Top => -first_line_ascent,
@@ -2600,12 +2767,16 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
         // line's bottom.
         MTextVAnchor::Middle => (total_depth + last_line_descent - first_line_ascent) * 0.5,
         MTextVAnchor::Bottom => total_depth + last_line_descent,
-        // The middle of the first / last line is half THAT line's character
-        // height, which an inline `\H` can make smaller or larger than the
-        // object's.
-        MTextVAnchor::MiddleOfTopLine => -metrics.first().map_or(h, |m| m.cap) * 0.5,
+        // The middle of the first / last line lies halfway between the top of
+        // THAT line's character height, which an inline `\H` can make smaller
+        // or larger than the object's, and the bottom of its ink: a descender
+        // lifts the line.
+        MTextVAnchor::MiddleOfTopLine => {
+            (line_descent(0) - metrics.first().map_or(h, |m| m.cap)) * 0.5
+        }
         MTextVAnchor::MiddleOfBottomLine => {
-            total_depth - last_line_index.and_then(|i| metrics.get(i)).map_or(h, |m| m.cap) * 0.5
+            let cap = last_line_index.and_then(|i| metrics.get(i)).map_or(h, |m| m.cap);
+            total_depth + (last_line_descent - cap) * 0.5
         }
         MTextVAnchor::BottomOfTopLine => 0.0,
     };
@@ -3654,6 +3825,11 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
 mod tests {
     use super::*;
 
+    #[test]
+    fn line_codes_take_no_room_in_the_measured_text() {
+        assert_eq!(resolve_dxf_special_chars("%%uA%%u%%OB%%o%%kC%%K"), "ABC");
+    }
+
     fn style(font_name: &str) -> ResolvedTextStyle {
         ResolvedTextStyle {
             font_name: font_name.to_string(),
@@ -3745,6 +3921,51 @@ mod tests {
         assert!((two.v_offset - two.line_height).abs() < 1e-3);
         let two = layout("ABC\\PAgp", MTextVAnchor::Bottom);
         assert!((two.v_offset - two.line_height - 10.0 / 3.0).abs() < 1e-3);
+    }
+
+    /// A line that shows nothing is placed like one that does, with the height
+    /// of its spaces. Only a break with nothing behind it opens no line.
+    #[test]
+    fn a_blank_line_at_an_edge_takes_its_place() {
+        let baselines = |value: &str, v_anchor| {
+            layout_mtext(&MTextRenderOpts {
+                layer_color: None,
+                columns: Default::default(),
+                value,
+                insertion: [0.0, 0.0, 0.0],
+                height: 10.0,
+                rect_w: 0.0,
+                rotation: 0.0,
+                style: &style("txt"),
+                attach_h_anchor: 0.5,
+                v_anchor,
+                line_spacing_factor: 1.0,
+                exact_line_spacing: false,
+                rectangle_height: 0.0,
+                vertical_text: false,
+                want_glyph_boxes: false,
+                break_long_words: false,
+            })
+            .line_baselines
+        };
+        for v_anchor in [MTextVAnchor::Top, MTextVAnchor::Middle, MTextVAnchor::Bottom] {
+            for (blank, shown) in [
+                ("ABC\\P ", "ABC\\PABC"),
+                ("ABC\\P\\H0.5x; ", "ABC\\P\\H0.5x;ABC"),
+                ("\\PABC", "ABC\\PABC"),
+                (" \\PABC", "ABC\\PABC"),
+                ("ABC\\P", "ABC"),
+                ("ABC\\P\\P", "ABC"),
+                ("{\\H2x;{\\H0.5x;ABC}\\P}", "ABC"),
+            ] {
+                let (blank_at, shown_at) =
+                    (baselines(blank, v_anchor), baselines(shown, v_anchor));
+                assert_eq!(blank_at.len(), shown_at.len(), "{blank}");
+                for (a, b) in blank_at.iter().zip(&shown_at) {
+                    assert!((a - b).abs() < 1e-3, "{blank}: {blank_at:?} {shown_at:?}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -3890,6 +4111,35 @@ mod adapter_tests {
         // `\H5;` is an absolute height → divided by the entity height (2.5) → 2.0.
         let (_, st) = first_run(&adapt_mtext_paragraphs("\\H5;abs", 2.5, true));
         assert!((st.height_mul - 2.0).abs() < 1e-4, "got {}", st.height_mul);
+    }
+
+    /// `\W0.7;` replaces the width factor of the style; `\W0.7x;` multiplies
+    /// the one in force (#5846). A run keeps it relative to the style's.
+    #[test]
+    fn an_absolute_width_code_replaces_the_width_of_the_style() {
+        let drawn = |value: &str, style: f32| {
+            let (_, state) = first_run(&mtext_paragraphs_in_style(value, 2.5, true, style));
+            state.width_mul * style
+        };
+        for (value, style, width) in [
+            ("x", 0.7, 0.7),
+            ("\\W0.7;x", 1.0, 0.7),
+            ("\\W0.7;x", 0.7, 0.7),
+            ("{\\W1;x}", 0.75, 1.0),
+            ("\\W0.5x;x", 0.8, 0.4),
+            ("\\W2;\\W0.5x;x", 0.8, 1.0),
+        ] {
+            assert!((drawn(value, style) - width).abs() < 1e-5, "{value} in {style}");
+        }
+        // Outside the braces the text is in the style's width again.
+        let lines = mtext_paragraphs_in_style("{\\W1;a}b\\Pc", 2.5, true, 0.75);
+        let widths: Vec<f32> = lines
+            .iter()
+            .flat_map(|line| &line.runs)
+            .map(|run| run.state.width_mul * 0.75)
+            .collect();
+        assert_eq!(widths.len(), 3);
+        assert!((widths[0] - 1.0).abs() < 1e-5 && widths[1] == 0.75 && widths[2] == 0.75);
     }
 
     #[test]
@@ -4160,7 +4410,7 @@ mod v_anchor_tests {
                     char_offset: 0,
                 })
                 .collect();
-            super::reorder_rtl_runs(atoms)
+            super::reorder_rtl_runs(atoms, "txt")
                 .into_iter()
                 .map(|a| match a.kind {
                     super::AtomKind::Word(w) => w,
@@ -4184,6 +4434,45 @@ mod v_anchor_tests {
         assert_eq!(reorder(&["שלום", " ", "«x"]), vec![" ", "שלום", "«x"]);
     }
 
+    /// A space formatted apart from the right-to-left words before it is not
+    /// theirs: `{\\fArial|b0|i0|c178|p34;رقم اللوحة } AR-3007`, as another
+    /// program writes it, keeps the gap before `AR-3007`.
+    #[test]
+    fn a_space_of_another_format_does_not_turn_round_with_the_run() {
+        let arabic = super::RunState {
+            font: Some("Arial".to_string()),
+            ..Default::default()
+        };
+        let line = |spaces: &[&super::RunState]| -> String {
+            let word = |w: &str, state: &super::RunState| super::LayoutAtom {
+                kind: super::AtomKind::Word(w.to_string()),
+                state: state.clone(),
+                char_offset: 0,
+            };
+            let space = |state: &super::RunState| super::LayoutAtom {
+                kind: super::AtomKind::Space,
+                state: state.clone(),
+                char_offset: 0,
+            };
+            let mut atoms = vec![word("رقم", &arabic), space(&arabic), word("اللوحة", &arabic)];
+            atoms.extend(spaces.iter().map(|state| space(state)));
+            atoms.push(word("AR-3007", &Default::default()));
+            super::reorder_rtl_runs(atoms, "txt")
+                .into_iter()
+                .map(|a| match a.kind {
+                    super::AtomKind::Word(w) => w,
+                    _ => " ".to_string(),
+                })
+                .collect()
+        };
+        let plain = super::RunState::default();
+        assert_eq!(line(&[&arabic, &plain]), " اللوحة رقم AR-3007");
+        assert_eq!(line(&[&plain]), "اللوحة رقم AR-3007");
+        // Its own spaces still turn round with it.
+        assert_eq!(line(&[&arabic]), " اللوحة رقمAR-3007");
+        assert_eq!(line(&[&arabic, &arabic]), "  اللوحة رقمAR-3007");
+    }
+
     /// #4975: a number inside an Arabic sentence split it into runs that
     /// each turned round alone, so the words came out in the wrong order
     /// with the number glued to one of them.
@@ -4205,7 +4494,7 @@ mod v_anchor_tests {
                     char_offset: 0,
                 });
             }
-            super::reorder_rtl_runs(atoms)
+            super::reorder_rtl_runs(atoms, "txt")
                 .into_iter()
                 .map(|a| match a.kind {
                     super::AtomKind::Word(w) => w,
@@ -4315,6 +4604,60 @@ mod v_anchor_tests {
         assert_eq!(lines("BBBB AAAA", 67.0), 1, "the first word keeps its bearing");
         assert_eq!(lines("AAAA BBBB", 67.0), 2, "the second word inks from its pen");
         assert_eq!(lines("AAAA BBBB", 68.5), 1);
+    }
+
+    /// A line that ends at the very edge of the box breaks where the stored
+    /// width says, whichever side of the edge the font at hand puts it.
+    #[test]
+    fn a_line_at_the_edge_breaks_as_the_stored_width_says() {
+        let style = ResolvedTextStyle {
+            font_name: "standard".into(),
+            width_factor: 1.0,
+            oblique_angle: 0.0,
+            is_backward: false,
+            is_upside_down: false,
+            is_vertical: false,
+        };
+        let layout = |rect_w: f32, stored: &[f64]| {
+            layout_mtext_as_stored(
+                &MTextRenderOpts {
+                    layer_color: None,
+                    columns: Default::default(),
+                    value: "Plan of the site",
+                    insertion: [0.0; 3],
+                    height: 2.0,
+                    rect_w,
+                    rotation: 0.0,
+                    style: &style,
+                    attach_h_anchor: 0.0,
+                    v_anchor: MTextVAnchor::Top,
+                    line_spacing_factor: 1.0,
+                    exact_line_spacing: false,
+                    rectangle_height: 0.0,
+                    vertical_text: false,
+                    want_glyph_boxes: false,
+                    break_long_words: false,
+                },
+                stored,
+            )
+        };
+        let whole = layout(0.0, &[]).line_widths[0];
+        let (under, over) = (whole * 0.997, whole * 1.003);
+        assert_eq!(layout(under, &[]).line_count, 2);
+        assert_eq!(layout(over, &[]).line_count, 1);
+        let first = layout(under, &[]).line_widths[0] as f64;
+        // It fitted, by the stored width; so it does here.
+        assert_eq!(layout(under, &[under as f64 * 0.999]).line_count, 1);
+        // The height first, as an attribute from a DWG has them.
+        assert_eq!(layout(under, &[2.1, under as f64 * 0.999]).line_count, 1);
+        // It broke, and the first line was the widest.
+        assert_eq!(layout(over, &[first]).line_count, 2);
+        // The width of another text says nothing.
+        assert_eq!(layout(under, &[whole as f64 * 0.4]).line_count, 2);
+        assert_eq!(layout(over, &[whole as f64 * 0.4]).line_count, 1);
+        // Nor does a width when no line comes near the edge.
+        assert_eq!(layout(whole * 1.2, &[first]).line_count, 1);
+        assert_eq!(layout(whole * 0.9, &[whole as f64 * 0.9]).line_count, 2);
     }
 
     /// A width up to a tenth of the text height does not wrap: the title
@@ -4629,6 +4972,30 @@ mod v_anchor_tests {
         assert!((plain.line_baselines[1] + 2.0).abs() < 0.02, "{:?}", plain.line_baselines);
     }
 
+    /// A descender in the line that meets the leader lifts it by half its
+    /// depth; one in another line does not.
+    #[test]
+    fn the_middle_of_a_line_counts_its_descenders() {
+        let baseline = |value: &str, anchor, line: usize| {
+            layout_anchored(value, anchor).line_baselines[line]
+        };
+        // The depth of the "p": the bottom attachment rests on it.
+        let depth = layout_anchored("pin", MTextVAnchor::Bottom).line_baselines[0];
+        assert!(depth > 0.5, "no descender: {depth}");
+        let lifted = -2.0 + depth * 0.5;
+        for (value, anchor, line, wanted) in [
+            ("pin", MTextVAnchor::MiddleOfTopLine, 0, lifted),
+            ("pin", MTextVAnchor::MiddleOfBottomLine, 0, lifted),
+            (r"pin\Pin", MTextVAnchor::MiddleOfTopLine, 0, lifted),
+            (r"in\Ppin", MTextVAnchor::MiddleOfTopLine, 0, -2.0),
+            (r"in\Ppin", MTextVAnchor::MiddleOfBottomLine, 1, lifted),
+            (r"pin\Pin", MTextVAnchor::MiddleOfBottomLine, 1, -2.0),
+        ] {
+            let got = baseline(value, anchor, line);
+            assert!((got - wanted).abs() < 0.02, "{value}: {got}, wanted {wanted}");
+        }
+    }
+
     /// Exactly keeps the entity-height pitch even when every run is smaller.
     #[test]
     fn exact_line_spacing_ignores_inline_height_shrinking() {
@@ -4722,6 +5089,64 @@ mod v_anchor_tests {
             "no wrapped line may overshoot the column: {:?}",
             layout.line_widths
         );
+    }
+
+    /// A tab whose stop lies past the edge goes to the next line and moves the
+    /// words after it to that line's first stop. At the end of a paragraph it makes no line.
+    #[test]
+    fn a_tab_past_the_edge_leads_the_next_line() {
+        use crate::entities::text_support::{
+            layout_mtext, MTextRenderOpts, MTextVAnchor, ResolvedTextStyle,
+        };
+        let style = ResolvedTextStyle {
+            font_name: "Standard".to_string(),
+            width_factor: 1.0,
+            oblique_angle: 0.0,
+            is_backward: false,
+            is_upside_down: false,
+            is_vertical: false,
+        };
+        // Stops every 48 units, the last one before the edge at 144.
+        let starts = |value: &str| -> Vec<(f64, f64)> {
+            let layout = layout_mtext(&MTextRenderOpts {
+                layer_color: None,
+                columns: Default::default(),
+                value,
+                insertion: [0.0, 0.0, 0.0],
+                height: 12.0,
+                rect_w: 160.0,
+                rotation: 0.0,
+                style: &style,
+                attach_h_anchor: 0.0,
+                v_anchor: MTextVAnchor::Top,
+                line_spacing_factor: 1.0,
+                exact_line_spacing: false,
+                rectangle_height: 0.0,
+                vertical_text: false,
+                want_glyph_boxes: false,
+                break_long_words: false,
+            });
+            let mut lines: Vec<(f64, f64)> = Vec::new();
+            for stroke in &layout.strokes {
+                let (x, y) = (stroke.origin[0] as f64, stroke.origin[1] as f64);
+                match lines.iter_mut().find(|line| (line.1 - y).abs() < 1.0) {
+                    Some(line) => line.0 = line.0.min(x),
+                    None => lines.push((x, y)),
+                }
+            }
+            lines
+        };
+        // The words end at 66, the tabs after them at 96, 144 and 192.
+        let lines = starts("\tAA\t\t\tBB");
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!((lines[0].0 - 48.0).abs() < 0.01, "{lines:?}");
+        assert!((lines[1].0 - 48.0).abs() < 0.01, "{lines:?}");
+        let gap = |value: &str| {
+            let lines = starts(value);
+            assert_eq!(lines.len(), 2, "{value:?}: {lines:?}");
+            lines[0].1 - lines[1].1
+        };
+        assert!((gap("\tAA\t\t\t\\PBB") - gap("\tAA\\PBB")).abs() < 0.01);
     }
 
     /// A bare `\pi…;` list measures in drawing units and its tab stop from the
@@ -5150,6 +5575,41 @@ mod font_style_tests {
         let shx = resolve_text_style("SHX", &doc).font_name;
         assert!(shx.ends_with("NLCS-ISO.shx"), "{shx}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A TrueType font that is not installed is drawn in the common face of its
+    /// class, not in a stroke font. Symbol fonts and stroke fonts are left alone.
+    #[test]
+    fn a_missing_truetype_font_draws_in_an_outline_face() {
+        use crate::text::sysfont::{canonical_family_name, split_style};
+        let resolve = |family: &str, file: &str, flags: i32| {
+            let mut doc = document::Document::new();
+            let mut style = document::tables::TextStyle::new("S");
+            style.true_type_font = family.into();
+            style.font_file = file.into();
+            style.true_type_font_flags = flags;
+            doc.text_styles.add(style).unwrap();
+            resolve_text_style("S", &doc).font_name
+        };
+        let gone = "Zz Not Installed";
+        for (flags, nearest) in [
+            (0x22, "Arial"),
+            (0x12, "Times New Roman"),
+            (0x31, "Courier New"),
+        ] {
+            let Some(expected) = canonical_family_name(nearest) else {
+                continue;
+            };
+            let expected = split_style(&expected).0;
+            assert_eq!(split_style(&resolve(gone, "zzgone.ttf", flags)).0, expected);
+            let bold = resolve(gone, "zzgone.ttf", flags | TTF_FLAG_BOLD);
+            assert_eq!(split_style(&bold).0, expected);
+        }
+        if let Some(sans) = canonical_family_name("Arial") {
+            assert_eq!(split_style(&resolve("", "zzgone.ttf", 0)).0, split_style(&sans).0);
+        }
+        assert_eq!(resolve(gone, "zzgone.ttf", 0x0202), gone);
+        assert_eq!(resolve("", "zzgone", 0), "zzgone");
     }
 
     #[test]

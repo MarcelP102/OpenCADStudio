@@ -1,6 +1,6 @@
 # OpenCADStudio - Unreleased (2026-12-21 to Present)
 
-> **Summary:** Added docked and floating toolbars, a menu bar and workspaces driven by customization (CUI) files, with the `CUI` Customize window and partial files; Faster chaining of hatch boundary edges while preserving join order; DWG references load when duplicate dependency rows carry the same valid fingerprint; Faster repeat refreshes of the External References palette on large drawing sets; Ctrl+PageUp/PageDown from the numeric keypad with NumLock off switch layouts again; MCP commands and scripts are one undo step each, with fixes for templates, paragraph breaks, paper-space blocks and managed-mode files; multileader bounds include their text; XREF attributes keep their text style; plugin panels no longer drop after many scene updates; Plugin API v83 creates alignments with station equations; dynamic block Stretch actions carry other parameters and fire their chained actions; XREF fading reaches hatches and references inside blocks; a minimized ribbon's tool area stays open under a panel slide-out; the ribbon and menu name the orthographic views with their view names; the MTEXT editor pastes a copied line any number of times; menus stay put when a submenu opens; text style lists leave out shape files; recent documents without a preview show their file type; surface edits work on imported surfaces; a plugin can ask for the default save format of new drawings; every new drawing has a fingerprint of its own.
+> **Summary:** Added docked and floating toolbars, a menu bar and workspaces driven by customization (CUI) files, with the `CUI` Customize window and partial files; Layer toggles reuse unchanged block geometry and raster details. Hiding or freezing a layer clears its grips. Grip snaps use the same dimension and table pictures as the viewport, and a grip drag stops expanding nearby blocks at the reuse limit; the External References palette has a name filter and detail actions; the External References tree shows a shared drawing under every parent; Save As offers JSON or CBOR and compression for IFCCAD, and lists conversion losses before the file is chosen; ECW images can be attached; previews stay exact at survey coordinates; every sheet viewport sharpens its own part of a large image; grip snaps and object tracking share their curve work; `XLA`/`XLAYER` name the reference and the layer of a picked object; a nested DWG reference can be unloaded for the session; Opening a drawing skips an unplaced copy of a reference that a nested attachment already loaded; Faster chaining of hatch boundary edges while preserving join order; DWG references load when duplicate dependency rows carry the same valid fingerprint; Faster repeat refreshes of the External References palette on large drawing sets; Ctrl+PageUp/PageDown from the numeric keypad with NumLock off switch layouts again; MCP commands and scripts are one undo step each, with fixes for templates, paragraph breaks, paper-space blocks and managed-mode files; multileader bounds include their text; XREF attributes keep their text style; plugin panels no longer drop after many scene updates; Plugin API v83 creates alignments with station equations; dynamic block Stretch actions carry other parameters and fire their chained actions; XREF fading reaches hatches and references inside blocks; a minimized ribbon's tool area stays open under a panel slide-out; the ribbon and menu name the orthographic views with their view names; the pallet strip shows names again when set to show them; the MTEXT editor pastes a copied line any number of times; menus stay put when a submenu opens; text style lists leave out shape files; recent documents without a preview show their file type; surface edits work on imported surfaces; a plugin can ask for the default save format of new drawings; every new drawing has a fingerprint of its own; Elevation Colors adds mountain, depth, mountain-and-depth at a water level, and a blue-to-yellow scheme for color-blind eyes.
 
 ## Toolbars, menus and customization (CUI)
 
@@ -31,9 +31,102 @@
 * **Your own help text in tooltips:** The Help text you give a command in the Customize window shows in its tooltip on the ribbon, the Quick Access Toolbar and toolbars, and toolbar buttons say what their command does, like the ribbon's. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Titles in your language:** The names of commands, toolbars, menus and ribbon panels now show in all 23 other languages; many were still English. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 
+## Fixes for scripts, plots and damaged files
+
+- The picture of a dimension in the saved file carries its tolerance (DIMTOL). It showed only the nominal value once the drawing was opened again (#5854).
+- **LISP:** `getvar` gives the variables SETVAR keeps in the program's settings, such as `MSLTSCALE`, `WIPEOUTFRAME`, `LWDEFAULT`, `UCSICON` and `POLARANG`, and `setvar` changes them in the program (#5849). `entmake` makes STYLE, LTYPE, APPID and UCS records (#5848), and an entity goes to the space its group 410 names, whatever tab is current (#5851).
+- `SETVAR` also takes `SNAPMODE`, `SNAPUNIT`, `SNAPTYPE`, `SNAPISOPAIR`, `POLARANG`, `FACETRES`, `UCSICON`, `LWDISPLAY` and `SAVETIME` (#5849).
+- **MTEXT:** `\W0.7;` replaces the width factor of the text style; it was multiplied by it (#5846). The background mask and the text frame stand the border offset off the text, no longer half a height more (#5847).
+- A save that leaves out records of other applications names each by type and handle: `SAVEAS` on the command line, the reply of a save through automation (`dropped_records`) and the audit. `SAVEAS` with a path asks first when the program has a window (#5852).
+- A script or plugin that makes an image keeps its connection to the program (hakanaktt/acadrust#1859).
+- A copied 2D or 3D polyline or polygon mesh gets handles of its own. A DXF of the drawing held those of the source twice.
+- A thin tube at national grid coordinates keeps its walls when it is edited and saved more than once (#4779).
+- A LISP routine can save: `(command "_.SAVEAS" "2018" "/tmp/s.dwg")`, `SAVE` and `QSAVE` write the file before the routine goes on. A command a routine may not run says so on the command line (#5815).
+- A drawing whose object map is damaged no longer opens empty without a word. It counts as recovered, and an open through automation returns `recovered` and `read_errors` (#5814).
+- A solid hatch in colour 7 inside a block plots black, as one outside a block does (#5813).
+- A negative first-line indent no longer moves an MTEXT line out of its box (#5812).
+
+## Animated previews in ribbon tooltips
+
+- The tooltips of 24 solid and modify tools play a short preview of the command: Extrude, Revolve, Loft, Sweep, Presspull, Union, Subtract, Intersect, Slice, Thicken, Shell, Fillet Edge, Chamfer Edge, Offset, Mirror, Rotate, Scale, Stretch, Trim, Extend, Fillet, Chamfer and the rectangular and polar arrays. They are drawn in the colours of the theme and stop with the tooltip. **Options › Display** turns them off (#3099).
+
+## Drawings other programs refused or changed
+
+- **DXF:** a drawing with a lookup parameter of a dynamic block, or with an image clipped by a polygon, opens in AutoCAD. A spline with square-root or uniform knots keeps its shape there (hakanaktt/acadrust#1856).
+- **DWG:** the current linetype and the current multiline style are saved as set (hakanaktt/acadrust#1858).
+- **Gradings:** one to a surface or an elevation round corners is saved as the drawing's own record (hakanaktt/acadrust#1854). A grading group's surface follows the arcs round corners of the gradings the drawing brought along instead of their chords (hakanaktt/acadrust#1863).
+
+## Viewport areas in model space
+
+- `VPAREAS` (**View › Viewport Areas**) outlines in the Model tab what each layout viewport shows, with the layout name and the scale. A double-click on an outline opens its layout. The outlines do not plot and are not saved in the drawing (#5824).
+
+## Plugin API v98
+
+- The plugin that owns a panel hears when the panel comes on screen and when it leaves it (#5823).
+
+## Quick Profile: point clouds, IFC objects, and keeping a section
+
+- **IFC objects** in the pallet's Settings draws the outlines of the attached IFC files' objects where the line cuts them, with the drawing's 3D solids and the bodies of walls, doors, windows, stairs and multi-view blocks. Measuring snaps to them and the printed page has them (#5825).
+- The Quick Profile pallet shows the points of the attached point clouds in a slice along the line, in their colours. Measuring snaps to them and the printed page has them (#5819).
+- **Keep in drawing** turns a section along an alignment into surface profiles and a profile view at the chart's exaggeration, in one undo step (#4611). `CREATESURFACEPROFILE` along the alignment itself now stores the elevations too, so the profile shows at once.
+
+## Architectural objects
+
+Walls, doors, windows, openings, stairs and multi-view blocks of architectural drawings are drawn from their own data, and MOVE, COPY, ROTATE, MIRROR, SCALE, ERASE and arrays work on them.
+
+- A copied wall takes its doors, windows and openings along.
+- Copy and paste, paste as block, and inserting a file bring the styles and blocks these objects use into the other drawing.
+- Save As in another DWG version keeps them, from 2000 to 2018. Before, they were left out.
+- 3D views show their bodies, also inside blocks. The layers of a wall, frames, panels, glass, treads and risers have the colours their styles and materials give them, and parts a style hides stay hidden.
+- Doors, windows and openings that are arched, round, oval, gothic, triangular, pentagonal, hexagonal or octagonal, or have a profile of their own, show that shape, and so do their frame and the hole in the wall. Quarter round, trapezoid and right triangle shapes still show as rectangles.
+- Stairs of straight flights and turns show treads, risers and the slab under them. Stairs with round flights or landings still show their plan only.
+
+## Properties of your own on any object
+
+`PROPERTYSETDEFINE` defines a named set of properties (text, real, integer, yes or no, a running number), and `PROPERTYSET` attaches it to objects. The Properties palette shows a section for each set of the selection and edits its values, for many objects at once. Data extraction lists the properties, so they reach tables and files. Copies and pasted objects have their own values. The sets are stored as architectural CAD programs store theirs, so sets in such drawings show and can be edited too (#2475).
+
+## Faster response to layer visibility changes with raster references
+
+After hiding a layer of lines, the editor could pause while checking whether a raster needed more detail. A line and an image can share a parent block. OCS used to search the block hierarchy again even when only the line changed visibility. Model and viewport image lists now keep their existing detail crops when the changed layer affects only wires. Changing an image or its placement still refreshes the list. An earlier unrendered change cannot bring a hidden image back.
+
+Compared with `8979de6aa` (PR #5664) on the same read-only site plan with 1,788,065 entities, 21,036 layers, 46 DWG references and 45 ECW images. Windows Release, DirectX 12, 1551 × 920, low-memory mode. Three runs per build each measured eight `Defpoints` cycles after a warm-up, without edits or selection. The order of the builds was reversed for the middle run. Each toggle waited for the preceding edit frame. Median time from requesting the toggle to receiving the first editor state fell from 511 to 63 ms to hide and from 406 to 76 ms to show. The reply can precede drawing. Median time from edit dispatch through frame encoding changed from 2,318 to 2,065 ms to hide and from 2,191 to 1,892 ms to show.
+
+Background load varied. Matching samples within five percentage points of background CPU use and 1 GiB of available memory gave 500 to 57 ms to hide (13 pairs) and 390 to 73 ms to show (14 pairs). Both builds passed 55 checks on the same drawing across Model, Layout1 and its active viewport, including grips, endpoint snaps, freezing, LINE previews, cancellation, completion and undo. The renderer passed 1,784 tests plus the regional layer pick test. Five of 78 separate GPU tests failed with the same diagnostics as before on a GeForce GTX 670.
+
+## Layer visibility on large referenced drawings
+
+Turning off or freezing a layer removes the grips of hidden objects while keeping grips on the remaining selection. The hidden grips can no longer intercept a click after the layer is shown again. Automation snap queries inside an active layout viewport use its camera and clipping bounds.
+
+When a nested block changes visibility, its parents can keep their local geometry and update their bounds. Independent fills and masks stay available. In Model, switching the same layer straight back on with an empty selection can restore the previous block definitions within a memory budget. Large references are packed in parallel. Matching indexed wire buffers can stay on the GPU. An idle rollover waits for current geometry without requesting frames while the pick index is being built.
+
+Compared with `54478b41e` on Windows with DirectX 12, a 1551 × 920 view and the same read-only DWG in low-memory mode (1,788,065 entities, 21,036 layers, 46 DWG references and 45 ECW images). After one warm-up, six unedited Model cycles toggled `Defpoints` with no selection, waiting for each edit frame to finish encoding. Median time through encoding fell from 4,131 to 2,510 ms to hide and from 4,582 to 2,170 ms to show. The median time to the first editor state response rose from 590 to 787 ms when hiding and fell from 762 to 668 ms when showing. This response can precede rendering. All six shows avoided rebuilding 6,072 block definitions. Extra retained storage was estimated at 53 MiB.
+
+The same drawing passed 54 checks in Model, Layout1 and its active viewport, up from 42 on the base. These covered selection, endpoint snaps, layer visibility and freezing, LINE preview, cancellation, completion, undo and restoration of the layer and image state. The change passed 3,000 renderer, application and UI tests, plus 73 of 78 GPU checks. The five GPU failures also occurred on the base with the same assertions.
+
+## Grip editing on large drawings with external references
+
+Grips use the same model geometry as the viewport. An empty search outside a stored dimension or table picture no longer creates snap targets on invisible, reconstructed lines. A sheet with only linework and viewport borders skips model block preparation. Creating a viewport on an existing layer no longer reloads the references.
+
+### Grip snapping during a drag
+
+- Reuse nearby insert geometry during a drag. Check the 4,000-wire and estimated 32 MiB budgets before cloning each leaf, including nested inserts. On overflow, discard the partial result and remember the miss for that area. When an edit changes the geometry or block revision during a drag, skip the wider expansion. The exact aperture still works in both cases.
+- Keep point queries, exclusions and the two snap passes from #5422 current on every move. Release the drag cache on commit or Escape.
+
+## Drawing views
+
+A view of a model with thousands of faces no longer stops the window. `VIEWBASE`, `VIEWPROJ`, `VIEWSECTION`, `VIEWDETAIL` and `VIEWUPDATE` work their views out on a thread, and so does the update when a layout opens. The drawing changes once the views are ready, as one undo step. Esc, another command, UNDO or closing the drawing cancels them; a newer update replaces the one that runs. Scripts, automation and plots still get their views before they go on.
+
+## Saving
+
+A save that the disk or the network drive refuses no longer costs the drawing. Some drives take every byte and only report at the end that there is no room; OCS did not look at that answer, said "Saved" and put the cut file in the place of the drawing, and its `.bak` could be cut the same way. Now the new file has to be whole on the disk before the backup or the drawing is touched. If it is not, the command line says that the drawing is not saved and why, the drawing stays marked as changed, and the old file and its backup stay as they were. This holds for DWG, DXF, IFCCAD, WBLOCK and the autosave copies. For DWG R12 to R2000 the last bytes could be lost on a plain full disk as well.
+
 ## Hatch boundaries
 
 Hatches with long edge lists could take extra time to prepare. The renderer now skips edges that cannot improve the current match and stops at the first exact join. On a synthetic 4,096-edge boundary, median chaining time fell from 14.27 ms to 0.14 ms in order and from 14.68 ms to 5.51 ms after shuffling. The resulting points and directions matched on 1,000 generated inputs. Regression tests cover ties, reversals, gaps and empty edges.
+
+A boundary that `BOUNDARY` or `HATCH` with Retain boundaries draws round an arc or a circle has one bulged segment for it, with a vertex at each end of the arc. It had a vertex for every short piece the arc was traced in, so a grip drag at a corner bent only the last piece and the outline lost its arc (#5637).
+
+The Hatch panel puts Inherit Properties on a row of its own, above Cancel and OK. With longer labels, as in Spanish, the three buttons did not fit the panel and OK was squeezed to a sliver (#5639).
 
 ## DWG references
 
@@ -43,21 +136,39 @@ An attachment could appear in the reference list without its geometry when more 
 
 Editing a drawing with the palette open could trigger a reread of every referenced drawing after the scan cache reached 64 entries. OCS now evicts individual old scans and rechecks file stamps before reuse. With 65 synthetic DWG references, median list refresh time fell from 95.69 ms to 2.79 ms and repeat reads fell from 65 to zero. Changing one file caused one reread. Tests also cover missing and reappearing nested drawings.
 
+## Keynotes
+
+`KEYNOTE` opens a palette with a numbered list of notes, kept in the drawing. **Place** puts a note's key on a multileader, **Convert Leaders** turns multileaders already written into numbered tags, and **Legend** places a table on a layout that lists only the notes its viewports show. A tag can show the text too, and words of its own in brackets. A note taken out of use keeps its number as *Not used*. The list is imported and exported as tab-separated text.
+
+## Objects of other applications in DXF
+
+A drawing with objects only another application can read (BricsCAD's mechanical and BIM data, for instance) keeps them in a DXF, as proxy objects; they were left out before, and a recovery copy in DXF was called incomplete because of them. Saved from DXF to DWG, such a proxy is stored under its own class again, so its application finds it.
+
+## Dimension text
+
+`DIMTEDIT` with Left or Right puts the text at that end of the dimension line, whichever extension line was picked first; a dimension drawn from right to left had them the wrong way round. The text now stands inside the extension line, clear of the arrowhead, and Center keeps it above the line when the style says so (#5791).
+
+`DIMSPACE`, the Distribute option of `DIM` and `DIMTEDIT` move annotative dimensions on screen too. They changed the dimension, but not the place its annotation scale keeps, which is the one that is drawn (#5796).
+
+## Find and Replace
+
+A search also finds the texts and block attributes of objects that name no owner, which the drawing shows but the search left out (#5789).
+
 ## Keyboard shortcuts
 
 With NumLock off, the keypad 9 and 3 keys are PageUp and PageDown again, so Ctrl with them switches to the previous or next layout (#5327). With NumLock on, Ctrl with a keypad digit is still the digit's shortcut (#5046).
 
 ## Automation (MCP)
 
-A `command` call with handles is one undo step again: when nothing was selected beforehand, undo used to take back nothing and then the operation before (#5328). `script_run` keeps all of its lines in its one step. `new` with a template opens a drawing of its own instead of replacing the open file and keeping its edit lock (#5329). A newline or `\P` in a `text_replace` replacement is a paragraph break (#5331). `blocks` takes `layout` and lists paper-space inserts (#5332). Managed mode reads `entities_file` and `records_file` from the work folder and checks them like inline definitions (#5333). `records` warns about an unknown path, batch steps report what `entities_create` added, the bridge no longer logs a `plugin_commands` error after `new`, and a document's title follows its opened file (#5334). `sysvar` reads and sets `LAYOUTCREATEVIEWPORT`, `layout_create` takes `viewport`, `response_detail: summary` works for single operations, `block_import` runs on a background document, `save_verified` can be a batch step and `entities_create` takes `linetype_scale` (#5335).
+A `command` call with handles is one undo step again: when nothing was selected beforehand, undo used to take back nothing and then the operation before (#5328). `script_run` keeps all of its lines in its one step. `new` with a template opens a drawing of its own instead of replacing the open file and keeping its edit lock (#5329). A newline or `\P` in a `text_replace` replacement is a paragraph break (#5331). `blocks` takes `layout` and lists paper-space inserts (#5332). Managed mode reads `entities_file` and `records_file` from the work folder and checks them like inline definitions (#5333). `records` warns about an unknown path, batch steps report what `entities_create` added, the bridge no longer logs a `plugin_commands` error after `new`, and a document's title follows its opened file (#5334). `sysvar` reads and sets `LAYOUTCREATEVIEWPORT`, `layout_create` takes `viewport`, `response_detail: summary` works for single operations, `block_import` runs on a background document, `save_verified` can be a batch step and `entities_create` takes `linetype_scale` (#5335). A query builds the answer for the asked page only: `limit: 1` in a large drawing no longer costs as much as reading all of it.
 
 ## Drawing data
 
-A multileader's bounds include its text, so block `local_bounds` cover leader text (#5330). Attributes of a block reference inside an attached drawing keep their text style, layer and linetype, and a dimension style's text style is renamed with the reference (#5338). Every new drawing gets its own `$FINGERPRINTGUID`, also one started from a template and a New Sheet made from one; opening a file and Save As keep the one it has (#5431).
+A multileader's bounds include its text, so block `local_bounds` cover leader text (#5330). Attributes of a block reference inside an attached drawing keep their text style, layer and linetype, and a dimension style's text style is renamed with the reference (#5338). The autosave copy of a drawing is written in the format it was opened or saved in: a DXF drawing recovers as DXF and an IFCCAD drawing as IFCCAD, also one with content OCS cannot show, which had no autosave before. When that format would lose something, such as a civil object, the copy is a DWG, which keeps it. Save As offers the drawing's own format for a recovered drawing either way (#5431). A save as DXF, also a plain Save of a DXF drawing, now asks first when it would drop civil objects such as an alignment and names them; they were left out without a word. `--export` to DXF refuses them without `--allow-lossy`; SAVEALL, a script without a window and a plugin that saves as DXF report them on the command line. After a Save As, fields with the drawing's file name show the new name. Every new drawing gets its own `$FINGERPRINTGUID`, also one started from a template and a New Sheet made from one; opening a file and Save As keep the one it has (#5431).
 
 ## Plugins
 
-A panel plugin that republishes its scene no longer gets disconnected after about 10,000 scene elements in all: the decode budget is per message again (#5336). Plugin API v83 adds `CivilAlignmentCreateWithEquations`, an alignment with station equations in one undo step (#5341). A plugin thread that waits for each answer now gets its requests served in the same turn instead of one per 100 ms, so a background export or import in a plugin finishes many times sooner. A plugin can ask for the format new drawings are first saved in, with `default_save_format` in its `plugin.toml`; Options names the plugin that asked, and a format picked there always comes first (#5431).
+A panel plugin that republishes its scene no longer gets disconnected after about 10,000 scene elements in all: the decode budget is per message again (#5336). Plugin API v83 adds `CivilAlignmentCreateWithEquations`, an alignment with station equations in one undo step (#5341). A plugin thread that waits for each answer now gets its requests served in the same turn instead of one per 100 ms, so a background export or import in a plugin finishes many times sooner. A plugin can ask for the format new drawings are first saved in, with `default_save_format` in its `plugin.toml`; Options names the plugin that asked, and a format picked there always comes first (#5431). A start removes the plugin copies that a crashed or killed run left in the temp folder (`ocs-plugin-shadow`); they stayed there for good. A text field in a plugin panel no longer loses letters when the plugin registers its panel again while you type. Many record writes by a plugin no longer slow down with the size of the drawing: each one read every object to look for associated centre lines and centre marks (#5460). The drawing a plugin asks for is put together faster: the objects are divided over the processors and copied fewer times, with the same bytes for the plugin. What a plugin asks outside a command is answered when it arrives, no longer at the next 100 ms tick, and the window gets time to draw between two turns. A plugin command in a minimized window no longer waits 300 ms for a frame that does not come.
 
 ## Dynamic blocks
 
@@ -65,7 +176,7 @@ A Stretch action's selection can now take other parameters (point, linear and fl
 
 ## References and interface
 
-XDWGFADECTL now fades the hatches of an attached drawing and a reference attached inside a block of the host drawing, as it fades the reference's lines (#4793). With the ribbon minimized to tabs, a panel's slide-out keeps the tool area it opens from (#5324). The ribbon's Top, Front and Right tools and the menu bar's 3D Views entries take the view names, so a language can word them apart from margins and buttons (PR #5342).
+XDWGFADECTL now fades the hatches of an attached drawing and a reference attached inside a block of the host drawing, as it fades the reference's lines (#4793). With the ribbon minimized to tabs, a panel's slide-out keeps the tool area it opens from (#5324). The ribbon's Top, Front and Right tools and the menu bar's 3D Views entries take the view names, so a language can word them apart from margins and buttons (PR #5342). With the pallet strip set to Icons and names or Names only, the tabs show their names again; only the icons were drawn.
 
 ## Text, menus and Start page
 
@@ -73,8 +184,54 @@ Text copied in the MTEXT editor and pasted back at the end of the text, a line w
 
 ## Surfaces
 
+`ADDSURFACEBREAKLINES` adds lines, polylines, 3D polylines and feature lines to a TIN surface, also to the empty one the Create Surface window makes, and `ADDSURFACEBOUNDARIES` adds an outer, show, hide or data clip boundary (#5801).
+
 SURFACEADDPOINT, SURFACEDELETEPOINT, SURFACESWAPEDGE and SURFACERAISE work on a surface imported from LandXML, made from stored triangles or copied: the rebuild starts from its stored triangles and applies the edits on top (#5340).
 
 ## Updates and loading
 
 Install Update downloads in the background: the window stays usable, the notice shows a progress bar and the result, and the status bar carries the percentage once the notice is closed. A new release is offered two hours after it is published instead of one. The web app's loading screen shows how much of the program has arrived, also for returning visitors after an update.
+
+## Surface elevation colors
+
+`SURFACEELEVATIONS` has four more color schemes (#5111). **Mountain** runs from green low through yellow to orange high, and **Depth** from dark blue at the deepest through lighter blues to white. **Mountain and depth** colors below a typed water level with the depth colors and above it with the mountain colors; the change lies exactly on the level with any number or height of ranges and with fading, and the line takes it as `ZERO <elevation>`. **Blue to yellow** grows evenly lighter from dark blue to yellow, so it reads the same for eyes that mix up red and green. The four earlier schemes give the same colors as before.
+
+## Duplicate reference definitions
+
+A drawing can hold a reference that is placed nowhere and names a file that a nested attachment has already loaded. Opening the drawing no longer reads and keeps that file a second time; the reference loads when it is attached or reloaded. References placed in any space, stored unload flags and explicit reloads work as before (#5430).
+
+## Nested DWG references
+
+The External References palette can hide and restore a nested DWG under one parent for the current session. The parent file, its stored unload flags and the same drawing under other parents stay as they are (#5381).
+
+## Reference and layer inspection
+
+`XLA` (also `XLAYER`) reports the external reference that a picked object belongs to and the layer it takes effect on. It follows nested inserts, layer 0 inside blocks and images inside references, and changes nothing in the drawing (#5380).
+
+## Grip snaps and tracking
+
+A grip edit works the curves near the cursor out once for the drawing and the grip's original shape together. A cursor that rests on a point is acquired for tracking without another move. Dragging a minor-axis grip of an ellipse keeps the axis from the start of the drag, and crossings with very long polylines are found again in crowded places (#5422).
+
+## Images in sheet viewports
+
+Two viewports that show distant parts of one large image are each sharp at their own scale, also turned viewports and an image inside a reference that is placed several times. A binding still uses the path of the new definition (#5456).
+
+## Previews at large coordinates
+
+The guide line of `MOVE` and `COPY` no longer jumps at survey coordinates, and the previews of `ARRAY`, `FILLET`, `CHAMFER`, `OFFSET`, `MIRROR`, `ROTATE`, `TRIM`, `EXTEND` and `JOIN` use the same curves as the finished geometry (#5385).
+
+## ECW images
+
+`IMAGEATTACH`, `ATTACH` and dropping a file take ECW images (versions 1 to 3) on the desktop. A zoomed-in view and a plot read only the part they show, at the resolution they need, and the placement stored in the file is offered before a world file. An opacity band is not used yet, and the web version does not read ECW (#5382).
+
+## Save As and IFCCAD files
+
+Save As has separate lists for the format and its version. For IFCCAD it offers CBOR or JSON, with or without Zstd compression; a new file is compressed CBOR and an existing one keeps its own settings. All four open directly as `.ifccad`. What a conversion would lose is listed in the dialog before you choose the file, and saving the same file again only asks about new losses (#5149).
+
+## External References tree
+
+A drawing that two references use is listed under both of them, at its own level, and folding one branch leaves the other open. The palette no longer reads the referenced drawings a second time to build the tree: with 65 references its first refresh fell from 2.5 s to 23 ms (#5648).
+
+## External References palette
+
+The list and the tree can be filtered by name; matching branches open for the search and fold back afterwards. The host drawing folds with its own arrow, and Shift-click follows the order shown. Right-click a detail to copy it, or a path to open its folder (#5649).

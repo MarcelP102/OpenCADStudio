@@ -16,6 +16,19 @@ Pick the package that matches your processor: `x86_64` for most PCs, `arm64` for
 |---|---|
 | `…-windows-x86_64-installer.msi` | You want Start menu shortcuts, DWG/DXF file associations and drawing thumbnails in the file manager. Recommended. |
 | `…-windows-x86_64-portable.exe` | You want to run the program without installing it, for example from a USB drive. |
+| `…-windows-x86_64-portable-lisp.zip` | The same with the OpenCAD LISP plugin, its IDE and tutorials. |
+
+### Portable Windows with OpenCAD LISP
+
+The single-file `portable.exe` contains only the editor. For the **OpenCAD LISP** tab, the IDE and the tutorials without an installation, download `…-windows-x86_64-portable-lisp.zip` (or `…-windows-arm64-portable-lisp.zip`) from the [latest release](https://github.com/HakanSeven12/OpenCADStudio/releases/latest). Extract the entire ZIP into an empty folder and run `OpenCADStudio.exe`. Keep the `plugins` folder next to it when moving the program. To check LISP, type `(+ 17 25)` at the command line and look for `42`.
+
+Releases up to v2026.52 do not have this ZIP. To make it for one of them, save the signed MSI for your processor and [New-Portable.ps1](https://github.com/HakanSeven12/OpenCADStudio/blob/main/packaging/windows/New-Portable.ps1) in the same folder and run, with your MSI's original filename:
+
+```powershell
+.\New-Portable.ps1 .\OpenCADStudio-v2026.52-windows-x86_64-installer.msi
+```
+
+It writes the ZIP beside the MSI without installing the program.
 
 ## Linux
 

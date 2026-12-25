@@ -6,7 +6,7 @@ use document::entities::MultiLeader;
 use crate::entities::multileader::*;
 use crate::entities::text_support::{MTextRenderOpts, MTextVAnchor};
 use crate::entities::text_support::layout_mtext;
-use crate::entities::text_support::resolve_text_style;
+use crate::entities::text_support::resolve_mtext_style;
 use crate::display::wire_model::TangentGeom;
 use document::entities::LeaderContentType;
 use document::entities::MultiLeaderPathType;
@@ -295,6 +295,8 @@ impl MultiLeaderFrameTess for MultiLeader {
         let mut snap_pts: Vec<(glam::DVec3, SnapHint)> = Vec::new();
         let mut tangents: Vec<TangentGeom> = Vec::new();
         let mut arrow_fill: Vec<[f32; 3]> = Vec::new();
+        // The frame of a filled arrowhead: a wire of its own, without weight.
+        let mut fill_edges: Vec<[f32; 3]> = Vec::new();
         let mut arrow_bases: Vec<(Vec3, Vec3)> = Vec::new();
         let mut first = true;
 
@@ -419,9 +421,17 @@ impl MultiLeaderFrameTess for MultiLeader {
                     // matches the block referenced by arrowhead_handle.
                     let mut arrow_geom = DimGeom::new();
                     append_arrow(&mut arrow_geom, tip_v, dir, &arrow_kind);
-                    if !arrow_geom.dim_lines.is_empty() {
+                    let (edges, strokes) = crate::display::dim_geom::split_fill_edges(
+                        &arrow_geom.dim_lines,
+                        &arrow_geom.arrow_fill,
+                    );
+                    if !strokes.is_empty() {
                         points.push(nan);
-                        points.extend(arrow_geom.dim_lines);
+                        points.extend(strokes);
+                    }
+                    if !edges.is_empty() {
+                        fill_edges.push(nan);
+                        fill_edges.extend(edges);
                     }
                     arrow_fill.extend(arrow_geom.arrow_fill);
                     arrow_bases.extend(arrow_geom.arrow_bases);
@@ -524,6 +534,20 @@ impl MultiLeaderFrameTess for MultiLeader {
             }),
             ..Default::default()
         });
+
+        if !fill_edges.is_empty() {
+            wires.push(WireModel {
+                name: name.clone().into(),
+                color: line_color,
+                selected,
+                line_weight_px: 0.0,
+                geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
+                    points: fill_edges.into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
 
         let world_start = wires.len();
         let host = document::EntityType::MultiLeader(Box::new(world.clone()));
@@ -629,10 +653,7 @@ impl MultiLeaderFrameTess for MultiLeader {
                         .map(|s| s.name.clone())
                 })
                 .unwrap_or_else(|| "STANDARD".to_string());
-            let style = resolve_text_style(&style_name, document);
-            if style.is_upside_down {
-                rot += std::f32::consts::PI;
-            }
+            let style = resolve_mtext_style(&style_name, document);
             let (cos_r, sin_r) = (rot.cos(), rot.sin());
 
             // The stored text attachment point is the insertion's horizontal

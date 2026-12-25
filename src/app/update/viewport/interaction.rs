@@ -38,10 +38,11 @@ impl OpenCADStudio {
         }
 
         // If the camera moved since we last synced, write it back to
-        // the document and mark the file dirty.
+        // the document and mark the file dirty, unless only the docks moved it.
         let gen = self.tabs[i].scene.epochs.camera_generation;
         if gen != self.tabs[i].last_synced_camera_gen {
             self.tabs[i].last_synced_camera_gen = gen;
+            let moved = self.tabs[i].docked_camera_gen != Some(gen);
             self.traverse_rescaled(i);
             if self.dialogs.grading_dialogs.elevations.marked {
                 self.elevation_marks();
@@ -56,9 +57,9 @@ impl OpenCADStudio {
                 // the viewport entity. Syncing the separate main camera here
                 // can overwrite the saved Model/Paper view with a camera that
                 // does not own this change.
-                self.tabs[i].dirty = true;
+                self.tabs[i].dirty |= moved;
             } else if self.tabs[i].scene.sync_camera_to_document() {
-                self.tabs[i].dirty = true;
+                self.tabs[i].dirty |= moved;
             }
         }
 
@@ -158,6 +159,12 @@ impl OpenCADStudio {
         // sticks when that tile loses focus and the other tiles keep
         // their own styles.
         self.tabs[i].scene.set_active_model_tile_render_mode(mode);
+        // An edit leaves the view a depth range of a thousand times its
+        // distance. The 2D wireframe never notices; in any other style the
+        // draw order then outweighs heights of many metres.
+        if mode != M::Wireframe2D {
+            self.tabs[i].scene.refresh_projection_bounds();
+        }
         // Keep the legacy `wireframe` bool synced — both wireframe
         // modes set it, everything else clears it.
         let wf = matches!(mode, M::Wireframe2D | M::Wireframe3D);
@@ -196,7 +203,7 @@ impl OpenCADStudio {
             .and_then(|h| self.tabs[i].scene.viewport_screen_rect(h, (vw, vh)))
         {
             Some(rect) => (
-                rect.x + rect.width - VIEWCUBE_PAD - VIEWCUBE_HIT_SIZE,
+                rect.x + rect.width - VIEWCUBE_PAD - VIEWCUBE_REGION_PX,
                 rect.y + VIEWCUBE_PAD,
             ),
             None => {
@@ -204,7 +211,7 @@ impl OpenCADStudio {
                 // top-right corner.
                 let tb = self.tabs[i].scene.active_model_tile_bounds(vw, vh);
                 (
-                    tb.x + tb.width - VIEWCUBE_PAD - VIEWCUBE_HIT_SIZE,
+                    tb.x + tb.width - VIEWCUBE_PAD - VIEWCUBE_REGION_PX,
                     tb.y + VIEWCUBE_PAD,
                 )
             }
@@ -532,7 +539,7 @@ impl OpenCADStudio {
             .viewport_edit_frame(canvas_sz)
             .map(|(cam, _)| cam);
         let (_, _, wires) = self.pick_view(i, &edit_cam, bounds);
-        self.prepare_interaction_index_task(i, wires, bounds.height)
+        self.prepare_interaction_index_task(i, wires.wires, bounds.height)
             .unwrap_or_else(Task::none)
     }
 
@@ -540,7 +547,7 @@ impl OpenCADStudio {
         if self.selection_ui.selection_cycling != mode {
             self.selection_ui.selection_cycling = mode;
             self.selection_ui.cycle_candidates = None;
-            self.status_ui.cycle_badge = None;
+            self.status_ui.cycle_point = None;
             self.tabs[self.active_tab].scene.set_hover_highlight(None);
         }
     }
@@ -650,7 +657,7 @@ impl OpenCADStudio {
                 tab.scene.set_hover_highlight(None);
             }
             self.selection_ui.cycle_candidates = None;
-            self.status_ui.cycle_badge = None;
+            self.status_ui.cycle_point = None;
             self.refresh_properties();
         }
     }

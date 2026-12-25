@@ -1,6 +1,5 @@
 ﻿pub mod paths;
 pub mod i18n;
-pub mod experimental_notice;
 pub mod clock;
 pub mod context;
 pub mod interactive;
@@ -49,6 +48,21 @@ impl BuiltinPlugin for OpenCadLispPlugin {
         let handles = interactive::get_cached_selection_for_tab(tab_id);
         interactive::update_selection_for_tab(tab_id, handles);
         dispatcher::dispatch_command(host, cmd)
+    }
+
+    fn on_notification_with_host(
+        &mut self,
+        host: &mut dyn HostApi,
+        command_id: Option<u64>,
+        notification: HostNotification,
+    ) {
+        // Startup files and reactors read the drawing the notification names, a panel's
+        // button the one in front.
+        let reaches_a_drawing =
+            notification.tab().is_some() || matches!(notification, HostNotification::PanelAction { .. });
+        let sender = reaches_a_drawing.then(|| host.plugin_request_sender()).flatten();
+        let _sender = context::TaskSenderGuard::enter(sender.map(std::sync::Arc::from));
+        self.on_notification(command_id, notification);
     }
 
     fn on_notification(&mut self, _command_id: Option<u64>, notification: HostNotification) {
@@ -180,7 +194,70 @@ mod tests {
         }
     }
 
+    /// The way to one of several drawings: it notes what it is asked.
+    #[derive(Clone)]
+    struct DrawingSender {
+        name: &'static str,
+        asked: std::sync::Arc<std::sync::Mutex<Vec<(&'static str, &'static str)>>>,
+    }
+
+    impl ocs_plugin_api::host::PluginRequestSender for DrawingSender {
+        fn request(
+            &self,
+            req: ocs_plugin_api::ipc::protocol::PluginRequest,
+        ) -> Result<ocs_plugin_api::ipc::protocol::PluginResponse, ocs_plugin_api::host::PluginRequestError> {
+            use ocs_plugin_api::ipc::protocol::{PluginRequest, PluginResponse};
+            let (what, answer) = match req {
+                PluginRequest::DocumentSnapshot => {
+                    let mut doc = CadDocument::new();
+                    for name in ["WALL", self.name] {
+                        let mut layer = ocs_plugin_api::host::codec::tables::Layer::new(name);
+                        layer.handle = doc.allocate_handle();
+                        let _ = doc.layers.add(layer);
+                    }
+                    ("copy", PluginResponse::Document(Box::new(doc)))
+                }
+                _ => return Err(ocs_plugin_api::host::PluginRequestError("not asked for here".into())),
+            };
+            self.asked.lock().unwrap().push((self.name, what));
+            Ok(answer)
+        }
+    }
+
+    /// A reactor and a startup file read the drawing the notification names, not the one LISP
+    /// last ran in, and a pass over the layers copies that drawing once (#5807).
+    #[test]
+    fn a_notification_runs_lisp_in_the_drawing_it_names() {
+        let _guard = crate::paths::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let asked = std::sync::Arc::default();
+        let sender = |name| DrawingSender { name, asked: std::sync::Arc::clone(&asked) };
+        let tab_id: u64 = 580_702;
+        context::set_active_tab_id(tab_id);
+        let eval = |code: &str| rust_lisp::eval_lisp_str_headless(code).unwrap().unwrap_or_default();
+        eval("(defun seen-layers (/ d r) (setq d (tblnext \"LAYER\" T)) (while d (setq r (cons (cdr (assoc 2 d)) r) d (tblnext \"LAYER\"))) r)");
+        eval("(defun doc-front (reactor args) (setq *seen* (seen-layers)))");
+        eval("(vlr-docmanager-reactor nil '((:vlr-documentBecameCurrent . doc-front)))");
+
+        // LISP last ran in another drawing.
+        context::set_global_sender(Some(std::sync::Arc::new(sender("OTHER"))));
+        let mut host = MockHost::new();
+        host.drawing = Some(sender("NAMED"));
+        OpenCadLispPlugin.on_notification_with_host(&mut host, None, HostNotification::TabActivated { tab_id });
+        context::set_active_tab_id(tab_id);
+        let seen = eval("*seen*");
+        let copies = asked.lock().unwrap().iter().filter(|(name, _)| *name == "NAMED").count();
+        // Without a notification it still goes where LISP last ran.
+        let now = eval("(seen-layers)");
+        context::set_global_sender(None);
+        rust_lisp::clean_tab_state(tab_id);
+
+        assert!(seen.contains("NAMED") && !seen.contains("OTHER"), "{seen}");
+        assert_eq!(copies, 1, "{:?}", asked.lock().unwrap());
+        assert!(now.contains("OTHER"), "{now}");
+    }
+
     struct MockHost {
+        drawing: Option<DrawingSender>,
         doc: CadDocument,
         pub infos: Vec<String>,
         pub outputs: Vec<String>,
@@ -210,6 +287,7 @@ mod tests {
             let mut sysvars = std::collections::HashMap::new();
             sysvars.insert("CLAYER".to_string(), ocs_plugin_api::host::HostSettingValue::Text("0".to_string()));
             Self {
+                drawing: None,
                 doc: CadDocument::new(),
                 infos: Vec::new(),
                 outputs: Vec::new(),
@@ -363,6 +441,9 @@ mod tests {
             true
         }
         fn plugin_request_sender(&self) -> Option<Box<dyn ocs_plugin_api::host::PluginRequestSender>> {
+            if let Some(drawing) = &self.drawing {
+                return Some(Box::new(drawing.clone()));
+            }
             Some(Box::new(MockSender {
                 commands: std::sync::Arc::clone(&self.shared_commands),
                 errors: std::sync::Arc::clone(&self.shared_errors),
@@ -604,7 +685,10 @@ mod tests {
                     );
                     Ok(Handle::NULL)
                 }
-                _ => Ok(self.doc.allocate_handle()),
+                other => {
+                    self.batch_calls.push(format!("{other:?}"));
+                    Ok(self.doc.allocate_handle())
+                }
             }
         }
         fn register_panel(&mut self, panel: ocs_plugin_api::dialog::PanelDef) -> bool {
@@ -929,6 +1013,36 @@ mod tests {
     }
 
     #[test]
+    fn the_values_commands_start_with_reach_the_host() {
+        let mut host = MockHost::new();
+        let plugin = OpenCadLispPlugin;
+        for (code, command) in [
+            ("(setvar \"FILLETRAD\" 5.0)", "SETVAR FILLETRAD 5"),
+            ("(setvar \"CHAMFERA\" 2.5)", "SETVAR CHAMFERA 2.5"),
+            ("(setvar \"TRIMMODE\" 0)", "SETVAR TRIMMODE 0"),
+            ("(setvar \"OFFSETDIST\" -1.0)", "SETVAR OFFSETDIST -1"),
+            ("(setvar \"POLYSIDES\" 5)", "SETVAR POLYSIDES 5"),
+            ("(setvar \"PLINEWID\" 0.5)", "SETVAR PLINEWID 0.5"),
+            ("(setvar \"CHAMFERD\" (/ pi 2))", "SETVAR CHAMFERD 90"),
+        ] {
+            assert!(plugin.dispatch(&mut host, code), "{code}");
+            // A real may be written with more decimals than the example.
+            let (name, number) = command.rsplit_once(' ').unwrap();
+            let number: f64 = number.parse().unwrap();
+            assert!(
+                host.commands.iter().any(|sent| {
+                    sent.trim().rsplit_once(' ').is_some_and(|(sent_name, sent_number)| {
+                        sent_name == name
+                            && sent_number.parse::<f64>().is_ok_and(|n| (n - number).abs() < 1e-9)
+                    })
+                }),
+                "{command} not in {:?}",
+                host.commands
+            );
+        }
+    }
+
+    #[test]
     fn getvar_gives_host_values_their_type() {
         use ocs_plugin_api::host::HostSettingValue::{Number, Text};
         let mut host = MockHost::new();
@@ -1106,6 +1220,64 @@ mod tests {
         assert!(layer.flags.locked, "70 bit 4 = locked");
         assert!(layer.flags.off, "negative 62 = off");
         assert_eq!(layer.color, ocs_plugin_api::host::codec::types::Color::Index(3));
+    }
+
+    /// `entmake` of the other table records (#5848). A kind the program has no
+    /// table operation for gives nil and says so.
+    #[test]
+    fn entmake_makes_text_style_linetype_application_and_ucs_records() {
+        let _serial = HOST_ERRORS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let plugin = OpenCadLispPlugin;
+        for (record, wanted) in [
+            (
+                r#"((0 . "STYLE") (100 . "AcDbSymbolTableRecord") (100 . "AcDbTextStyleTableRecord") (2 . "S2") (70 . 0) (40 . 0.0) (41 . 0.8) (50 . 0.0) (71 . 2) (42 . 2.5) (3 . "txt") (4 . ""))"#,
+                &["TextStyleCreate", "S2", "width_factor: Some(0.8)", "Some(\"txt\")", "big_font_file: None", "backward: Some(true)"][..],
+            ),
+            (
+                r#"((0 . "LTYPE") (2 . "DD") (70 . 0) (3 . "dash") (72 . 65) (73 . 2) (40 . 15.0) (49 . 10.0) (74 . 0) (49 . -5.0) (74 . 0))"#,
+                &["LinetypeCreate", "DD", "dash", "[10.0, -5.0]"][..],
+            ),
+            (
+                r#"((0 . "LTYPE") (2 . "GAS") (70 . 0) (3 . "gas") (72 . 65) (73 . 3) (40 . 12.0) (49 . 10.0) (74 . 0) (49 . -2.0) (74 . 2) (75 . 0) (46 . 0.5) (50 . 0.0) (44 . -1.0) (45 . -0.5) (9 . "G"))"#,
+                &["LinetypeLoad", "A,10,-2,[", "S=0.5,R=0,X=-1,Y=-0.5]"][..],
+            ),
+            (r#"((0 . "APPID") (2 . "SPM") (70 . 0))"#, &["AppIdCreate", "SPM"][..]),
+            (
+                r#"((0 . "UCS") (2 . "Site") (70 . 0) (10 1.0 2.0 0.0) (11 0.0 1.0 0.0) (12 -1.0 0.0 0.0))"#,
+                &["UcsCreate", "[1.0, 2.0, 0.0]", "[-1.0, 0.0, 0.0]"][..],
+            ),
+        ] {
+            let mut host = MockHost::new();
+            assert!(plugin.dispatch(&mut host, &format!("(princ (if (entmakex '{record}) \"made\" \"nil\"))")));
+            assert_eq!(host.outputs.first().map(String::as_str), Some("made"), "{record}");
+            let sent = host.batch_calls.last().cloned().unwrap_or_default();
+            assert!(wanted.iter().all(|part| sent.contains(part)), "{sent}");
+        }
+        let mut host = MockHost::new();
+        assert!(plugin.dispatch(&mut host, r#"(princ (entmake '((0 . "VPORT") (2 . "V"))))"#));
+        assert_eq!(host.outputs.first().map(String::as_str), Some("nil"));
+        assert!(host.infos.iter().any(|line| line.contains("VPORT")), "{:?}", host.infos);
+    }
+
+    /// Group 410 names the space of the new entity, whatever tab is current
+    /// (#5851); a layout the drawing does not have makes nothing.
+    #[test]
+    fn entmake_draws_in_the_space_group_410_names() {
+        let _serial = HOST_ERRORS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let plugin = OpenCadLispPlugin;
+        let mut host = MockHost::new();
+        host.sysvars.insert("CTAB".into(), ocs_plugin_api::host::HostSettingValue::Text("Layout1".into()));
+        let line = |space: &str| {
+            format!(r#"(princ (if (entmake '((0 . "LINE") (8 . "0") (10 0. 0. 0.) (11 1. 0. 0.){space})) "made" "nil"))"#)
+        };
+        assert!(plugin.dispatch(&mut host, &line(r#" (410 . "Model")"#)));
+        let sent = host.batch_calls.last().cloned().unwrap_or_default();
+        assert!(sent.contains("BlockEntityAdd") && sent.contains("*Model_Space"), "{sent}");
+        assert!(plugin.dispatch(&mut host, &line("")));
+        assert_eq!(host.batch_calls.last().map(String::as_str), Some("add_entity"));
+        host.outputs.clear();
+        assert!(plugin.dispatch(&mut host, &line(r#" (410 . "Nowhere")"#)));
+        assert_eq!(host.outputs.first().map(String::as_str), Some("nil"));
     }
 
     #[test]

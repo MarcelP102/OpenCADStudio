@@ -6,7 +6,7 @@ use document::entities::{
 use ocs_geom::geom2d::Transform;
 
 use crate::entities::text_support::{
-    layout_mtext, resolve_text_style, MTextRenderOpts, MTextVAnchor, ResolvedTextStyle,
+    layout_mtext, resolve_mtext_style, MTextRenderOpts, MTextVAnchor, ResolvedTextStyle,
 };
 use crate::t;
 
@@ -146,7 +146,7 @@ pub fn catmull_rom_pts(ctrl: &[[f64; 3]], segs_per_span: u32) -> Vec<[f64; 3]> {
 /// `landing` (unit, toward the text) instead of meeting it at an angle: a
 /// two-point leader then bows the way it is drawn, rather than lying straight.
 pub fn spline_into_landing(ctrl: &[[f64; 3]], landing: [f64; 2]) -> Vec<[f64; 3]> {
-    const SEGS: u32 = 8;
+    const SEGS: u32 = 32;
     let [prev, end] = [ctrl[ctrl.len() - 2], ctrl[ctrl.len() - 1]];
     // A Catmull-Rom tangent at `end` is half the step from `prev` to the
     // point after it: put that point where the step is along the landing.
@@ -242,7 +242,7 @@ pub fn to_render(ml: &MultiLeader, document: &document::Document) -> Option<Rend
                 ml.text_height as f32 * ml.scale_factor as f32
             };
             let td = ctx.text_direction;
-            let mut rot = if td.x.abs() > 1e-9 || td.y.abs() > 1e-9 {
+            let rot = if td.x.abs() > 1e-9 || td.y.abs() > 1e-9 {
                 (td.y as f32).atan2(td.x as f32)
             } else {
                 ctx.text_rotation as f32
@@ -258,10 +258,7 @@ pub fn to_render(ml: &MultiLeader, document: &document::Document) -> Option<Rend
                         .map(|s| s.name.clone())
                 })
                 .unwrap_or_else(|| "STANDARD".to_string());
-            let resolved = resolve_text_style(&style_name, document);
-            if resolved.is_upside_down {
-                rot += std::f32::consts::PI;
-            }
+            let resolved = resolve_mtext_style(&style_name, document);
             let h_anchor = attachment_column(ctx.text_attachment_point) as f32 * 0.5;
             let opts = MTextRenderOpts {
                 layer_color: None,
@@ -1012,7 +1009,7 @@ pub fn apply_grip(ml: &mut MultiLeader, grip_id: usize, apply: GripApply) {
 
         let proj = ((nx - tl.x) * dir[0] + (ny - tl.y) * dir[1]) / d2;
 
-        let min_w = ml.text_height.max(1.0) * 0.5;
+        let min_w = drawn_text_height(ml) * 0.5;
 
         ml.context.text_width = proj.max(min_w);
     }
@@ -2136,7 +2133,7 @@ impl crate::entities::traits::Grippable for MultiLeader {
                 // (so the caller can immediately grab it for placement). Seed it
                 // below the picked vertex; the user drags it to the final spot.
                 let _ = ri;
-                let off = self.text_height.max(1.0) * 4.0;
+                let off = drawn_text_height(self) * 4.0;
                 let arrow = document::types::Vector3::new(vpos.x, vpos.y - off, vpos.z);
                 if let Some(root) = self.context.leader_roots.last_mut() {
                     root.create_line(vec![arrow]);
@@ -2390,11 +2387,7 @@ pub fn block_content_insert(
 /// attachment that governs it: the stored text location is the text's
 /// top-left corner, the landing meets the attachment line.
 pub fn text_top_offset(ml: &MultiLeader) -> f64 {
-    let height = if ml.context.text_height > 0.0 {
-        ml.context.text_height
-    } else {
-        ml.text_height
-    };
+    let height = drawn_text_height(ml);
     let attach = active_vertical_attachment(ml);
     let lift = if underlined_line(attach, 1).is_some() {
         height * f64::from(MLEADER_UNDERLINE_GAP)
@@ -2422,5 +2415,45 @@ pub fn set_mleader_text_side(ml: &mut MultiLeader, to_right: bool) {
     }
     if ml.text_alignment != TextAlignmentType::Center {
         ml.text_alignment = alignment;
+    }
+}
+
+#[cfg(test)]
+mod small_unit_size_tests {
+    use super::*;
+    use crate::entities::object::GripMenuAction;
+    use crate::entities::traits::Grippable;
+    use document::types::Vector3;
+
+    /// A leader of a drawing in metres: 2.5 mm text at 1:100 is 0.25 high.
+    fn leader() -> MultiLeader {
+        let mut ml = MultiLeader::new();
+        ml.content_type = LeaderContentType::MText;
+        ml.context.text_height = 0.25;
+        ml.context.text_width = 2.0;
+        ml.context.text_attachment_point =
+            document::entities::multileader::TextAttachmentPointType::TopLeft;
+        ml.context.text_location = Vector3::new(1.0, 1.0, 0.0);
+        let root = ml.context.add_leader_root();
+        root.create_line(vec![Vector3::new(0.0, 0.0, 0.0)]);
+        ml
+    }
+
+    #[test]
+    fn the_text_width_goes_down_to_half_the_drawn_height() {
+        let mut ml = leader();
+        let id = grips(&ml).last().unwrap().id;
+        apply_grip(&mut ml, id, GripApply::Absolute(DVec3::new(1.3, 1.0, 0.0)));
+        assert!((ml.context.text_width - 0.3).abs() < 1e-9, "{}", ml.context.text_width);
+        apply_grip(&mut ml, id, GripApply::Absolute(DVec3::new(0.0, 1.0, 0.0)));
+        assert!((ml.context.text_width - 0.125).abs() < 1e-9, "{}", ml.context.text_width);
+    }
+
+    #[test]
+    fn an_added_leader_starts_four_text_heights_away() {
+        let mut ml = leader();
+        ml.apply_grip_menu(0, GripMenuAction::AddLeader);
+        let added = ml.context.leader_roots[0].lines[1].points[0];
+        assert!((added.y + 1.0).abs() < 1e-9, "{added:?}");
     }
 }

@@ -148,16 +148,22 @@ impl Session {
         !self.visibility.layer_walk.visible.is_empty()
     }
 
-    /// True when `handle`'s entity is a Civil / AEC object
-    /// (`ExtendedEntityData::Arch`). The codec cannot rewrite its class data
-    /// yet, so a move would shift only its cached picture and leave the
-    /// object where it was (#3394); transform paths skip it.
+    /// True when `handle`'s entity is a toolset record
+    /// (`ExtendedEntityData::toolset_record`), which says where it stands;
+    /// whether it can be moved is for [`Self::stays_put`].
     pub fn is_fixed_in_place(&self, handle: Handle) -> bool {
         matches!(
             self.document.get_entity(handle),
             Some(EntityType::Extended(x))
-                if matches!(x.data, document::entities::ExtendedEntityData::Arch(_))
+                if x.data.toolset_record().is_some()
         )
+    }
+
+    /// True when `t` cannot move `handle`: its class data cannot follow, and
+    /// moving only the cached picture would leave the object where it was
+    /// (#3394). Transform paths skip it.
+    pub fn stays_put(&self, handle: Handle, t: &ocs_model::entities::transform::EntityTransform) -> bool {
+        self.is_fixed_in_place(handle) && !ocs_model::entities::arch::follows(&self.document, handle, t)
     }
 
     /// True when `handle` addresses a reference-only entity (API v9):

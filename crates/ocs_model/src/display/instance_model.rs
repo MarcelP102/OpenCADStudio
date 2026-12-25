@@ -285,9 +285,35 @@ pub fn expand_stub_near_into(
     near: Option<[f64; 4]>,
     out: &mut Vec<WireModel>,
 ) {
+    expand_stub_selected_into(stub_wire, near, &|_, _| None, out);
+}
+
+/// Expand only the prototype children selected by a conservative spatial query.
+/// The selector returns indices in prototype order, or `None` to retain every child.
+pub fn expand_stub_selected_into(
+    stub_wire: &WireModel,
+    near: Option<[f64; 4]>,
+    select: &impl Fn(&Arc<Vec<WireModel>>, [f64; 3]) -> Option<Vec<usize>>,
+    out: &mut Vec<WireModel>,
+) {
+    try_expand_stub_selected_into(stub_wire, near, select, out, &mut |_| true);
+}
+
+/// Stop a speculative expansion before cloning the first leaf outside the
+/// caller's budget. A false result means the output is incomplete.
+pub fn try_expand_stub_selected_into(
+    stub_wire: &WireModel,
+    near: Option<[f64; 4]>,
+    select: &impl Fn(&Arc<Vec<WireModel>>, [f64; 3]) -> Option<Vec<usize>>,
+    out: &mut Vec<WireModel>,
+    accept: &mut impl FnMut(&WireModel) -> bool,
+) -> bool {
     let Some(_) = stub_wire.stub() else {
+        if !accept(stub_wire) {
+            return false;
+        }
         out.push(stub_wire.clone());
-        return;
+        return true;
     };
     // Expand nested instances with a *single* translation and allocation per
     // visible leaf. Previously each nesting level cloned and translated every
@@ -301,8 +327,10 @@ pub fn expand_stub_near_into(
         0.0,
         stub_wire.display_visible,
         near,
+        select,
         out,
-    );
+        accept,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -313,9 +341,14 @@ fn expand_stub_near_recursive(
     depth_offset: f32,
     parent_visible: bool,
     near: Option<[f64; 4]>,
+    select: &impl Fn(&Arc<Vec<WireModel>>, [f64; 3]) -> Option<Vec<usize>>,
     out: &mut Vec<WireModel>,
-) {
+    accept: &mut impl FnMut(&WireModel) -> bool,
+) -> bool {
     let Some(stub) = wire.stub() else {
+        if !accept(wire) {
+            return false;
+        }
         let mut copy =
             translated_prototype_wire(wire, &owner.name, offset);
         shift_depth(&mut copy, depth_offset);
@@ -323,7 +356,7 @@ fn expand_stub_near_recursive(
         copy.display_visible &= parent_visible;
         copy.reference_only |= owner.reference_only;
         out.push(copy);
-        return;
+        return true;
     };
     let offset = [
         offset[0] + stub.delta[0],
@@ -336,6 +369,9 @@ fn expand_stub_near_recursive(
         // Plain lines only (see `InstanceStub::linear`): each point is
         // turned, then moved; no box test, the prototype's box is local.
         for child in stub.prototype.iter() {
+            if !accept(child) {
+                return false;
+            }
             let mut copy = child.clone_with_name(&owner.name);
             let geom = copy.geom_mut();
             let lows = geom.points_low.dense_mut();
@@ -373,9 +409,13 @@ fn expand_stub_near_recursive(
             copy.reference_only |= owner.reference_only;
             out.push(copy);
         }
-        return;
+        return true;
     }
-    for child in stub.prototype.iter() {
+    let selected = select(&stub.prototype, offset);
+    let selected = selected.as_deref();
+    let count = selected.map_or(stub.prototype.len(), |indices| indices.len());
+    for position in 0..count {
+        let child = &stub.prototype[selected.map_or(position, |indices| indices[position])];
         if let Some(query) = near {
             let [x0, y0, x1, y1] = child.aabb.map(f64::from);
             if x0.is_finite()
@@ -390,16 +430,21 @@ fn expand_stub_near_recursive(
                 continue;
             }
         }
-        expand_stub_near_recursive(
+        if !expand_stub_near_recursive(
             child,
             owner,
             offset,
             depth_offset,
             parent_visible,
             near,
+            select,
             out,
-        );
+            accept,
+        ) {
+            return false;
+        }
     }
+    true
 }
 
 /// Shift a block-local draw depth by `delta`, through a stub as well.

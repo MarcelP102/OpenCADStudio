@@ -26,6 +26,8 @@ enum Step {
     ColumnWidth,
     ColumnGutter,
     ColumnHeight,
+    /// The lines of text (-MTEXT).
+    Text,
 }
 
 pub struct MTextCommand {
@@ -46,6 +48,11 @@ pub struct MTextCommand {
     column_height: f64,
     total_width: f64,
     annotative: bool,
+    /// -MTEXT: the text is typed on the command line, not in the editor.
+    typed_text: bool,
+    /// The opposite corner, kept while the lines are typed.
+    opposite: Option<DVec3>,
+    lines: Vec<String>,
 }
 
 impl MTextCommand {
@@ -68,7 +75,17 @@ impl MTextCommand {
             column_height: 0.0,
             total_width: 0.0,
             annotative: false,
+            typed_text: false,
+            opposite: None,
+            lines: Vec::new(),
         }
+    }
+
+    /// Read the text on the command line (-MTEXT), one line after the
+    /// other; an empty line ends it.
+    pub fn with_typed_text(mut self) -> Self {
+        self.typed_text = true;
+        self
     }
 
     /// Whether the current text style is annotative (shown in the header).
@@ -215,6 +232,24 @@ impl MTextCommand {
         )
     }
 
+    /// The box is known: open the editor, or ask for the lines of text.
+    fn finish_box(&mut self, opposite: DVec3) -> CmdResult {
+        if self.typed_text {
+            self.opposite = Some(opposite);
+            self.step = Step::Text;
+            return CmdResult::NeedPoint;
+        }
+        self.open_editor(opposite)
+    }
+
+    /// An empty line: the typed lines become the text, one paragraph each.
+    fn finish_text(&self) -> CmdResult {
+        match self.opposite {
+            Some(opposite) if !self.lines.is_empty() => self.open_editor(opposite),
+            _ => CmdResult::Cancel,
+        }
+    }
+
     fn open_editor(&self, opposite: DVec3) -> CmdResult {
         let (insertion, width, boundary_height) = self.boundary_geometry(opposite);
         let mut template = MText::default();
@@ -251,9 +286,10 @@ impl MTextCommand {
         CmdResult::Request(HostRequest::OpenMTextEditor {
             pos: insertion,
             handle: None,
-            initial: String::new(),
+            initial: self.lines.join("\\P"),
             height: self.height,
             template: Some(Box::new(template)),
+            commit: self.typed_text,
         })
     }
 }
@@ -344,6 +380,8 @@ impl CadCommand for MTextCommand {
                 default =
                     crate::entities::prompt_values::length(self.column_default(Step::ColumnHeight))
             ),
+            Step::Text if self.lines.is_empty() => crate::tr!("mtext-cmd", "first-line"),
+            Step::Text => crate::tr!("mtext-cmd", "next-line"),
         };
         if text.starts_with("MTEXT  ") {
             text
@@ -377,7 +415,7 @@ impl CadCommand for MTextCommand {
     }
 
     fn input_kind(&self) -> InputKind {
-        if matches!(self.step, Step::Style) {
+        if matches!(self.step, Step::Style | Step::Text) {
             InputKind::FreeText
         } else if matches!(self.step, Step::FirstCorner | Step::OppositeCorner) {
             InputKind::Point
@@ -482,7 +520,7 @@ impl CadCommand for MTextCommand {
                 }
                 self.width = Some(value);
                 let first = self.first?;
-                return Some(self.open_editor(first));
+                return Some(self.finish_box(first));
             }
             Step::ColumnMode => {
                 let word = upper.trim_start_matches(['_', '.']);
@@ -551,6 +589,12 @@ impl CadCommand for MTextCommand {
                 self.column_height = value;
                 self.finish_columns();
             }
+            Step::Text => {
+                if trimmed.is_empty() {
+                    return Some(self.finish_text());
+                }
+                self.lines.push(text.to_string());
+            }
             Step::FirstCorner | Step::OppositeCorner => return None,
         }
         Some(CmdResult::NeedPoint)
@@ -563,7 +607,7 @@ impl CadCommand for MTextCommand {
                 self.step = Step::OppositeCorner;
                 CmdResult::NeedPoint
             }
-            Step::OppositeCorner => self.open_editor(point),
+            Step::OppositeCorner => self.finish_box(point),
             _ => CmdResult::NeedPoint,
         }
     }
@@ -613,7 +657,8 @@ impl CadCommand for MTextCommand {
                 self.resume_point_step();
                 CmdResult::NeedPoint
             }
-            _ => CmdResult::Cancel,
+            Step::Text => self.finish_text(),
+            Step::FirstCorner | Step::OppositeCorner => CmdResult::Cancel,
         }
     }
 

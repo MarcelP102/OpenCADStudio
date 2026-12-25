@@ -84,13 +84,15 @@ mod quad;
 mod session;
 mod solids;
 mod tables;
-mod validation;
+pub(in crate::app) mod validation;
 mod xrecords;
+pub(crate) use self::xrecords::record_root;
 
 pub(in crate::app) use self::classes::{
     PluginClassInstanceBinding, find_design_record_entries, resolve_plugin_class_binding,
     rows_from_entries, rows_from_schema,
 };
+pub(crate) use self::entities::image_pixels;
 pub(crate) use self::interactive::PluginProcessInteractiveAdapter;
 pub(crate) use self::interactive::PluginStepStandIn;
 pub(in crate::app) use self::interactive::convert_preview_wires;

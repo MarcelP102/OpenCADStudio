@@ -1005,10 +1005,12 @@ impl PluginManager {
 
     /// Drain any plugin→host requests that have arrived asynchronously across
     /// all loaded plugins. Errors are logged; this is best-effort.
+    /// `on_start_interactive` gets the interactive command a plugin starts
+    /// outside a host call, say on a press of its panel's button.
     pub fn drain_requests(
         &self,
         host: &mut dyn HostApi,
-        on_start_interactive: &mut dyn FnMut(u64),
+        on_start_interactive: &mut dyn FnMut(&Arc<PluginProcess>, u64),
     ) {
         for p in &self.plugins {
             if !p.process.is_alive() {
@@ -1019,10 +1021,21 @@ impl PluginManager {
                 host.close_plugin_undo_groups(p.process.id());
                 continue;
             }
-            if let Err(e) = p.process.drain_requests(host, on_start_interactive) {
+            let mut on_start = |command_id| on_start_interactive(&p.process, command_id);
+            if let Err(e) = p.process.drain_requests(host, &mut on_start) {
                 // An early error can leave additional frames in the queue.
                 crate::process::note_background_work();
                 eprintln!("[plugin] drain_requests failed for {}: {e}", p.process.id());
+            }
+        }
+    }
+
+    /// Answer the waiting requests for drawings that are no longer open: a
+    /// plugin thread waiting for one would wait forever.
+    pub fn refuse_closed_tabs(&self, is_open: &dyn Fn(u64) -> bool) {
+        for p in self.plugins.iter().filter(|p| p.process.is_alive()) {
+            if let Err(e) = p.process.refuse_closed_tabs(is_open) {
+                eprintln!("[plugin] refuse_closed_tabs failed for {}: {e}", p.process.id());
             }
         }
     }
@@ -1228,7 +1241,7 @@ mod tests {
         let mut host = RecordingHost {
             closed: RefCell::new(Vec::new()),
         };
-        manager.drain_requests(&mut host, &mut |_| {});
+        manager.drain_requests(&mut host, &mut |_, _| {});
         assert_eq!(
             host.closed.borrow().as_slice(),
             ["test.dead".to_owned()],

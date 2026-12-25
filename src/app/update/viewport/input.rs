@@ -569,6 +569,32 @@ impl OpenCADStudio {
         Task::none()
     }
 
+    pub(in crate::app) fn hover_dwell_needs_frame(&self) -> bool {
+        let Some(dwell) = &self.pointer_pulses.hover_dwell else {
+            return false;
+        };
+        let i = self.active_tab;
+        if self.interaction_index.waiting_hover_since != Some(dwell.last_move_at)
+            || dwell.tab != i
+            || i >= self.tabs.len()
+        {
+            return true;
+        }
+        let tab = &self.tabs[i];
+        // Only a stationary, idle Model rollover can sleep. Commands and
+        // navigation must still get their next tick to handle changed input.
+        tab.scene.session.current_layout != "Model"
+            || tab.scene.epochs.camera_generation != dwell.camera_generation
+            || tab.active_cmd.is_some()
+            || self.client_pick_pending(i)
+            || self.text_inline.is_some()
+            || self.mtext_editor.is_some()
+            || self
+                .interaction_index
+                .active_interaction_index
+                .is_none_or(|(id, ..)| id != tab.id)
+    }
+
     pub(in crate::app) fn on_hover_dwell_tick(&mut self) -> Task<Message> {
         let Some(dwell) = self.pointer_pulses.hover_dwell.clone() else {
             return Task::none();
@@ -679,16 +705,18 @@ impl OpenCADStudio {
             .map(|(cam, _)| cam);
         let (view_rot, eye, all_wires) = self.pick_view(i, &edit_cam, bounds);
         if let Some(task) =
-            self.prepare_interaction_index_task(i, Arc::clone(&all_wires), bounds.height)
+            self.prepare_interaction_index_task(i, Arc::clone(&all_wires.wires), bounds.height)
         {
-            // Keep the dwell armed. While the index is pending later timer
-            // ticks return immediately; once installed, the next tick performs
-            // the exact pick at the latest cursor position.
+            // InteractionIndexReady wakes the main window. Keep the pick
+            // armed, but don't have each redraw ask for another frame while
+            // waiting. In particular a layer toggle can take longer to draw
+            // than the worker takes to finish the previous view's index.
+            self.interaction_index.waiting_hover_since = Some(dwell.last_move_at);
             return task;
         }
         // The same while a tilted view's projected search is still being
         // built: picking now would build it here (~350 ms on a large sheet).
-        if self.tabs[i].scene.projected_pick_pending(&all_wires) {
+        if self.tabs[i].scene.projected_pick_pending(&all_wires.wires) {
             return Task::none();
         }
         let hover_world = self.cursor_model_point(i, &edit_cam, p, bounds);
@@ -699,7 +727,8 @@ impl OpenCADStudio {
             view_rot,
             eye,
             bounds,
-            crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box) * 2.0,
+            (crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box) * 2.0)
+                .max(self.cycle_vertex_reach()),
         );
         let candidate_ms = candidate_started.elapsed().as_secs_f64() * 1000.0;
         let candidate_count = hover_candidates.len();
@@ -727,21 +756,32 @@ impl OpenCADStudio {
             .and(self.selection_ui.lit_cycle)
             .map(|lit| lit.handle);
         if held.is_none() {
+            let context = crate::command::PointPickContext {
+                view: view_rot,
+                eye,
+                bounds,
+                aperture_px: crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
+            };
             let hits = if can_cycle {
-                let context = crate::command::PointPickContext {
-                    view: view_rot,
-                    eye,
-                    bounds,
-                    aperture_px: crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
-                };
                 self.overlapping_objects(i, p, context, &hover_candidates, candidate_handles.as_ref())
             } else {
                 Vec::new()
             };
-            self.status_ui.cycle_badge = cursor
-                .filter(|_| hits.len() >= 2)
+            // A command that gathers objects has no use for their vertices.
+            let vertices = match cursor {
+                Some(cursor) if can_cycle && self.tabs[i].active_cmd.is_none() => {
+                    let pane = cursor - p;
+                    self.vertices_in_reach(i, p, pane, context, &hover_candidates, &hits)
+                }
+                _ => Vec::new(),
+            };
+            self.status_ui.cycle_point = cursor
+                .filter(|_| hits.len() >= 2 || !vertices.is_empty())
                 .map(|point| (self.tabs[i].id, point));
             self.status_ui.cycle_hits = hits;
+            self.status_ui.cycle_vertices = vertices;
+            let epochs = &self.tabs[i].scene.epochs;
+            self.status_ui.cycle_vertices_at = (epochs.camera_generation, epochs.geometry_epoch);
             self.selection_ui.lit_cycle = None;
         }
         let mut hovered = if held.is_some() {
@@ -971,13 +1011,34 @@ impl OpenCADStudio {
         Task::none()
     }
 
-    /// Runs when the cursor has been still for `SNAP_DWELL_MS` while a
-    /// command is active. Clears the deferred-snap gate so the next
-    /// pointer position runs the full snap pipeline. Preview work is limited
-    /// to one rebuild per frame while the pointer is still moving.
+    /// Grips resolve OSNAP on each move, outside the command snap throttle.
+    /// Arm the timer only while a stationary grip needs OTRACK.
+    pub(in crate::app) fn grip_otrack_deadline(&self) -> Option<Instant> {
+        let tab = self.tabs.get(self.active_tab)?;
+        if !self.snapper.otrack_enabled
+            || tab.active_grip.is_none()
+            || tab.active_cmd.is_some()
+            || tab.snap_result.is_none()
+            || self.pointer_pulses.move_owed.is_some()
+        {
+            return None;
+        }
+        self.snapper.tracking_dwell_deadline()
+    }
+
+    /// Resolve a stationary grip's tracking point or a command's deferred
+    /// snap. Moving command previews rebuild at most once per frame.
     pub(in crate::app) fn on_snap_dwell_tick(&mut self) -> Task<Message> {
         if self.pointer_pulses.move_owed.is_some() && self.coalesced_point_preview_allowed() {
             return self.on_move_coalesce_tick();
+        }
+        if let Some(deadline) = self.grip_otrack_deadline() {
+            if Instant::now() < deadline {
+                return Task::none();
+            }
+            // Revalidate at the current canvas position once, while both
+            // the drawing and the grip's frozen edges are still in range.
+            return self.on_viewport_move(self.tabs[self.active_tab].last_cursor_screen);
         }
         let Some(dwell) = self.snap_ui.snap_dwell.clone() else {
             return Task::none();
@@ -1051,25 +1112,161 @@ impl OpenCADStudio {
         self.tabs[i]
             .scene
             .mark_interaction_index_pending(epoch, source);
-        self.interaction_index.active_interaction_index = Some(key);
-        let weak = Arc::downgrade(&wires);
-        let document_generation = self.tabs[i].document_generation;
-        let model_space = self.tabs[i].scene.interaction_base_space_for(&wires);
+        Some(self.start_pick_index_worker(i, (epoch, source), Some(wires)))
+    }
+
+    /// Reserve the worker before changing visibility. It may finish while
+    /// the layer table, undo entry and ribbon are being updated. Dropping
+    /// the sender without a replacement leaves the original result intact.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn reserve_layer_pick(
+        &self,
+    ) -> Option<iced::futures::channel::oneshot::Sender<crate::app::LayerPickChange>> {
+        let sender = self.interaction_index.layer_pick.as_ref()?;
+        let (send, receive) = iced::futures::channel::oneshot::channel();
+        sender.send(receive).ok()?;
+        Some(send)
+    }
+
+    /// The next view will have a different regional wire set. A redraw tick
+    /// just to request it, or a stale worker result, would put a second
+    /// surface acquisition in front of input on a busy Model window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn follow_model_layer_pick(
+        &mut self,
+        i: usize,
+        pending: Option<iced::futures::channel::oneshot::Sender<crate::app::LayerPickChange>>,
+    ) -> Task<Message> {
+        let Some(dwell) = &self.pointer_pulses.hover_dwell else {
+            return Task::none();
+        };
+        let tab = &self.tabs[i];
+        if dwell.tab != i
+            || tab.scene.session.current_layout != "Model"
+            || !tab.scene.has_regional_pick_source()
+            || tab.scene.epochs.camera_generation != dwell.camera_generation
+            || tab.active_cmd.is_some()
+            || tab.suspended_cmd.is_some()
+            || tab.active_block_edit.is_some()
+            || self.client_pick_pending(i)
+            || self.text_inline.is_some()
+            || self.mtext_editor.is_some()
+            || tab.scene.selection.borrow().input.middle_down
+            || !self.interaction_index.queued_interaction_indices.is_empty()
+            || (dwell.last_move_at.elapsed().as_millis() < crate::app::HOVER_DWELL_MS
+                && Instant::now() < self.pointer_pulses.hover_pick_due)
+        {
+            return Task::none();
+        }
+        let since = dwell.last_move_at;
+        let epoch = tab.scene.epochs.geometry_epoch;
+        let task = match self.interaction_index.active_interaction_index {
+            Some((id, ..))
+                if id == tab.id && self.interaction_index.waiting_hover_since == Some(since) =>
+            {
+                Task::none()
+            }
+            Some(_) => return Task::none(),
+            // The previous result may have arrived just before the switch.
+            // Reserve the one worker slot until the frame supplies its source.
+            None => {
+                let worker = self.start_pick_index_worker(i, (epoch, 0), None);
+                if self.control.routing {
+                    self.control.idle_rollover = Some(worker);
+                    Task::none()
+                } else {
+                    worker
+                }
+            }
+        };
+        if let Some(send) = pending.or_else(|| self.reserve_layer_pick()) {
+            let frame = self.tabs[i].scene.request_layer_pick_source();
+            if send.send((epoch, frame)).is_ok() {
+                self.interaction_index.waiting_hover_since = Some(since);
+                if crate::perf::enabled() {
+                    crate::perf_record!("[perf] layer-pick requested epoch={epoch}");
+                }
+            }
+        }
+        task
+    }
+
+    fn start_pick_index_worker(
+        &mut self,
+        i: usize,
+        request: (u64, usize),
+        wires: Option<Arc<Vec<crate::scene::WireModel>>>,
+    ) -> Task<Message> {
+        let tab = &self.tabs[i];
+        let tab_id = tab.id;
+        self.interaction_index.active_interaction_index = Some((tab_id, request.0, request.1));
+        let document_generation = tab.document_generation;
+        let model_space = wires
+            .as_ref()
+            .and_then(|w| tab.scene.interaction_base_space_for(w));
         #[cfg(not(target_arch = "wasm32"))]
-        let projected = self.tabs[i].scene.interaction_may_need_projection();
-        Some(Task::perform(
+        let projected = tab.scene.interaction_may_need_projection();
+        #[cfg(not(target_arch = "wasm32"))]
+        let replacements = (tab.scene.session.current_layout == "Model"
+            && crate::scene::Scene::low_memory_viewing())
+        .then(|| {
+            let (send, receive) = std::sync::mpsc::channel();
+            self.interaction_index.layer_pick = Some(send);
+            receive
+        });
+        Task::perform(
             async move {
-                let started = iced::time::Instant::now();
-                let index = Arc::new(
-                    crate::scene::pick::interaction_index::InteractionIndex::build(&wires),
-                );
-                #[cfg(not(target_arch = "wasm32"))]
-                if projected {
-                    index.prepare_screen_in_background();
+                let started = Instant::now();
+                let mut next = wires;
+                let (mut epoch, mut source) = request;
+                let mut space = model_space;
+                let mut weak = std::sync::Weak::new();
+                let mut index = None;
+                loop {
+                    if let Some(wires) = next.take() {
+                        weak = Arc::downgrade(&wires);
+                        let built = Arc::new(
+                            crate::scene::pick::interaction_index::InteractionIndex::build(&wires),
+                        );
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if projected {
+                            built.prepare_screen_in_background();
+                        }
+                        index = Some(built);
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    break;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let Some(change) =
+                            replacements.as_ref().and_then(|rx| rx.try_iter().last())
+                        else {
+                            break;
+                        };
+                        let Ok((new_epoch, frame)) = change.await else {
+                            continue;
+                        };
+                        // A newer frame replaces a pending sender. A window
+                        // that never draws (e.g. minimised) must not hold up
+                        // the index queue indefinitely.
+                        index = None;
+                        space = None;
+                        use iced::futures::future::{select, Either};
+                        let timeout = smol::Timer::after(std::time::Duration::from_secs(2));
+                        if let Either::Left((Ok(region), _)) = select(frame, timeout).await {
+                            epoch = new_epoch;
+                            source = region.as_ptr() as usize;
+                            next = region.upgrade();
+                            if crate::perf::enabled() {
+                                crate::perf_record!("[perf] layer-pick frame epoch={epoch}");
+                            }
+                        }
+                    }
                 }
                 Message::Background(BackgroundMsg::InteractionIndexReady {
+                    request,
                     document_generation,
-                    model_space,
+                    model_space: space,
                     tab_id,
                     epoch,
                     source,
@@ -1079,9 +1276,8 @@ impl OpenCADStudio {
                 })
             },
             |message| message,
-        ))
+        )
     }
-
 }
 
 /// Whether PREVIEWFILTER `filter` keeps the rollover off object `handle`: a

@@ -887,8 +887,9 @@ fn a_column_divider_drags_in_the_managers_own_window() {
     assert!(app.dock_ui.dock_drag.is_none(), "a release ends the drag");
 }
 
-/// LAYERS, and the ribbon's toggle, bring up a manager that is behind
-/// the main window: the same window, still open.
+/// LAYERS brings up a manager that is behind the main window: the same
+/// window, still open. The toggle of the buttons closes it, as Properties'
+/// does (#5770).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn layers_raises_the_managers_window() {
@@ -897,10 +898,6 @@ fn layers_raises_the_managers_window() {
     focus(&mut app, main);
     let windows = app.windows.os_windows.len();
     assert_eq!(focus_targets(app.dispatch_command("LAYERS")), vec![manager]);
-    assert_eq!(
-        focus_targets(app.update_root(Message::Panels(PanelsMsg::ToggleLayers))),
-        vec![manager]
-    );
     assert!(app.panels_shown.show_layers);
     assert_eq!(app.windows.os_windows.len(), windows);
     // Automation has no use for the raise and must not fail on it.
@@ -908,6 +905,9 @@ fn layers_raises_the_managers_window() {
         app.automation_op(r#"{"op":"run","cmd":"LAYERS"}"#)["ok"],
         true
     );
+    let _ = app.update_root(Message::Panels(PanelsMsg::ToggleLayers));
+    assert!(!app.panels_shown.show_layers);
+    assert_eq!(app.windows.os_windows.len(), windows - 1);
 }
 
 /// No focus goes to an opener that has gone, nor away from where the
@@ -1463,4 +1463,337 @@ fn detached_window_viewport_moves_are_coalesced_not_flushed() {
     if let Some(doc_win) = app.doc_window_id(tab_id) {
         unregister_document_window(doc_win);
     }
+}
+
+/// Escape in a dialog's window of its own first closes an open drop-down
+/// list, and only then the dialog.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn escape_in_a_dialog_window_closes_an_open_list_before_the_dialog() {
+    use iced::event::Status;
+    use iced::keyboard::{key::Named, Modifiers};
+    let id = iced::window::Id::unique();
+    let escape = || {
+        crate::app::view::window_event_with_context(
+            arrow_event(Named::Escape, Modifiers::empty()),
+            Status::Captured,
+            id,
+            false,
+        )
+    };
+    crate::ui::dropdown_list::mark_dropdown_escape_captured();
+    assert!(escape().is_none(), "the list took it");
+    assert!(
+        matches!(escape(), Some(Message::OsWindow(OsWindowMsg::Key(window, key)))
+        if window == id && key == "ESCAPE")
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn save_dialog_detached_format_menu_and_review_fit_the_opened_window() {
+    use crate::ui::messages::SaveMsg;
+    use iced::{mouse, Event};
+    fn capture(ui: &mut iced_test::Simulator<'_, Message>, name: &str) {
+        if let Some(dir) = std::env::var_os("OCS_SAVE_DIALOG_CAPTURES") {
+            assert!(ui
+                .snapshot(&iced::Theme::Dark)
+                .unwrap()
+                .matches_image(std::path::PathBuf::from(dir).join(format!("{name}.png")))
+                .unwrap());
+        }
+    }
+    let _lock = crate::headless_ui_lock();
+    let mut app = OpenCADStudio::new_for_test();
+    app.windows.main_window = Some(iced::window::Id::unique());
+    app.prefs.default_save_format = "DWG 2018".into();
+    let kind = ModalKind::SaveDialog;
+    let _ = app.update_root(Message::Save(SaveMsg::As));
+    // Use the same off-screen measurement and notification as the native
+    // main window. Feeding the expected height back here hides sizing bugs.
+    fn measure(app: &mut OpenCADStudio) {
+        app.win_size = (1000.0, 750.0);
+        let mut main = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            app.win_size,
+            app.with_tool_windows(Space::new().width(Fill).height(Fill).into()),
+        );
+        main.snapshot(&iced::Theme::Dark).unwrap();
+        let measured = main
+            .into_messages()
+            .find(|m| {
+                matches!(m, Message::ToolWindow(
+            ModalKind::SaveDialog, inner
+        ) if matches!(**inner, Message::Modal(ModalMsg::ContentResized(_))))
+            })
+            .unwrap();
+        let _ = app.update_root(measured);
+    }
+    measure(&mut app);
+    let window = app
+        .windows
+        .os_windows
+        .iter()
+        .find(|w| w.content == Detached::Tool(kind))
+        .copied()
+        .unwrap();
+    let mut ui = iced_test::Simulator::with_size(
+        iced::Settings::default(),
+        (window.placement.w, window.placement.h),
+        app.os_window_view(window.id).unwrap(),
+    );
+    assert!(
+        window.placement.h <= 185.0,
+        "oversized DWG dialog: {:?}",
+        window.placement.h
+    );
+    capture(&mut ui, "dwg");
+    fn select_oldest(app: &mut OpenCADStudio, window: OsWindow, family: &str) {
+        let mut list = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            (window.placement.w, window.placement.h),
+            app.os_window_view(window.id).unwrap(),
+        );
+        let label = crate::t!("Version");
+        let y = list.find(label.as_ref()).unwrap().bounds().center().y;
+        let x = window.placement.w * 0.6;
+        list.point_at(Point::new(x, y));
+        list.simulate(iced_test::simulator::click());
+        capture(&mut list, &format!("{family}-versions"));
+        list.point_at(Point::new(x, y + 30.0));
+        list.simulate([Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -50.0 },
+        })]);
+        let position = Point::new(x, y + 4.0 * 21.6);
+        list.point_at(position);
+        list.simulate([Event::Mouse(mouse::Event::CursorMoved { position })]);
+        capture(&mut list, &format!("{family}-versions-end"));
+        list.simulate(iced_test::simulator::click());
+        for message in list.into_messages() {
+            let _ = app.update_root(message);
+        }
+        assert_eq!(app.save_dialog.save_dialog_format, format!("{family} R14"));
+    }
+    let label = crate::t!("Format:");
+    let pos = ui.find(label.as_ref()).unwrap().bounds().center();
+    let x = window.placement.w * 0.6;
+    ui.point_at(Point::new(x, pos.y));
+    ui.simulate(iced_test::simulator::click());
+    capture(&mut ui, "formats");
+    // Iced tracks the hovered menu row on motion, not on press.
+    let position = Point::new(x, pos.y + 4.0 * 21.6);
+    ui.point_at(position);
+    ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position })]);
+    ui.simulate(iced_test::simulator::click());
+    for msg in ui.into_messages() {
+        let _ = app.update_root(msg);
+    }
+    assert_eq!(app.save_dialog.save_dialog_format, "IFCCAD");
+    let request = app.save_dialog.preview.request;
+    let send = |msg| Message::ToolWindow(kind, Box::new(Message::Save(msg)));
+    let _ = app.update_root(send(SaveMsg::DialogPreviewReady(
+        request,
+        Ok((1..=90).map(|i| format!("Diagnostic {i}")).collect()),
+    )));
+    let mut compact = None;
+    for expanded in [false, true, false] {
+        if app.save_dialog.preview.expanded != expanded {
+            let _ = app.update_root(send(SaveMsg::DialogToggleWarnings));
+        }
+        measure(&mut app);
+        let placement = app
+            .windows
+            .os_windows
+            .iter()
+            .find(|w| w.id == window.id)
+            .unwrap()
+            .placement;
+        if expanded {
+            assert!(placement.h > compact.unwrap() + 100.0);
+        } else {
+            assert!(placement.h < 330.0);
+            assert_eq!(placement.h, *compact.get_or_insert(placement.h));
+        }
+        let mut ui = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            (placement.w, placement.h),
+            app.os_window_view(window.id).unwrap(),
+        );
+        let save = crate::t!("Save");
+        let cancel = crate::t!("Cancel");
+        let encoding = crate::tr!("ifccad-ui", "encoding");
+        let impact = crate::tr!("ifccad-ui", "impact");
+        capture(&mut ui, if expanded { "expanded" } else { "collapsed" });
+        for label in [save.as_ref(), cancel.as_ref(), &encoding, &impact] {
+            let item = ui.find(label).unwrap();
+            let visible = item.visible_bounds().expect("visible control");
+            let bounds = item.bounds();
+            assert!(
+                visible.width >= bounds.width - 0.1 && visible.height >= bounds.height - 0.1,
+                "{label} clipped from {bounds:?} to {visible:?}"
+            );
+        }
+        let footer = ui.find(save.as_ref()).unwrap().bounds();
+        if expanded {
+            let first = ui.find("• Diagnostic 1").unwrap().visible_bounds().unwrap();
+            assert!(ui
+                .find("• Diagnostic 90")
+                .unwrap()
+                .visible_bounds()
+                .is_none());
+            ui.point_at(first.center());
+            ui.simulate([Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1000.0 },
+            })]);
+            assert!(ui
+                .find("• Diagnostic 90")
+                .unwrap()
+                .visible_bounds()
+                .is_some());
+            capture(&mut ui, "scrolled");
+            assert_eq!(ui.find(save.as_ref()).unwrap().bounds(), footer);
+        }
+        ui.click(save.as_ref()).unwrap();
+        assert!(ui
+            .into_messages()
+            .any(|m| matches!(m, Message::ToolWindow(_, inner)
+            if matches!(*inner, Message::Save(SaveMsg::DialogConfirm)))));
+    }
+    let _ = app.update_root(send(SaveMsg::DialogFormatChanged("DXF 2013".into())));
+    measure(&mut app);
+    let dxf = app
+        .windows
+        .os_windows
+        .iter()
+        .find(|w| w.id == window.id)
+        .unwrap();
+    assert_eq!(dxf.placement.h, window.placement.h);
+    let dxf = *dxf;
+    select_oldest(&mut app, dxf, "DXF");
+    let _ = app.update_root(send(SaveMsg::DialogFormatChanged("DWG 2018".into())));
+    measure(&mut app);
+    select_oldest(&mut app, window, "DWG");
+}
+
+/// A dialog that opens or closes keeps the widgets under it in their
+/// place in the tree, so no list jumps back to its top.
+#[test]
+fn a_dialog_leaves_the_window_under_it_as_it_was() {
+    fn under(app: &OpenCADStudio) -> Vec<iced::advanced::widget::tree::Tag> {
+        let mut root = iced::advanced::widget::Tree::empty();
+        root.diff(&mut app.view_main());
+        let mut tree = &root;
+        let mut tags = Vec::new();
+        loop {
+            tags.push(tree.tag);
+            match tree.children.first() {
+                Some(first) => tree = first,
+                None => return tags,
+            }
+        }
+    }
+    let mut app = OpenCADStudio::new_for_test();
+    app.active_modal = None;
+    let alone = under(&app);
+    assert!(alone.len() > 5, "{} widgets under each other", alone.len());
+    app.active_modal = Some(ModalKind::About);
+    assert_eq!(under(&app), alone, "a dialog over the whole window");
+    app.active_modal = None;
+    let _ = app.update_root(Message::Plot(PlotMsg::DialogOpen));
+    assert_eq!(under(&app), alone, "a dialog beside the drawing");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn command_line_ownership_follows_active_detached_tab_and_respects_option() {
+    use crate::ui::window::options::OptionsMsg;
+
+    let mut app = OpenCADStudio::new_for_test();
+    let main_id = iced::window::Id::unique();
+    app.windows.main_window = Some(main_id);
+    app.win_size = (1400.0, 900.0);
+
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let first_idx = app.active_tab;
+    let first_id = app.tabs[first_idx].id;
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let second_idx = app.active_tab;
+    let second_id = app.tabs[second_idx].id;
+
+    // Default: option is on, both tabs docked -> main window hosts command line.
+    assert!(app.prefs.command_line_follow_active_tab);
+    assert!(app.main_window_hosts_command_line());
+    assert_eq!(app.command_line_host_tab_index(), second_idx);
+    assert_eq!(app.active_command_line_host_height(), 900.0);
+
+    // Detach Tab 2 -> detached window now hosts the command line.
+    let _ = app.update_root(Message::Tab(TabMsg::Detach(second_id)));
+    assert!(!app.main_window_hosts_command_line());
+    assert_eq!(app.command_line_host_tab_index(), second_idx);
+    let doc_win = app
+        .windows
+        .os_windows
+        .iter()
+        .find(|w| w.content == Detached::Document(second_id))
+        .copied()
+        .expect("detached document OS window");
+
+    // Resizing the detached window updates active_command_line_host_height.
+    let _ = app.update_root(Message::OsWindow(OsWindowMsg::Resized(
+        doc_win.id, 1000.0, 620.0,
+    )));
+    assert_eq!(app.active_command_line_host_height(), 620.0);
+
+    // Both main and detached views render cleanly while detached tab owns the command line
+    // (both visible and collapsed via COMMANDLINEHIDE).
+    let updated_win = app
+        .windows
+        .os_windows
+        .iter()
+        .find(|w| w.id == doc_win.id)
+        .copied()
+        .unwrap();
+    let _ = app.view_main();
+    assert!(app
+        .view_detached_document(&updated_win, second_id)
+        .is_some());
+    app.prefs.command_line_hidden = true;
+    let _ = app.view_main();
+    assert!(app
+        .view_detached_document(&updated_win, second_id)
+        .is_some());
+    app.prefs.command_line_hidden = false;
+
+    // Turning the option off returns command-line ownership to the main window.
+    app.command_line_ui.command_line_moving = true;
+    let _ = app.update_root(Message::Options(
+        OptionsMsg::CommandLineFollowActiveTabChanged(false),
+    ));
+    assert!(!app.prefs.command_line_follow_active_tab);
+    assert!(!app.command_line_ui.command_line_moving);
+    assert!(app.main_window_hosts_command_line());
+    assert_eq!(app.command_line_host_tab_index(), first_idx);
+    assert_eq!(app.active_command_line_host_height(), 900.0);
+    let _ = app.view_main();
+    assert!(app
+        .view_detached_document(&updated_win, second_id)
+        .is_some());
+
+    // Turning it back on moves ownership back to the active detached tab;
+    // activating Tab 1 clears any active drag and returns ownership to the main window.
+    let _ = app.update_root(Message::Options(
+        OptionsMsg::CommandLineFollowActiveTabChanged(true),
+    ));
+    assert!(!app.main_window_hosts_command_line());
+    app.command_line_ui.command_line_width_resizing = true;
+    let _ = app.update_root(Message::DocWindow(
+        first_id,
+        Box::new(Message::Viewport(ViewportMsg::LeftPress)),
+    ));
+    assert_eq!(app.tabs[app.active_tab].id, first_id);
+    assert!(!app.command_line_ui.command_line_width_resizing);
+    assert!(app.main_window_hosts_command_line());
+    assert_eq!(app.command_line_host_tab_index(), first_idx);
+
+    unregister_document_window(doc_win.id);
 }

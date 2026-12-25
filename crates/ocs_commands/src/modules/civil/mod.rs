@@ -4,6 +4,7 @@
 
 use crate::modules::surface::command::{Filter, Opt, OptKind, Step};
 
+pub mod color_schemes;
 pub mod point_interp;
 pub mod point_manual;
 pub mod point_geodetic;
@@ -24,15 +25,32 @@ pub mod grading_tools;
 pub mod parcel_solve;
 pub mod linework;
 pub mod quick_profile;
+pub mod quick_profile_bodies;
+pub mod quick_profile_clouds;
+pub mod quick_profile_steps;
+#[cfg(test)]
+mod quick_profile_steps_tests;
+pub mod section_volumes;
+pub mod sections;
 pub mod water_drop;
+pub mod swept_path;
 pub mod surface_tools;
 pub mod composite;
+pub mod change_elevation;
 pub mod surface_elevations;
 pub mod surface_offset;
 pub mod conform;
+pub mod alignment_report;
+pub mod alignreport;
+pub mod cutfill;
+pub mod pointcloud_class;
+pub mod stockpile;
+pub mod cutfill_map;
 pub mod conform_drainage;
 pub mod conform_string;
 pub mod mc_export;
+pub mod grade;
+pub mod extend_grade;
 pub mod conform_point;
 pub mod feature_line;
 mod typed;
@@ -66,12 +84,17 @@ pub const COMMANDS: &[&str] = &[
     // The command-line form of Create Surface: a TIN from points, breaklines
     // and an outer boundary (CREATESURFACE opens the window).
     "-CREATESURFACE",
+    // Lines added to a surface's definition, an empty one included (#5801).
+    "ADDSURFACEBREAKLINES",
+    "ADDSURFACEBOUNDARIES",
     // Batters from a base string to a surface, kept live (#4699).
     "SURFACETIE",
     "ADDDESIGNSPEEDS",
     "ADDSTATIONEQUATIONS",
     "ADDSUPERELEVATION",
     "CREATEPROFILE",
+    "EDITPROFILEGEOMETRY",
+    "EDITALIGNMENTGEOMETRY",
     "CREATESURFACEPROFILE",
     // The live line where two surfaces cross (#4699).
     "SURFACEINTERSECT",
@@ -84,6 +107,7 @@ pub const COMMANDS: &[&str] = &[
     "CREATEPARCELFROMOBJECTS",
     "CREATEPARCELROW",
     "CREATECORRIDOR",
+    "REBUILDCORRIDOR",
     "CREATESAMPLELINES",
     "CREATESECTIONVIEWS",
     "CREATEINTERSECTION",
@@ -188,6 +212,11 @@ fn feature_line_edits() -> Vec<&'static str> {
     FEATURE_LINE_EDITS.to_vec()
 }
 
+const PVI_OPTIONS: &[Opt] = &[
+    Opt { label: "Station", keyword: "S", key: "station", prompt: "Specify the PVI's station:", kind: OptKind::Number },
+    Opt { label: "Elevation", keyword: "E", key: "elevation", prompt: "Specify the PVI's elevation:", kind: OptKind::Number },
+];
+
 const FEATURE_LINE_OPTIONS: &[Opt] = &[
     Opt { label: "Mode", keyword: "M", key: "mode", prompt: "Insert or set elevation points, or delete points (? to list)", kind: OptKind::Choice(feature_line_edits) },
 ];
@@ -230,6 +259,29 @@ fn structure_families() -> Vec<&'static str> {
 fn pipe_families() -> Vec<&'static str> {
     document::classes::civil::network_part_families().into_iter().filter(|f| is_pipe_family(f)).collect()
 }
+
+/// The kinds of breakline ADDSURFACEBREAKLINES adds.
+pub const BREAKLINE_TYPES: [&str; 3] = ["Standard", "Proximity", "Non-destructive"];
+
+fn breakline_types() -> Vec<&'static str> {
+    BREAKLINE_TYPES.to_vec()
+}
+
+const BREAKLINE_OPTIONS: &[Opt] = &[
+    Opt { label: "Type", keyword: "T", key: "type", prompt: "Breakline type (? to list)", kind: OptKind::Choice(breakline_types) },
+];
+
+/// The kinds of boundary ADDSURFACEBOUNDARIES adds.
+pub const BOUNDARY_TYPES: [&str; 4] = ["Outer", "Show", "Hide", "Data clip"];
+
+fn boundary_types() -> Vec<&'static str> {
+    BOUNDARY_TYPES.to_vec()
+}
+
+const BOUNDARY_OPTIONS: &[Opt] = &[
+    Opt { label: "Type", keyword: "T", key: "type", prompt: "Boundary type (? to list)", kind: OptKind::Choice(boundary_types) },
+    Opt { label: "Non-destructive", keyword: "N", key: "cut", prompt: "Cut the triangles the boundary crosses instead of leaving them out (? to list)", kind: OptKind::Choice(no_yes) },
+];
 
 /// SURFACEINTERSECT's closing options.
 const INTERSECT_OPTIONS: &[Opt] = &[Opt {
@@ -380,6 +432,17 @@ pub fn steps(name: &str) -> Option<Vec<Step>> {
             Step::Objects { prompt: "Select an alignment with curves for the superelevation:", filter: Alignments, slot: 0 },
             Step::Accept { prompt: "Press Enter to add the superelevation or [Normal slope/Superelevation rate/Runoff length]:", options: SUPERELEVATION_OPTIONS },
         ],
+        "EDITPROFILEGEOMETRY" => vec![
+            Step::Objects { prompt: "Select a profile view:", filter: ProfileViews, slot: 0 },
+            Step::Point { prompt: "Specify a point near the PVI to move:" },
+            Step::Point { prompt: "Specify the PVI's new place:" },
+            Step::Accept { prompt: "Press Enter to move the PVI or [Station/Elevation]:", options: PVI_OPTIONS },
+        ],
+        "EDITALIGNMENTGEOMETRY" => vec![
+            Step::Objects { prompt: "Select an alignment to edit:", filter: Alignments, slot: 0 },
+            Step::Point { prompt: "Specify a point near the PI to move:" },
+            Step::Point { prompt: "Specify the PI's new place:" },
+        ],
         "EDITFEATURELINE" => vec![
             Step::Objects { prompt: "Select a feature line to edit:", filter: FeatureLines, slot: 0 },
             Step::Points { prompt: "Specify point (x,y,elevation) or press Enter to end:" },
@@ -393,6 +456,16 @@ pub fn steps(name: &str) -> Option<Vec<Step>> {
             Step::Objects { prompt: "Select COGO points or points to make the surface of or press Enter for none:", filter: SurfacePoints, slot: 0 },
             Step::Objects { prompt: "Select lines or polylines to use as breaklines or press Enter for none:", filter: OptionalPaths, slot: 1 },
             Step::Objects { prompt: "Select a closed polyline as the outer boundary or press Enter for none:", filter: OptionalPaths, slot: 2 },
+        ],
+        "ADDSURFACEBREAKLINES" => vec![
+            Step::Objects { prompt: "Select a TIN surface or press Enter for the newest empty one:", filter: TinSurfaces, slot: 0 },
+            Step::Objects { prompt: "Select lines, polylines or feature lines to add as breaklines:", filter: OptionalPaths, slot: 1 },
+            Step::Accept { prompt: "Press Enter to add the breaklines or [Type]:", options: BREAKLINE_OPTIONS },
+        ],
+        "ADDSURFACEBOUNDARIES" => vec![
+            Step::Objects { prompt: "Select a TIN surface or press Enter for the newest empty one:", filter: TinSurfaces, slot: 0 },
+            Step::Objects { prompt: "Select a closed polyline to add as a boundary:", filter: OptionalPaths, slot: 1 },
+            Step::Accept { prompt: "Press Enter to add the boundary or [Type/Non-destructive]:", options: BOUNDARY_OPTIONS },
         ],
         "CREATEPROFILE" => vec![
             Step::Objects { prompt: "Select an alignment for the profile:", filter: Alignments, slot: 0 },
@@ -434,6 +507,9 @@ pub fn steps(name: &str) -> Option<Vec<Step>> {
             Step::Objects { prompt: "Select a baseline alignment that has a profile:", filter: Alignments, slot: 0 },
             Step::Objects { prompt: "Select an assembly:", filter: Assemblies, slot: 1 },
             Step::Accept { prompt: "Press Enter to create the corridor or [Surfaces/Lock]:", options: CORRIDOR_OPTIONS },
+        ],
+        "REBUILDCORRIDOR" => vec![
+            Step::Objects { prompt: "Select corridors to rebuild or press Enter for all:", filter: OptionalCorridors, slot: 0 },
         ],
         "CREATESAMPLELINES" => vec![
             Step::Objects { prompt: "Select an alignment for the sample lines:", filter: Alignments, slot: 0 },

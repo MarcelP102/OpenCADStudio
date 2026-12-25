@@ -23,7 +23,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::modules::{CadModule, IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
+use crate::modules::{IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
 use crate::ui::cui::ribbon::{PanelItem, PanelRow};
 use crate::ui::cui::{main_cui, CuiFile, Image};
 use crate::ui::ribbon::native::keep;
@@ -182,10 +182,6 @@ fn build(file: &CuiFile) -> HashMap<String, Entry> {
     let shipped = crate::ui::ribbon::native::shipped();
     for panel in shipped {
         add_group(&mut out, &panel.native.group);
-    }
-    // Layout has no tab: its tools are the side toolbar, still in code.
-    for group in crate::modules::layout::LayoutModule.ribbon_groups() {
-        add_group(&mut out, group);
     }
     let from_tabs: std::collections::HashSet<String> = out.keys().cloned().collect();
     let slide_outs = shipped

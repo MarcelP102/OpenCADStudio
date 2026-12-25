@@ -95,6 +95,7 @@ impl OpenCADStudio {
                     crate::tf!("XREF  Reload failed: \"{}\" ({})", info.name, info.path).as_ref(),
                 );
             }
+            crate::io::xref::XrefStatus::Deferred => {},
             crate::io::xref::XrefStatus::Unloaded => {
                 self.command_line
                     .push_info(crate::tf!("XREF  Unloaded (skipped): \"{}\"", info.name).as_ref());
@@ -210,10 +211,13 @@ impl OpenCADStudio {
         handles: &[document::Handle],
         base: glam::DVec3,
     ) -> usize {
+        // Pasted objects draw in the order they arrive.
+        let document = &self.tabs[i].scene.session.document;
+        let handles = ocs_session::copy_entities::in_drawing_order(document, handles);
         // Clone + dep-capture live in the shared kernel; storage stays here.
         let (entities, deps) = super::super::command_driver::copy_to_clipboard_kernel(
-            &self.tabs[i].scene.session.document,
-            handles,
+            document,
+            &handles,
         );
         let count = entities.len();
         self.copied.clipboard_base = base;
@@ -1353,7 +1357,8 @@ fn start_pasteblock(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
         // Recreate each entity's xdictionary graph (XCLIP filters)
         // and stamp the new root onto the wrapped entity, so the
         // block's nested insert keeps its clip. (#xclip-paste)
-        let ext_roots = app.recreate_clipboard_ext_roots(i);
+        let deps = app.copied.clipboard_deps.clone();
+        let (ext_roots, mut toolset_copies) = app.recreate_clipboard_ext_roots(i, &deps.ext_objects);
         let name = app.unique_block_name("Block");
         let base = app.copied.clipboard_base;
         let mut entities = app.copied.clipboard.clone();
@@ -1394,6 +1399,16 @@ fn start_pasteblock(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
                         -base,
                     );
                 }
+                use crate::entities::arch::{settle_copies, Copy};
+                let sources = app.copied.clipboard.iter().zip(&entity_handles);
+                toolset_copies.extend(sources.map(|(entity, member)| Copy::Entity(entity, *member)));
+                settle_copies(
+                    &mut scene.session.document,
+                    &deps.toolset,
+                    &toolset_copies,
+                    Some(&crate::command::EntityTransform::Translate(-base)),
+                    crate::scene::block_authoring::new_guid,
+                );
                 let changes: Vec<(document::Handle, crate::scene::ChangeKind)> =
                     entity_handles
                         .iter()
@@ -2595,7 +2610,7 @@ fn start_xbind_any_case(app: &mut OpenCADStudio, command_text: &str, i: usize) -
                 app.command_line
                     .push_output(crate::tf!("  {}", entry.name).as_ref());
             }
-            app.command_line.push_info(
+            app.command_line.push_error(
                 crate::t!(
                     "Usage: XBIND <reference> <layer|block|ltype|style|dimstyle> <name> …"
                 )
@@ -2755,6 +2770,51 @@ mod tests {
                 .map(|active| active.name()),
             Some("NCOPY")
         );
+    }
+
+    // Words after -WBLOCK answer its prompts, whatever FILEDIA says: the file
+    // name, then what to write.
+    #[test]
+    fn wblock_on_one_line_writes_the_block_to_the_named_file() {
+        let folder = std::env::temp_dir().join(format!("ocs-wblock-line-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("chair.dwg");
+        let mut app = fresh_app();
+        for line in [
+            "LINE 0,0 10,0".to_string(),
+            "-BLOCK CHAIR 0,0 ALL \"\"".to_string(),
+            format!("-WBLOCK \"{}\" CHAIR", path.display()),
+        ] {
+            let request = serde_json::json!({ "op": "run", "cmd": line }).to_string();
+            let reply = app.automation_op(&request);
+            assert_eq!(reply["ok"], true, "{line}: {reply}");
+        }
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    // MINSERT on one line: scale and rotation, then rows and columns.
+    #[test]
+    fn minsert_on_one_line_places_the_whole_array() {
+        let mut app = fresh_app();
+        for line in ["LINE 0,0 10,0", "-BLOCK B 0,0 ALL \"\"", "MINSERT B 50,0 1 1 0 2 3 20 30"] {
+            let _ = app.run_command_line(line);
+        }
+        let i = app.active_tab;
+        assert!(app.tabs[i].active_cmd.is_none());
+        let array = app.tabs[i]
+            .scene
+            .session
+            .document
+            .entities()
+            .filter_map(|e| match e {
+                document::EntityType::Insert(ins) if ins.is_minsert() => Some(ins),
+                _ => None,
+            })
+            .next()
+            .expect("an array of references");
+        assert_eq!((array.row_count, array.column_count), (2, 3));
+        assert_eq!((array.row_spacing, array.column_spacing), (20.0, 30.0));
     }
 
     // The Write Block dialog prints coordinates the way the drawing prints

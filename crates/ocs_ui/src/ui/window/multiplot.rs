@@ -90,6 +90,8 @@ pub struct MultiPlotState {
     pub show_preview: bool,
     pub paper: String,
     pub custom_papers: Vec<CustomPaper>,
+    /// The Plot dialog's "Only custom sizes".
+    pub only_custom_papers: bool,
     pub orientation: MultiPlotOrientation,
     pub fit_to_paper: bool,
     pub scale_input: String,
@@ -121,6 +123,7 @@ impl Default for MultiPlotState {
             show_preview: true,
             paper: "ISO_A3_(297.00_x_420.00_MM)".to_string(),
             custom_papers: Vec::new(),
+            only_custom_papers: false,
             orientation: MultiPlotOrientation::Auto,
             fit_to_paper: true,
             scale_input: "1:100".to_string(),
@@ -447,7 +450,11 @@ pub fn view_window<'a>(
     let customs: Vec<PaperSize> = state.custom_papers.iter().map(|c| c.paper()).collect();
     let (sorted_papers, chosen_paper) =
         paper_catalog::picker_list(
-            paper_catalog::catalog().to_vec(),
+            if state.only_custom_papers && !customs.is_empty() {
+                Vec::new()
+            } else {
+                paper_catalog::catalog().to_vec()
+            },
             &customs,
             &selected_paper,
         );
@@ -594,7 +601,9 @@ pub fn view_window<'a>(
         form::dialog_button(t!("Cancel"), Message::MultiPlot(MultiPlotMsg::Close), false),
         form::dialog_button_styled_opt(
             publish_label,
-            can_publish.then_some(Message::MultiPlot(MultiPlotMsg::Publish)),
+            crate::ui::style::form::on_enter_maybe(
+                can_publish.then_some(Message::MultiPlot(MultiPlotMsg::Publish))
+            ),
             button::primary,
         ),
     ]

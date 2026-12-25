@@ -67,6 +67,8 @@ Lots, feature lines and pipe networks fit in wherever the project needs them. Af
 | [`SURFACESLOPEARROWS`](SURFACESLOPEARROWS-Command) | Draws a downhill arrow on every triangle. |
 | [`SURFACEEXTRACT`](SURFACEEXTRACT-Command) | Draws a surface's outline and contours as 3D polylines. |
 | [`SURFACEDRAPE`](SURFACEDRAPE-Command) | Drapes lines and polylines on a surface. |
+| [`ADDSURFACEBREAKLINES`](ADDSURFACEBREAKLINES-Command) | Adds lines and polylines to a surface, also to an empty one. |
+| [`ADDSURFACEBOUNDARIES`](ADDSURFACEBOUNDARIES-Command) | Adds a boundary to a surface. |
 | [`SURFACEADDPOINT`](SURFACEADDPOINT-Command) | Adds a point to a surface. |
 | [`SURFACEDELETEPOINT`](SURFACEDELETEPOINT-Command) | Deletes a surface point. |
 | [`SURFACESWAPEDGE`](SURFACESWAPEDGE-Command) | Swaps a surface edge. |
@@ -112,9 +114,14 @@ Select a surface and open [`PROPERTIES`](PROPERTIES-Command):
 | [`CREATESURFACEPROFILE`](CREATESURFACEPROFILE-Command) | Creates a profile sampled from a surface. |
 | [`CREATEOFFSETPROFILE`](CREATEOFFSETPROFILE-Command) | Creates a profile for an offset alignment. |
 | [`CREATEPROFILEVIEW`](CREATEPROFILEVIEW-Command) | Creates a profile view of an alignment. |
+| [`EDITPROFILEGEOMETRY`](EDITPROFILEGEOMETRY-Command) | Moves a PVI of a profile in its profile view. |
+| [`EDITALIGNMENTGEOMETRY`](EDITALIGNMENTGEOMETRY-Command) | Moves a PI of an alignment. |
 | [`EDITFEATURELINE`](EDITFEATURELINE-Command) | Inserts, sets or deletes feature line points. |
 | [`CREATEASSEMBLY`](CREATEASSEMBLY-Command) | Creates a road assembly. |
 | [`CREATECORRIDOR`](CREATECORRIDOR-Command) | Creates a corridor along an alignment with an assembly. |
+| [`REBUILDCORRIDOR`](REBUILDCORRIDOR-Command) | Works out corridors again and draws them. |
+| [`EDITCORRIDORPROPERTIES`](EDITCORRIDORPROPERTIES-Command) | Changes a corridor's regions, frequencies and targets. |
+| [`VIEWEDITCORRIDORSECTION`](VIEWEDITCORRIDORSECTION-Command) | Shows a corridor's cross section at each station. |
 | [`CREATESAMPLELINES`](CREATESAMPLELINES-Command) | Creates sample lines along an alignment. |
 | [`CREATESECTIONVIEWS`](CREATESECTIONVIEWS-Command) | Creates section views of a sample line group. |
 | [`CREATEINTERSECTION`](CREATEINTERSECTION-Command) | Creates an intersection of two alignments. |

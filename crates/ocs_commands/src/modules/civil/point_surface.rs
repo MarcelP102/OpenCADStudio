@@ -45,7 +45,7 @@ fn t(s: &'static str) -> String {
 
 /// Whether `e` is a TIN surface.
 fn is_surface(e: &EntityType) -> bool {
-    matches!(e, EntityType::Extended(x) if matches!(&x.data, ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_TIN_SURFACE"))
+    matches!(e, EntityType::Extended(x) if matches!(&x.data, ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_TIN_SURFACE"))
 }
 
 /// A TIN surface: its name, drawn triangles and the contours its style shows.
@@ -88,7 +88,7 @@ fn along(run: &[DVec3], distance: f64) -> Vec<DVec2> {
 impl Surface {
     pub fn of(e: &EntityType, document: &document::Document) -> Option<Surface> {
         let EntityType::Extended(x) = e else { return None };
-        let ExtendedEntityData::Arch(a) = &x.data else { return None };
+        let ExtendedEntityData::Civil(a) = &x.data else { return None };
         if a.dxf_name != "AECC_TIN_SURFACE" {
             return None;
         }
@@ -103,12 +103,12 @@ impl Surface {
             .or_else(|| strings.iter().rev().find(|s| !s.is_empty()))
             .cloned()
             .unwrap_or_default();
-        let tin = a.tin_surface().or_else(|| a.tin_snapshot())?;
+        let tin = crate::entities::civil::current_tin(document, x.common.handle)?;
         let triangles = tin
             .visible_triangles()
             .map(|tri| tri.map(|v| DVec3::new(v.x, v.y, v.z)))
             .collect();
-        let contours = crate::entities::civil::surface_contours(a, document)
+        let contours = crate::entities::civil::surface_contours(a, x.common.handle, document)
             .into_iter()
             .map(|run| run.into_iter().map(|[x, y, z]| DVec3::new(x, y, z)).collect())
             .collect();

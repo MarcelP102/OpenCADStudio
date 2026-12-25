@@ -4,7 +4,10 @@ use document::EntityType;
 use glam::DVec3;
 use ocs_geom::space::{HelixCurve, HelixDirection, Vec3};
 
-use crate::command::{CadCommand, CmdOption, CmdResult, DynField, WorkingPlane};
+use crate::command::{
+    CadCommand, CmdOption, CmdResult, DynAnchor, DynField, DynFieldSpec, DynGuide, DynRole,
+    DynSpec, WorkingPlane,
+};
 use crate::modules::draw::defaults;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
@@ -389,36 +392,46 @@ impl CadCommand for HelixCommand {
             }
             Step::BaseRadius => {
                 let radius = Self::parse_value(value)?;
-                if radius >= 0.0 {
-                    self.base_radius = radius;
-                    self.top_radius = radius;
-                    self.step = Step::TopRadius;
+                if radius < 0.0 {
+                    return crate::command::refuse_value("Value must be positive.");
                 }
+                self.base_radius = radius;
+                self.top_radius = radius;
+                self.step = Step::TopRadius;
                 Some(CmdResult::NeedPoint)
             }
             Step::BaseDiameter => {
                 let diameter = Self::parse_value(value)?;
-                if diameter >= 0.0 {
-                    self.base_radius = diameter * 0.5;
-                    self.top_radius = self.base_radius;
-                    self.step = Step::TopRadius;
+                if diameter < 0.0 {
+                    return crate::command::refuse_value("Value must be positive.");
                 }
+                self.base_radius = diameter * 0.5;
+                self.top_radius = self.base_radius;
+                self.step = Step::TopRadius;
                 Some(CmdResult::NeedPoint)
             }
             Step::TopRadius => {
                 let radius = Self::parse_value(value)?;
-                if radius >= 0.0 && (self.base_radius > 0.0 || radius > 0.0) {
-                    self.top_radius = radius;
-                    self.step = Step::Final;
+                if radius < 0.0 {
+                    return crate::command::refuse_value("Value must be positive.");
                 }
+                if self.base_radius <= 0.0 && radius <= 0.0 {
+                    return crate::command::refuse_value("Value must be positive and nonzero.");
+                }
+                self.top_radius = radius;
+                self.step = Step::Final;
                 Some(CmdResult::NeedPoint)
             }
             Step::TopDiameter => {
                 let diameter = Self::parse_value(value)?;
-                if diameter >= 0.0 && (self.base_radius > 0.0 || diameter > 0.0) {
-                    self.top_radius = diameter * 0.5;
-                    self.step = Step::Final;
+                if diameter < 0.0 {
+                    return crate::command::refuse_value("Value must be positive.");
                 }
+                if self.base_radius <= 0.0 && diameter <= 0.0 {
+                    return crate::command::refuse_value("Value must be positive and nonzero.");
+                }
+                self.top_radius = diameter * 0.5;
+                self.step = Step::Final;
                 Some(CmdResult::NeedPoint)
             }
             Step::Final => {
@@ -432,21 +445,23 @@ impl CadCommand for HelixCommand {
                     self.step = Step::Final;
                     return Some(CmdResult::NeedPoint);
                 }
-                if turns > EPSILON {
-                    self.turns = turns;
-                    self.requested_turn_height = None;
-                    self.constraint = HelixConstraint::Turns;
-                    self.step = Step::Final;
+                if turns <= EPSILON {
+                    return crate::command::refuse_value("Value must be positive and nonzero.");
                 }
+                self.turns = turns;
+                self.requested_turn_height = None;
+                self.constraint = HelixConstraint::Turns;
+                self.step = Step::Final;
                 Some(CmdResult::NeedPoint)
             }
             Step::TurnHeight => {
                 let turn_height = Self::parse_value(value)?;
-                if turn_height > EPSILON {
-                    self.requested_turn_height = Some(turn_height);
-                    self.constraint = HelixConstraint::TurnHeight;
-                    self.step = Step::Final;
+                if turn_height <= EPSILON {
+                    return crate::command::refuse_value("Value must be positive and nonzero.");
                 }
+                self.requested_turn_height = Some(turn_height);
+                self.constraint = HelixConstraint::TurnHeight;
+                self.step = Step::Final;
                 Some(CmdResult::NeedPoint)
             }
             Step::Twist => {
@@ -521,6 +536,27 @@ impl crate::command::DynamicInput for HelixCommand {
             | Step::TurnHeight => DynField::Distance,
             Step::Turns | Step::Twist => DynField::Scalar,
         }
+    }
+
+    /// The radii and the height are measured from the centre, not from the point that gave the
+    /// value before.
+    fn dyn_spec(&self) -> Option<DynSpec> {
+        let role = match self.step {
+            Step::BaseRadius | Step::TopRadius => DynRole::Radius,
+            Step::BaseDiameter | Step::TopDiameter | Step::Final => DynRole::Distance,
+            _ => return None,
+        };
+        Some(DynSpec {
+            anchor: DynAnchor::Point(self.center),
+            fields: vec![DynFieldSpec::new(role)],
+            guide: DynGuide::Radius,
+            ref_point: None,
+        })
+    }
+
+    /// A typed radius or height is the value itself, wherever the cursor is.
+    fn dyn_commit_as_text(&self) -> bool {
+        matches!(self.step, Step::BaseRadius | Step::TopRadius | Step::Final)
     }
 }
 

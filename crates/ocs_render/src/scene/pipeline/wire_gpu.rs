@@ -586,7 +586,7 @@ pub fn block_const_bind_group_layout(
 /// finite segment). Pulled out so both the single-wire and batched paths share
 /// the same emission logic, and so the batched path can `par_iter` across
 /// wires on cold open.
-fn pack_color(color: [f32; 4]) -> [u8; 4] {
+pub(super) fn pack_color(color: [f32; 4]) -> [u8; 4] {
     [
         (color[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u8,
         (color[1].clamp(0.0, 1.0) * 255.0 + 0.5) as u8,
@@ -691,6 +691,11 @@ pub fn wire_distances(wire: &WireModel) -> WireDashes {
                 start = end + 1;
             }
         }
+        return WireDashes { dists, run_totals };
+    }
+    if explicit && total < 0.0 {
+        // Part of a closed path of that length.
+        run_totals.fill(total);
         return WireDashes { dists, run_totals };
     }
     if total <= 1e-6 {
@@ -1147,7 +1152,7 @@ pub(crate) fn append_wire_segments(
     append_wire_native(instances, wire, wire_id, wire.color, 0.0)
 }
 
-fn append_wire_native(
+pub(super) fn append_wire_native(
     instances: &mut Vec<WireInstance>,
     wire: &WireModel,
     wire_id: u32,

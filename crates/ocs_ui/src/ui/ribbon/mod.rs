@@ -52,12 +52,14 @@ mod layout;
 mod locate;
 mod minimize;
 mod panel_frame;
+mod preview;
 pub mod qat;
 mod ribbon_menu;
 mod search;
 mod stretch_column;
 pub mod hatch_tab;
 pub mod image_tab;
+pub mod layout_tab;
 pub mod text_editor;
 mod wheel;
 use crate::t;
@@ -583,6 +585,8 @@ pub struct Ribbon {
     /// The tab shown before the Image tab opened, while only raster images
     /// are selected.
     image_open: Option<usize>,
+    /// The tab shown before the Layout tab opened, while a layout is current.
+    layout_open: Option<usize>,
     /// Plugin tabs (API v27) shown only while the selection matches them.
     plugin_contextual: rustc_hash::FxHashSet<&'static str>,
     /// The tabs that come with OCS the current workspace shows, when it
@@ -706,7 +710,7 @@ impl Ribbon {
 
     /// The ribbon with the tabs that come with OCS only.
     pub fn new() -> Self {
-        Self::with_modules(crate::modules::registry::all_modules())
+        Self::with_modules(Vec::new())
     }
 
     /// The ribbon with the tabs of `main.cui`, then `modules`: the ones the
@@ -824,6 +828,7 @@ impl Ribbon {
             text_editor_open: None,
             hatch_open: None,
             image_open: None,
+            layout_open: None,
             plugin_contextual: Default::default(),
             plugin_context_on: Default::default(),
             plugin_context_prev: None,
@@ -969,10 +974,14 @@ impl Ribbon {
         self.wheel = wheel::WheelState::default();
     }
 
+    /// Play a command's preview in its tooltip, or show the text only.
+    pub fn set_animated_tips(&mut self, on: bool) {
+        self.layout.animated_tips = on;
+    }
+
     /// Whether module `index` (with id `id`) has a tab on the tab row.
-    /// The Layout module has none: its tools live in the side toolbar.
     fn tab_shows(&self, index: usize, id: &str) -> bool {
-        id != "layout" && !self.contextual_off(id) && !self.tab_hidden(index)
+        !self.contextual_off(id) && !self.tab_hidden(index)
     }
 
     /// Whether tab `index` is left out of the tab row because the user hid
@@ -980,7 +989,7 @@ impl Ribbon {
     fn tab_hidden(&self, index: usize) -> bool {
         index != self.active
             && self.modules.get(index).is_some_and(|module| {
-                !matches!(module.id(), "layout" | "block_editor") && self.left_out(module.id())
+                module.id() != "block_editor" && self.left_out(module.id())
             })
     }
 
@@ -1027,7 +1036,7 @@ impl Ribbon {
         }
         if let Some(index) = self.modules.iter().position(|module| {
             !hidden(module.as_ref())
-                && !matches!(module.id(), "layout" | "block_editor")
+                && module.id() != "block_editor"
                 && !self.is_contextual(module.id())
         }) {
             self.active = index;
@@ -1133,6 +1142,7 @@ impl Ribbon {
             ContextRule::BlockEdit => Some(&mut self.block_editing),
             ContextRule::HatchEdit => Some(&mut self.hatch_open),
             ContextRule::ImageSelect => Some(&mut self.image_open),
+            ContextRule::LayoutOpen => Some(&mut self.layout_open),
             ContextRule::Other(_) => None,
         }
     }
@@ -1194,6 +1204,7 @@ impl Ribbon {
             ContextRule::BlockEdit => self.block_editing.is_some(),
             ContextRule::HatchEdit => self.hatch_open.is_some(),
             ContextRule::ImageSelect => self.image_open.is_some(),
+            ContextRule::LayoutOpen => self.layout_open.is_some(),
             ContextRule::Other(_) => false,
         }
     }
@@ -1225,6 +1236,77 @@ impl Ribbon {
             return alias.to_string();
         }
         user_tabs::shipped_module(alias).unwrap_or_else(|| user_panel::tab_module_id(alias))
+    }
+
+    /// Whether the Layout tab's panels are in view: the tab is the current one
+    /// and the ribbon is not minimized.
+    pub fn layout_panels_shown(&self) -> bool {
+        self.layout_open.is_some()
+            && self.layout.minimize == RibbonMinimize::Off
+            && self
+                .modules
+                .get(self.active)
+                .is_some_and(|module| self.in_context(&ContextRule::LayoutOpen, module.id()))
+    }
+
+    /// Show the Layout tab while a layout is current, and return to the
+    /// previous tab when the drawing goes back to Model.
+    pub fn set_layout_context(&mut self, in_layout: bool) {
+        let own: Vec<usize> = (0..self.modules.len())
+            .filter(|&at| self.in_context(&ContextRule::LayoutOpen, self.modules[at].id()))
+            .collect();
+        let Some(&index) = own.first() else {
+            return;
+        };
+        match (in_layout, self.layout_open) {
+            (true, None) => {
+                // Another contextual tab may be gone by the time this one
+                // closes: the tab it opened over is the one to return to.
+                let lasts = |tab: &usize| {
+                    self.modules.get(*tab).is_some_and(|m| !self.is_contextual(m.id()))
+                };
+                let previous = [
+                    Some(self.active),
+                    self.image_open,
+                    self.hatch_open,
+                    self.text_editor_open,
+                    self.table_cell_open,
+                    self.block_editing,
+                    self.plugin_context_prev,
+                ]
+                .into_iter()
+                .flatten()
+                .find(lasts)
+                .unwrap_or(0);
+                self.layout_open = Some(previous);
+                // A tab the user hid is not brought forward.
+                if !self.layout.hidden_tabs.contains(self.modules[index].id()) {
+                    self.active = index;
+                }
+            }
+            (false, Some(previous)) => {
+                self.layout_open = None;
+                let previous = previous.min(self.modules.len().saturating_sub(1));
+                // A tab opened over this one no longer returns to it.
+                for back in [
+                    &mut self.image_open,
+                    &mut self.hatch_open,
+                    &mut self.text_editor_open,
+                    &mut self.table_cell_open,
+                    &mut self.block_editing,
+                    &mut self.block_testing,
+                    &mut self.plugin_context_prev,
+                ] {
+                    if back.is_some_and(|tab| own.contains(&tab)) {
+                        *back = Some(previous);
+                    }
+                }
+                if own.contains(&self.active) {
+                    self.active = previous;
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Whether the Text Editor tab is on show (the in-place editor then
@@ -1765,25 +1847,6 @@ impl Ribbon {
         }
     }
 
-    /// Returns the index of the Layout module in the modules list. Kept as a
-    /// routing helper for when the currently suppressed Layout ribbon tab is
-    /// enabled; it has no effect while that module is absent from the tabs.
-    #[allow(dead_code)]
-    pub fn layout_module_index(&self) -> Option<usize> {
-        self.modules.iter().position(|m| m.id() == "layout")
-    }
-
-    /// Returns true if the currently active tab is the Layout module. The
-    /// predicate remains useful to the future Layout tab, which is currently
-    /// suppressed by the view layer.
-    #[allow(dead_code)]
-    pub fn active_is_layout(&self) -> bool {
-        self.modules
-            .get(self.active)
-            .map(|m| m.id() == "layout")
-            .unwrap_or(false)
-    }
-
     pub fn select_dropdown_item(&mut self, dropdown_id: &'static str, cmd: &'static str) {
         // A split button of the user's that does not follow keeps its face,
         // and so does a list whose style manager at its foot was picked: it
@@ -1822,6 +1885,7 @@ impl Ribbon {
         show_block_palette: bool,
         visibility: Option<crate::ui::window::block_visibility::RibbonContext>,
     ) -> Element<'a, Message> {
+        preview::set_enabled(self.layout.animated_tips);
         // ── Quick Access Toolbar, one flow ───────────────────────────────
         // Below the ribbon it has a row of its own, except while the ribbon
         // is closed, when it comes back to the top row. Before the tabs it
@@ -2009,7 +2073,7 @@ impl Ribbon {
         // Without the menu row the search box ends the tab row.
         if own_ends {
             tab_row = tab_row.push(
-                PosReport::new(TAB_ROW_SEARCH_ID, self.search_box())
+                PosReport::new(TAB_ROW_SEARCH_ID, self.search_and_settings())
                     .report_width(span.after(), TAB_ROW_GAP + TAB_BAR_PAD_RIGHT),
             );
         }
@@ -2100,7 +2164,18 @@ impl Ribbon {
         )))
     }
 
-    /// The menu row with the search box at its right end.
+    /// The search box and the Interface Settings button after it, as they
+    /// stand in the title bar, for a window whose title bar the app does not
+    /// draw (a tiling desktop, the web).
+    fn search_and_settings(&self) -> Element<'_, Message> {
+        row![self.search_box(), self.interface_settings_button()]
+            .spacing(search::SETTINGS_GAP)
+            .align_y(iced::Center)
+            .into()
+    }
+
+    /// The menu row with the search box and the Interface Settings button at
+    /// its right end.
     pub fn with_search_box<'a>(&'a self, menu_row: Element<'a, Message>) -> Element<'a, Message> {
         // The box sits in the menu row now, also when the app shows that row
         // without the ribbon's own view.
@@ -2108,7 +2183,7 @@ impl Ribbon {
         container(
             row![
                 container(menu_row).width(Fill),
-                container(self.search_box()).padding([0, 6]),
+                container(self.search_and_settings()).padding([0, 6]),
             ]
             .align_y(iced::Center),
         )
@@ -3292,6 +3367,19 @@ fn dropdown_list<'a>(
         })
         .width(Fill)
         .padding(DD_PAD);
+        // An item says its name itself; one with a preview shows it beside
+        // the list, under its full tooltip.
+        let item: Element<Message> = if preview::plays(cmd) {
+            preview::tooltip(
+                item,
+                widgets::tool_tip_text(&translated, cmd),
+                cmd,
+                crate::ui::kit::TipPosition::Right,
+                metrics::TIP_GAP,
+            )
+        } else {
+            item.into()
+        };
         let anchored = keytips::anchor_with(|| keytips::item_anchor(dd_id, cmd), item);
         if let Some(msg) = msg {
             if is_current && initial_selected.is_none() {
@@ -3647,6 +3735,7 @@ pub enum RibbonMsg {
     CenteredChanged(bool),
     /// Options: the mouse wheel over the ribbon steps through its tabs.
     WheelTabsChanged(bool),
+    AnimatedTipsChanged(bool),
     /// Select a ribbon module tab by index.
     SelectTab(usize),
     /// The mouse wheel turned over the ribbon: step through its tabs.

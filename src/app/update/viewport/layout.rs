@@ -11,8 +11,9 @@ impl OpenCADStudio {
         }
         let task = self.on_layout_switch_inner(name, false, true);
         // Drawing views follow the model when their layout opens (VIEWUPDATEAUTO).
-        self.auto_update_drawing_views();
-        task
+        let update = self.auto_update_drawing_views();
+        self.auto_update_keynote_legends();
+        Task::batch([task, update])
     }
 
     /// Automation activation changes only view state. Interactive first-open
@@ -251,6 +252,12 @@ impl OpenCADStudio {
         }) {
             self.command_line
                 .push_error(crate::tf!("\"{}\" name already in use", name).as_ref());
+            return Task::none();
+        }
+        if let Some(Err(why)) = name.as_deref().map(|name| {
+            crate::app::symbol_names::validated_symbol_name(name, "a layout name")
+        }) {
+            self.command_line.push_error(&format!("LAYOUT: {why}."));
             return Task::none();
         }
         let cancel_task = self.cancel_active_command_for_space_change();
@@ -592,6 +599,7 @@ impl OpenCADStudio {
             // Nothing placed yet — the grip simply stays hot.
             return Task::none();
         }
+        self.grip_edit.grip_held = false;
         self.flush_rigid_grip_drag();
         // A typed `<angle` holds for this placement only.
         self.keys.angle_override = None;
@@ -653,6 +661,7 @@ impl OpenCADStudio {
         let dirty_before = self.grip_edit.grip_dirty_before.take().unwrap_or(self.tabs[i].dirty);
         if !handles.is_empty() {
             self.grip_edit.grip_reference_wires.clear();
+            self.grip_edit.grip_snap_cache = None;
             self.grip_edit.grip_text_verts = Vec::new();
             self.grip_edit.grip_text_slide = false;
             self.grip_edit.grip_rigid_translate = false;
@@ -800,6 +809,7 @@ impl OpenCADStudio {
         self.grip_edit.grip_dirty_before = None;
         self.grip_edit.grip_add_provisional = None;
         self.grip_edit.grip_reference_wires.clear();
+        self.grip_edit.grip_snap_cache = None;
         self.grip_edit.grip_text_verts = Vec::new();
         self.grip_edit.grip_text_slide = false;
         self.grip_edit.grip_rigid_translate = false;

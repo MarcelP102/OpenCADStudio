@@ -57,7 +57,14 @@ impl OpenCADStudio {
             Some(K::SurfaceElevations) => crate::t!("Elevation Colors").into_owned(),
             Some(K::ShrinkWrap) => crate::t!("Shrink Wrap").into_owned(),
             Some(K::SurfaceOffset) => crate::t!("Offset Surface").into_owned(),
+            Some(K::CutFillMap) => crate::t!("Cut/Fill Map").into_owned(),
+            Some(K::ChangeElevation) => crate::t!("Change Elevation").into_owned(),
+            Some(K::CorridorProperties) => crate::t!("Corridor Properties").into_owned(),
+            Some(K::CorridorSection) => crate::t!("Corridor Section").into_owned(),
+            Some(K::SectionVolumes) => crate::t!("Section Volumes").into_owned(),
             Some(K::ConformString) => crate::t!("String Conformance").into_owned(),
+            Some(K::ExtendGrade) => crate::t!("Extend Grade").into_owned(),
+            Some(K::AlignmentReport) => crate::t!("Alignment Report").into_owned(),
             Some(K::ConformDrainage) => crate::t!("Drainage Conformance").into_owned(),
             Some(K::McExport) => crate::t!("Machine Control Export").into_owned(),
             Some(K::ConformPoint) => crate::t!("Point Conformance").into_owned(),
@@ -356,6 +363,25 @@ impl OpenCADStudio {
         })
     }
 
+    /// What Enter does in dialog `kind`: the message of its default button, as
+    /// the dialog shows it now.
+    pub(in crate::app) fn dialog_enter_answer(
+        &self,
+        kind: super::super::ModalKind,
+    ) -> Option<Message> {
+        crate::ui::style::form::enter_answer(|| self.modal_content_for(kind, iced::Vector::ZERO))
+    }
+
+    /// What Escape sends in dialog `kind`: the cancel of the question or
+    /// short form open in it (`form::on_escape_first`), as the dialog shows
+    /// it now. `None`: Escape closes the dialog.
+    pub(in crate::app) fn dialog_escape_answer(
+        &self,
+        kind: super::super::ModalKind,
+    ) -> Option<Message> {
+        crate::ui::style::form::escape_answer(|| self.modal_content_for(kind, iced::Vector::ZERO))
+    }
+
     /// Dialog `kind`'s content, `ex` past its natural size: the active modal,
     /// an open tool's frame, or a window of its own.
     pub(crate) fn modal_content_for<'s>(
@@ -458,6 +484,9 @@ impl OpenCADStudio {
                             backup_on_save: self.prefs.backup_on_save,
                             check_missing_fonts: self.prefs.check_missing_fonts,
                             check_updates_at_startup: self.prefs.check_updates_at_startup,
+                            install_updates_automatically: self
+                                .prefs
+                                .install_updates_automatically,
                             app_menu_recent: self.prefs.app_menu_recent,
                             start_recent: self.prefs.start_recent,
                             start_recent_centre: self.prefs.start_recent_centre,
@@ -471,6 +500,7 @@ impl OpenCADStudio {
                             xref_fade: self.ribbon.xref_fade,
                             autocomplete: self.prefs.autocomplete,
                             command_descriptions: self.prefs.command_descriptions,
+                            command_line_follow_active_tab: self.prefs.command_line_follow_active_tab,
                             command_line_opacity: self.command_line.opacity_percent(),
                             command_line_font: self.command_line.font_family().to_owned(),
                             command_line_font_size: self.command_line.font_size(),
@@ -481,6 +511,7 @@ impl OpenCADStudio {
                             show_status_bar: !self.prefs.status_bar_hidden,
                             ribbon_centered: self.ribbon.layout().centered,
                             ribbon_wheel_tabs: self.ribbon.layout().wheel_switches_tabs,
+                            animated_tips: self.ribbon.layout().animated_tips,
                             hatch_associative: self.prefs.hatch_associative,
                             insunits_def_source: self.prefs.insunits_def_source,
                             insunits_def_target: self.prefs.insunits_def_target,
@@ -673,9 +704,37 @@ impl OpenCADStudio {
                     crate::ui::window::composite_surface::view_window(state, flow)
                 })
             }
+            super::super::ModalKind::CutFillMap => {
+                let state = self.dialogs.cutfill_map_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::cutfill_map::view_window(state, flow))
+            }
             super::super::ModalKind::SurfaceOffset => {
                 let state = self.dialogs.surface_offset_dialog.as_ref()?;
                 automatic_flow(ex, |flow| crate::ui::window::surface_offset::view_window(state, flow))
+            }
+            super::super::ModalKind::ExtendGrade => {
+                let state = self.dialogs.extend_grade_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::extend_grade::view_window(state, flow))
+            }
+            super::super::ModalKind::AlignmentReport => {
+                let state = self.dialogs.alignment_report_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::alignment_report::view_window(state, flow))
+            }
+            super::super::ModalKind::ChangeElevation => {
+                let state = self.dialogs.change_elevation_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::change_elevation::view_window(state, flow))
+            }
+            super::super::ModalKind::CorridorProperties => {
+                let state = self.dialogs.corridor_properties_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::corridor_properties::view_window(state, flow))
+            }
+            super::super::ModalKind::CorridorSection => {
+                let state = self.dialogs.corridor_section_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::corridor_section::view_window(state, flow))
+            }
+            super::super::ModalKind::SectionVolumes => {
+                let state = self.dialogs.section_volumes_dialog.as_ref()?;
+                automatic_flow(ex, |flow| crate::ui::window::section_volumes::view_window(state, flow))
             }
             super::super::ModalKind::ConformString => {
                 let state = self.dialogs.conform_string_dialog.as_ref()?;
@@ -2346,9 +2405,16 @@ impl OpenCADStudio {
                     )
                 })
             }
-            super::super::ModalKind::SaveDialog => automatic_flow(ex, |flow| {
-                save_as_dialog_window(&self.save_dialog.save_dialog_filename, &self.save_dialog.save_dialog_format, flow)
-            }),
+            super::super::ModalKind::SaveDialog => {
+                crate::ui::modal::intrinsic_with_min(
+                    save_as_dialog_window(&self.save_dialog, true),
+                    save_as_dialog_window(&self.save_dialog, false),
+                    iced::Size::new(414.0, 480.0),
+                    ex,
+                    // Allow the format and version menus to open inside the dialog.
+                    iced::Size::new(414.0, 142.0),
+                )
+            }
             super::super::ModalKind::ServerPrompt => {
                 let (subject, servers) = self.server_prompt.asked()?;
                 let name = self.server_subject_name(subject)?;
@@ -2755,83 +2821,193 @@ fn dialog_muted_text_style(theme: &Theme) -> iced::widget::text::Style {
     }
 }
 
-/// Compact Save-As options dialog: pick the format/version and a default file
-/// name. The destination folder and overwrite confirmation come from the
-/// native OS save dialog (native) or the browser download (web) that follows.
-fn save_as_dialog_window<'a>(
-    filename: &'a str,
-    format: &'a str,
-    sizing: crate::ui::modal::ModalSizing,
-) -> Element<'a, Message> {
-    let options = crate::io::save_format_options();
-    let sel_fmt = options.iter().find(|s| *s == format).cloned();
-    let field_width = if matches!(sizing.width, iced::Length::Fill) {
-        Fill
+fn save_disclosure(expanded: bool) -> Element<'static, Message> {
+    use iced::widget::svg;
+    // The chevron is centred geometrically, independent of the UI font baseline.
+    let icon: &'static [u8] = if expanded {
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 10.5 8 5.5 13 10.5" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
     } else {
-        iced::Length::Fixed(160.0)
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 5.5 8 10.5 13 5.5" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>"#
     };
+    svg(svg::Handle::from_memory(icon)).width(16).height(16)
+        .style(|theme: &Theme, _| svg::Style { color: Some(theme.palette().background.base.text) })
+        .into()
+}
 
-    let mut items: Vec<Element<'a, Message>> = Vec::new();
-    items.push(text(t!("Save Drawing As")).size(14).into());
-    items.push(Space::new().height(12).into());
-
-    // Web has no native file dialog, so the file name is typed here. On native
-    // the OS save dialog collects the name, so this field is omitted.
+/// The native picker owns the file name. Keep the footer out of both
+/// scroll regions, including on screens smaller than the preferred size.
+fn save_as_dialog_window(
+    state: &crate::app::SaveDialogState,
+    measuring: bool,
+) -> Element<'_, Message> {
+    use crate::ui::style::form::{dialog_button_styled_opt, labeled_pick_list};
+    const IFCCAD_LABEL: &str = "IFCCAD (.ifccad)";
+    let storage = state.ifccad_storage;
+    let preview = &state.preview;
+    let kind = match crate::io::parse_save_format(&state.save_dialog_format).0 {
+        "ifccad" => IFCCAD_LABEL,
+        "dxf" => "DXF",
+        "dwt" => "DWT",
+        _ => "DWG",
+    };
+    let year = &state.cad_version;
+    let mut items: Vec<Element<'_, Message>> = Vec::new();
     #[cfg(target_arch = "wasm32")]
     {
         items.push(crate::ui::style::form::labeled_field(
-            t!("File name:"),
-            filename,
-            |v0| Message::Save(SaveMsg::DialogFilenameChanged(v0)),
-            field_width,
+            t!("File name:"), &state.save_dialog_filename,
+            |name| Message::Save(SaveMsg::DialogFilenameChanged(name)), Fill,
         ));
         items.push(Space::new().height(8).into());
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = filename;
-
-    items.push(crate::ui::style::form::labeled_pick_list(
-        t!("Format:"),
-        options,
-        sel_fmt,
-        |v0| Message::Save(SaveMsg::DialogFormatChanged(v0)),
-        field_width,
+    items.push(labeled_pick_list(
+        t!("Format:"), vec!["DWG", "DXF", "DWT", IFCCAD_LABEL], Some(kind),
+        move |name| Message::Save(SaveMsg::DialogFormatChanged(match name {
+            IFCCAD_LABEL => "IFCCAD".to_owned(),
+            "DWT" => "DWT 2018".to_owned(),
+            _ => format!("{name} {year}"),
+        })),
+        Fill,
     ));
-    items.push(Space::new().height(16).into());
-    if crate::io::parse_save_format(format).0 == "ifccad" {
-        items.push(
-            text(crate::tr!("ifccad-ui", "alpha-note"))
-                .size(11)
-                .style(dialog_muted_text_style)
-                .into(),
-        );
-        items.push(Space::new().height(12).into());
+    if matches!(kind, "DWG" | "DXF") {
+        items.push(Space::new().height(10).into());
+        let versions: Vec<String> = crate::app::SaveDialogState::versions(kind)
+            .map(str::to_owned).collect();
+        // Keep four full rows in the client area on desktop. Use the same
+        // pick list, line height and padding as the format selector.
+        let line = iced::advanced::text::LineHeight::default().to_absolute(iced::Pixels(12.0));
+        let list = crate::ui::dropdown_list::pick_list(Some(year.clone()), versions, |v: &String| v.clone())
+            .on_select(move |v| Message::Save(SaveMsg::DialogFormatChanged(format!("{kind} {v}"))))
+            .text_size(12)
+            .padding([3, 6])
+            .menu_height(4.0 * (line.0 + 6.0))
+            .width(Fill);
+        items.push(row![
+            text(t!("Version")).size(11).width(crate::ui::style::form::LABEL_WIDTH)
+                .style(dialog_muted_text_style),
+            list,
+        ].spacing(8).align_y(iced::Center).into());
     }
-    items.push(
-        row![
-            Space::new().width(Fit),
-            dialog_button(
-                t!("Save as..."),
-                Message::Save(SaveMsg::DialogConfirm),
-                button::primary
+    if kind == IFCCAD_LABEL {
+        use crate::ui::style::form::{form_radio, LABEL_WIDTH};
+        let binary = storage.encoding == document::ifccad::IfccadEncoding::Cbor;
+        let change = |value| Message::Save(SaveMsg::DialogIfccadCbor(value));
+        items.push(Space::new().height(12).into());
+        items.push(
+            row![
+                text(crate::tr!("ifccad-ui", "encoding"))
+                    .size(11)
+                    .width(LABEL_WIDTH)
+                    .style(dialog_muted_text_style),
+                Space::new().width(8),
+                form_radio("CBOR", true, Some(binary), change),
+                Space::new().width(19),
+                form_radio("JSON", false, Some(binary), change),
+            ]
+            .align_y(iced::Center)
+            .into(),
+        );
+        items.push(Space::new().height(11).into());
+        items.push(
+            row![
+                Space::new().width(LABEL_WIDTH + 8.0),
+                iced::widget::checkbox(storage.compressed)
+                    .label(crate::tr!("ifccad-ui", "compress"))
+                    .size(16)
+                    .spacing(6)
+                    .text_size(11)
+                    .on_toggle(|v| Message::Save(SaveMsg::DialogIfccadCompression(v))),
+            ]
+            .into(),
+        );
+
+        items.push(Space::new().height(12).into());
+        items.push(row![
+            crate::ui::icons::themed_primary(crate::ui::icons::INFO, 14.0),
+            text(crate::tr!("ifccad-ui", "alpha-note"))
+                .size(12).width(Fill).wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+        ].spacing(8).into());
+    }
+    if preview.pending || preview.error.is_some() || !preview.losses.is_empty() {
+        items.push(Space::new().height(14).into());
+    }
+    if let Some(error) = &preview.error {
+        items.push(text(error.as_str()).size(12).style(|theme: &Theme| iced::widget::text::Style {
+            color: Some(theme.palette().danger.base.color),
+        }).wrapping(iced::widget::text::Wrapping::WordOrGlyph).into());
+    } else if preview.pending {
+        items.push(text(crate::tr!("ifccad-ui", "checking")).size(12)
+            .style(dialog_muted_text_style).into());
+    } else if !preview.losses.is_empty() {
+        let count = preview.losses.len();
+        let summary = column![
+            text(crate::tr!("ifccad-ui", "warnings", count = count.to_string())).size(13)
+                .style(|theme: &Theme| iced::widget::text::Style {
+                    color: Some(theme.palette().warning.base.color),
+                }),
+            text(crate::tr!("ifccad-ui", "impact")).size(12),
+        ].spacing(3).width(Fill);
+        let toggle = button(row![
+            crate::ui::icons::themed_warning(crate::ui::icons::WARNING, 16.0),
+            summary,
+            save_disclosure(preview.expanded),
+        ].spacing(9).align_y(iced::Center))
+            .padding([9, 12])
+            .width(Fill)
+            .style(|theme: &Theme, status| {
+                let mut style = button::text(theme, status);
+                let warn = theme.palette().warning.base.color;
+                style.background = Some(Background::Color(warn.scale_alpha(
+                    if matches!(status, button::Status::Hovered) { 0.16 } else { 0.07 },
+                )));
+                style.border = iced::Border {
+                    color: warn.scale_alpha(0.65),
+                    width: 1.0,
+                    radius: 4.0.into(),
+                };
+                style.text_color = theme.palette().background.base.text;
+                style
+            })
+            .on_press(Message::Save(SaveMsg::DialogToggleWarnings));
+        items.push(toggle.into());
+        if let Some(source) = &preview.source_format {
+            items.push(button(text(format!("{} ({source})", t!("Save in source version"))).size(12))
+                .style(button::text)
+                .on_press(Message::Save(SaveMsg::DialogFormatChanged(source.clone()))).into());
+        }
+        if preview.expanded {
+            let lines = column(preview.losses.iter().map(|message| {
+                text(format!("• {message}")).size(12)
+                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph).into()
+            })).spacing(7).padding(iced::Padding { right: 14.0, bottom: 3.0, ..iced::Padding::ZERO });
+            items.push(Space::new().height(8).into());
+            items.push(iced::widget::scrollable(lines).width(Fill).height(Fit.max(138)).into());
+        }
+    }
+    let actions = row![
+        Space::new().width(Fill),
+        dialog_button_styled_opt(
+            t!("Save"),
+            crate::ui::style::form::on_enter_maybe(
+                (!preview.pending && preview.error.is_none())
+                    .then_some(Message::Save(SaveMsg::DialogConfirm)),
             ),
-            Space::new().width(8),
-            dialog_button(t!("Cancel"), Message::Save(SaveMsg::DialogCancel), button::secondary),
-        ]
-        .into(),
-    );
-
-    let body = column(items)
-        .spacing(0)
-        .width(sizing.width)
-        .height(sizing.height);
-
-    container(body)
+            button::primary,
+        ),
+        dialog_button(t!("Cancel"), Message::Save(SaveMsg::DialogCancel), button::secondary),
+    ].spacing(8);
+    // Fractional line heights can round the viewport down by a physical pixel.
+    // Leave slack in the measurement only, so a fitting form has no scrollbar.
+    let body = column(items).width(Fill).padding(iced::Padding {
+        right: 12.0, bottom: if measuring { 2.0 } else { 0.0 }, ..iced::Padding::ZERO
+    });
+    let height = if measuring { Fit } else { Fill };
+    container(column![
+        iced::widget::scrollable(body).width(Fill).height(height),
+        actions,
+    ].spacing(16).width(Fill).height(height))
         .style(dialog_body_style)
-        .padding([14, 16])
-        .width(sizing.width)
-        .height(sizing.height)
-        .into()
+        .padding([18, 22]).width(Fill).height(height).into()
 }
 
 fn unsaved_changes_dialog_window(
@@ -2875,11 +3051,11 @@ fn unsaved_changes_dialog_window(
                     } else {
                         format!("{} (S)", t!("Save")).into()
                     },
-                    if block_edit {
+                    crate::ui::style::form::on_enter(if block_edit {
                         Message::BlockEdit(BlockEditMsg::ChangesSave)
                     } else {
                         Message::UnsavedDialog(UnsavedDialogMsg::Save)
-                    },
+                    }),
                     crate::ui::style::form::accent_button
                 ),
                 iced::widget::Space::new().width(8),
@@ -2959,7 +3135,7 @@ fn autosave_restore_dialog_window(
         .push(iced::widget::Space::new().height(20));
     let mut buttons = row![dialog_button(
         t!("Restore"),
-        Message::Web(WebMsg::AutosaveRestore),
+        crate::ui::style::form::on_enter(Message::Web(WebMsg::AutosaveRestore)),
         button::primary
     )];
     // Only worth its width once there is a batch to take in one click.
@@ -3022,7 +3198,7 @@ fn file_in_use_dialog_window(
             row![
                 dialog_button(
                     t!("Retry"),
-                    Message::Save(SaveMsg::FileInUseRetry),
+                    crate::ui::style::form::on_enter(Message::Save(SaveMsg::FileInUseRetry)),
                     button::primary
                 ),
                 Space::new().width(8),
@@ -3147,7 +3323,7 @@ fn ifccad_alpha_dialog<'a>(
             Space::new().height(16),
             row![
                 dialog_button(
-                    t!("Save anyway"),
+                    t!("Save"),
                     Message::SaveWarning(SaveWarningMsg::IfccadAlphaProceed),
                     button::warning
                 ),
@@ -3198,7 +3374,7 @@ fn conversion_loss_dialog_window<'a>(
             iced::widget::Space::new().height(20),
             row![
                 dialog_button(
-                    t!("Save anyway"),
+                    t!("Save"),
                     Message::SaveWarning(SaveWarningMsg::ConversionLossProceed),
                     button::warning
                 ),
@@ -3237,11 +3413,13 @@ fn aec_drop_dialog_window(
             row![
                 dialog_button(
                     t!("Save in source version"),
-                    Message::SaveWarning(SaveWarningMsg::AecDropSameVersion),
+                    crate::ui::style::form::on_enter(Message::SaveWarning(
+                        SaveWarningMsg::AecDropSameVersion
+                    )),
                     button::primary
                 ),
                 iced::widget::Space::new().width(8),
-                dialog_button(t!("Save anyway"), Message::SaveWarning(SaveWarningMsg::AecDropProceed), button::warning),
+                dialog_button(t!("Save"), Message::SaveWarning(SaveWarningMsg::AecDropProceed), button::warning),
                 iced::widget::Space::new().width(8),
                 dialog_button(t!("Back"), Message::SaveWarning(SaveWarningMsg::AecDropBack), button::secondary),
             ],
@@ -3349,7 +3527,11 @@ fn gpu_warning_window(
             body,
             Space::new().height(20),
             row![
-                dialog_button(t!("OK"), Message::CloseModal, button::primary),
+                dialog_button(
+                    t!("OK"),
+                    crate::ui::style::form::on_enter(Message::CloseModal),
+                    button::primary
+                ),
                 Space::new().width(8),
                 dialog_button(
                     crate::tr!("gpu", "silence"),

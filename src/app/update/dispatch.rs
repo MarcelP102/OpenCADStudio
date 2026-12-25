@@ -145,6 +145,7 @@ impl OpenCADStudio {
             Message::QuickProfile(message) => self.on_quick_profile(message),
             Message::SurfaceExplorer(message) => self.on_surface_explorer(message),
             Message::NamedSelections(message) => self.on_named_selections(message),
+            Message::Keynotes(message) => self.on_keynotes(message),
             Message::BricscadVisibility(message) => self.on_bricscad_visibility(message),
             Message::FilesPalette(message) => self.on_files_palette(message),
             Message::Laywalk(message) => self.on_layer_walk(message),
@@ -676,7 +677,14 @@ impl OpenCADStudio {
             Message::SurfaceElevations(msg) => self.update_surface_elevations(msg),
             Message::ShrinkWrap(msg) => self.update_shrink_wrap(msg),
             Message::SurfaceOffset(msg) => self.update_surface_offset(msg),
+            Message::CutFillMap(msg) => self.update_cutfill_map(msg),
+            Message::ChangeElevation(msg) => self.update_change_elevation(msg),
+            Message::CorridorProperties(msg) => self.update_corridor_properties(msg),
+            Message::CorridorSection(msg) => self.update_corridor_section(msg),
+            Message::SectionVolumes(msg) => self.update_section_volumes(msg),
             Message::ConformString(msg) => self.update_conform_string(msg),
+            Message::ExtendGrade(msg) => self.update_extend_grade(msg),
+            Message::AlignmentReport(msg) => self.update_alignment_report(msg),
             Message::ConformDrainage(msg) => self.update_conform_drainage(msg),
             Message::McExport(msg) => self.update_mc_export(msg),
             Message::ConformPoint(msg) => self.update_conform_point(msg),
@@ -825,6 +833,10 @@ impl OpenCADStudio {
                         ));
                         return Task::none();
                     }
+                }
+                // EXTENDGRADE's plan preview goes with its panel.
+                if self.active_modal == Some(super::super::ModalKind::ExtendGrade) {
+                    self.extend_grade_closed();
                 }
                 if self.active_modal == Some(super::super::ModalKind::BlockLookup) {
                     self.block_dialogs.block_lookup = None;

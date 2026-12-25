@@ -2,7 +2,7 @@
 
 #![allow(unused_imports)]
 use super::util::*;
-use super::{format_size, VIEWCUBE_HIT_SIZE};
+use super::format_size;
 use crate::app::helpers::{
     axis_lock_apply, axis_lock_capture, drafting_axes, drafting_constrain, parse_coord,
     polar_constrain_if_near, ucs_rotate_vec, ucs_to_wcs, ucs_z_axis, CoordKind,
@@ -15,7 +15,7 @@ use crate::scene::pick::grip::{
 };
 use crate::snap::wire_source::ChainedWireSource;
 use crate::scene::{
-    self, hover_id, CubeRegion, Scene, VIEWCUBE_DRAW_PX, VIEWCUBE_PAD, VIEWCUBE_PX,
+    self, hover_id, CubeRegion, Scene, VIEWCUBE_PAD, VIEWCUBE_PX, VIEWCUBE_REGION_PX,
 };
 use crate::ui::PropertiesPanel;
 use document::types::Color as AcadColor;
@@ -135,6 +135,8 @@ fn selection_click_position(
     }
 }
 
+#[cfg(test)]
+mod compass_click_tests;
 #[cfg(test)]
 mod selection_gesture_priority_tests;
 
@@ -503,6 +505,9 @@ mod entity_activated_tests;
 mod scroll_intent_tests;
 
 #[cfg(test)]
+mod style_depth_range_tests;
+
+#[cfg(test)]
 mod rapid_drawing_tests;
 
 #[cfg(test)]
@@ -522,6 +527,9 @@ mod selection_preview_tests;
 
 #[cfg(test)]
 mod selection_cycle_hover_tests;
+
+#[cfg(test)]
+mod selection_cycle_vertex_tests;
 
 #[cfg(test)]
 mod behind_eye_snap_tests;
@@ -571,6 +579,8 @@ mod grip_mtp_tests;
 
 #[cfg(test)]
 mod grip_perpendicular_tests;
+#[cfg(test)]
+mod grip_click_hold_tests;
 
 #[cfg(test)]
 mod grip_typed_point_tests;

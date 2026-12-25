@@ -2,7 +2,7 @@
 //! dictionaries, a copied dimension's own `*D` block and right-reading text
 //! after a mirror. The scene adds its drawn models on top.
 
-use document::{EntityType, Handle};
+use document::{Document, EntityType, Handle};
 use document::entities::{Block, BlockEnd};
 use crate::copy_fixups::remap_copied_reactors;
 use crate::entities::transform::EntityTransform;
@@ -763,6 +763,16 @@ impl Session {
                         }
                     }
                 }
+                // A property set: its values stay, `property_sets::adopt_copies`
+                // gives it its object once the copy lists it.
+                document::objects::ObjectType::Arch(record) => {
+                    record.handle = new_h;
+                    record.owner = rewrite(record.owner);
+                    record.xdictionary_handle = record.xdictionary_handle.map(rewrite);
+                    for r in &mut record.reactors {
+                        *r = rewrite(*r);
+                    }
+                }
                 _ => {}
             }
             clones.push((new_h, obj));
@@ -896,6 +906,33 @@ pub struct CopiedRecords {
     pub handle_map: rustc_hash::FxHashMap<Handle, Handle>,
 }
 
+/// What `document` draws an entity by, lowest first: its place in a
+/// draw-order table, else its handle.
+fn drawing_order(document: &Document) -> impl Fn(Handle) -> u64 {
+    let moved: rustc_hash::FxHashMap<u64, u64> = document
+        .objects
+        .values()
+        .filter_map(|obj| match obj {
+            document::objects::ObjectType::SortEntitiesTable(t) => Some(t),
+            _ => None,
+        })
+        .flat_map(|t| t.entries().map(|e| (e.entity_handle.value(), e.sort_handle.value())))
+        .collect();
+    move |handle| moved.get(&handle.value()).copied().unwrap_or(handle.value())
+}
+
+/// `handles` from the one drawn first to the one drawn last.
+pub fn in_drawing_order(document: &Document, handles: &[Handle]) -> Vec<Handle> {
+    let mut handles = handles.to_vec();
+    if handles.len() > 1 {
+        handles.sort_by_key({
+            let order = drawing_order(document);
+            move |&handle| order(handle)
+        });
+    }
+    handles
+}
+
 impl Session {
     /// COPY's document side: copy `sources` (already cleared as copyable)
     /// through `t` in their drawing order — records, extension dictionaries,
@@ -930,21 +967,9 @@ impl Session {
         // draw in — whatever was behind stays behind, whatever was in front
         // stays in front — or copying several overlapping objects reorders
         // them.
-        let overrides: std::collections::HashMap<u64, u64> = self
-            .document
-            .objects
-            .values()
-            .filter_map(|obj| match obj {
-                document::objects::ObjectType::SortEntitiesTable(t) => Some(t),
-                _ => None,
-            })
-            .filter(|t| !t.is_empty())
-            .flat_map(|t| t.entries().map(|e| (e.entity_handle.value(), e.sort_handle.value())))
-            .collect();
-        let effective_key =
-            |handle: Handle| overrides.get(&handle.value()).copied().unwrap_or(handle.value());
+        let order = drawing_order(&self.document);
         let mut clones = clones;
-        clones.sort_by_key(|(source, ..)| effective_key(*source));
+        clones.sort_by_key(|(source, ..)| order(*source));
         // MIRRTEXT also governs the copy path (default MIRROR keeps the source
         // and adds a mirrored copy): keep the copied text right-reading when the
         // header flag is off.
@@ -1194,6 +1219,7 @@ impl Session {
         // A tree cloned in one pass can hold refs to sibling copied entities;
         // only once every copy exists can those resolve.
         remap_copied_xdict_cross_refs(&mut self.document, &handle_map, &created_objects);
+        crate::entities::property_sets::adopt_copies(&mut self.document, handle_map.values().copied());
         CopiedRecords { copies, handle_map }
     }
 }

@@ -42,6 +42,8 @@ impl Scene {
         changes: Vec<(Handle, ChangeKind)>,
         full: bool,
     ) {
+        // Only a direct reversal of a layer hide can use its visible blocks.
+        self.caches.model_layer_restore.borrow_mut().take();
         let pending_categories = std::mem::take(&mut *self.tessellation.pending_removed_categories.borrow_mut());
         let removed_categories = if full {
             HashMap::default()
@@ -302,7 +304,9 @@ impl Scene {
         if cached_epoch == self.epochs.geometry_epoch {
             return true;
         }
-        if cached_epoch < self.tessellation.geometry_journal_floor.get() {
+        if cached_epoch < self.tessellation.geometry_journal_floor.get()
+            || !self.draw_depths_kept_since(cached_epoch)
+        {
             return false;
         }
         let ring = self.tessellation.geometry_deltas.borrow();
@@ -328,6 +332,15 @@ impl Scene {
             }
         }
         true
+    }
+
+    /// Whether every depth handed out at `last_epoch` still holds. Additions
+    /// that find no room left in the draw order move the depths of objects the
+    /// journal does not name, so a list that bakes them (images, fills, masks)
+    /// has to ask.
+    pub(super) fn draw_depths_kept_since(&self, last_epoch: u64) -> bool {
+        self.draw_depth_map();
+        last_epoch >= self.epochs.draw_depths_moved_epoch.get()
     }
 
     /// Whether the per-entity draw-order labels can be replayed since
@@ -499,15 +512,24 @@ impl Scene {
         changes
     }
 
-    /// Check changed entities and scan the document only when the hint is unknown.
-    pub fn associative_centers_possible(&self, changes: &[(Handle, ChangeKind)]) -> bool {
-        if changes.iter().any(|(handle, _)| {
+    /// Whether a changed entity carries a centre association; the hint then
+    /// says so from here on.
+    fn note_center_carriers(&self, changes: &[(Handle, ChangeKind)]) -> bool {
+        let any = changes.iter().any(|(handle, _)| {
             self.session.document.get_entity(*handle).is_some_and(|entity| {
                 crate::scene::centerline::entity_has_center_association(entity)
                     || crate::entities::centermark::entity_has_center_association(entity)
             })
-        }) {
+        });
+        if any {
             self.content_hints.has_associative_centers.set(Some(true));
+        }
+        any
+    }
+
+    /// Check changed entities and scan the document only when the hint is unknown.
+    pub fn associative_centers_possible(&self, changes: &[(Handle, ChangeKind)]) -> bool {
+        if self.note_center_carriers(changes) {
             return true;
         }
         if let Some(known) = self.content_hints.has_associative_centers.get() {
@@ -586,6 +608,31 @@ impl Scene {
         any
     }
 
+    /// The profile's display settings, as what is being gathered takes them.
+    /// The fades of locked layers (LAYLOCKFADECTL) and references
+    /// (XDWGFADECTL) are for the screen: a plot leaves them out.
+    pub(in crate::scene) fn display_options(&self) -> cache::block_cache::DisplayOptions {
+        let options = self.display_settings.display_options;
+        if self.tessellation.plotting.get() {
+            cache::block_cache::DisplayOptions { layer_lock: 0, xref: 0, ..options }
+        } else {
+            options
+        }
+    }
+
+    /// Until the returned guard goes, lines and texts are gathered for a plot
+    /// ([`Self::display_options`]).
+    pub(in crate::scene) fn plotting(&self) -> impl Drop + '_ {
+        struct Back<'a>(&'a std::cell::Cell<bool>, bool);
+        impl Drop for Back<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.1);
+            }
+        }
+        let plotting = &self.tessellation.plotting;
+        Back(plotting, plotting.replace(true))
+    }
+
     /// Whether wire sets must be kept per background: some colour in them
     /// depends on it past what the shaders resolve (`resolve_bg`) — a fade
     /// toward it (locked layers, references, REFEDIT, COUNT). Otherwise one
@@ -595,10 +642,10 @@ impl Scene {
     /// definition.
     pub fn sets_follow_background(&self) -> bool {
         let document = &self.session.document;
-        let options = self.display_settings.display_options;
+        let options = self.display_options();
         self.highlights.count_display.is_some()
             || self.session.visibility.refedit_keep.is_some()
-            || document.layers.iter().any(|layer| layer.is_locked())
+            || (options.layer_lock > 0 && document.layers.iter().any(|layer| layer.is_locked()))
             || (options.xref > 0
                 && document
                     .block_records
@@ -650,10 +697,13 @@ impl Scene {
     /// The background a cache key mixes in: none when the sets are shared
     /// across backgrounds (see [`Self::sets_follow_background`]).
     pub(crate) fn key_bg(&self, bg: [f32; 4]) -> [f32; 4] {
-        if self.sets_follow_background() {
-            bg
-        } else {
+        if !self.sets_follow_background() {
             [-1.0; 4]
+        } else if self.tessellation.plotting.get() {
+            // The screen's sets hold the fades a plot leaves out.
+            [bg[0], bg[1], bg[2], -1.0]
+        } else {
+            bg
         }
     }
 
@@ -743,6 +793,16 @@ impl Scene {
     /// text changed. Returns the number of hosts whose text changed and the
     /// number of fields the hosts hold.
     pub fn update_fields(&mut self, event: i32, hosts: Option<&[Handle]>) -> (usize, usize) {
+        // A regeneration also reads each reference's visibility state into
+        // the attribute fields that show it (#4965).
+        if event & 16 != 0 {
+            let shown = crate::scene::block_actions::instance::refresh_all_visibility_fields(
+                &mut self.session.document,
+            );
+            if !shown.is_empty() {
+                self.bump_text_hosts(&shown);
+            }
+        }
         let (changed, found) =
             crate::entities::field::update_fields(&mut self.session.document, event, hosts);
         if !changed.is_empty() {
@@ -1228,6 +1288,9 @@ impl Scene {
         {
             self.memos.associative_centerline_source_cache.borrow_mut().take();
             self.caches.associative_centermark_source_cache.borrow_mut().take();
+            // A paste that brings block definitions re-resolves nothing below,
+            // and a carrier in it still ends a known "no centre objects".
+            self.note_center_carriers(changes);
         }
         let bump_started = crate::perf::enabled().then(iced::time::Instant::now);
         let bump_mark = |stage: &str| {
@@ -1282,10 +1345,27 @@ impl Scene {
                     }
                     // A fresh picture adds block records and entities outside
                     // the table's entity delta; undo needs the full snapshot.
-                    if name.is_empty() || shared {
+                    let fresh = name.is_empty() || shared;
+                    if fresh {
                         self.session.poison_undo_recording();
                     }
+                    // The document makes and removes the lines and texts of
+                    // the picture itself. The open recording has to know them,
+                    // or undo takes the block away and leaves its members in
+                    // the drawing without an owner.
+                    let members = self
+                        .session
+                        .undo_recording
+                        .as_ref()
+                        .is_some_and(|recording| fresh || recording.structure_kept)
+                        .then(|| self.session.document.begin_entity_change_recording());
                     rebuilt |= self.session.document.refresh_table_block(*handle);
+                    if let Some(members) = members {
+                        self.session.document.end_entity_change_recording();
+                        for (member, before) in members.take_before_images() {
+                            self.session.record_undo_before(member, before);
+                        }
+                    }
                     rebuilt |= !crate::entities::field::refresh_table_formulas(
                         &mut self.session.document,
                         *handle,
@@ -1342,6 +1422,13 @@ impl Scene {
                 let refreshed = self.refresh_associative_center_marks(&changes);
                 Self::absorb_refreshed(&mut changes, &mut refreshed_handles, refreshed);
             }
+            // A wall joins its neighbours and is cut at its openings.
+            let handles: Vec<Handle> = changes.iter().map(|(handle, _)| *handle).collect();
+            let refreshed = crate::entities::arch::walls_redrawn(&self.session.document, &handles)
+                .into_iter()
+                .map(|handle| (handle, ChangeKind::Modified))
+                .collect();
+            Self::absorb_refreshed(&mut changes, &mut refreshed_handles, refreshed);
             bump_mark("before-dimensions");
             let refreshed = self.refresh_associative_dimensions(&changes);
             Self::absorb_refreshed(&mut changes, &mut refreshed_handles, refreshed);
@@ -1370,6 +1457,10 @@ impl Scene {
             let refreshed = self.refresh_associative_path_arrays(&changes);
             Self::absorb_refreshed(&mut changes, &mut refreshed_handles, refreshed);
             bump_mark("path-arrays");
+            // After every surface: a corridor's slopes stop at them.
+            let refreshed = self.refresh_civil_followers(&changes);
+            Self::absorb_refreshed(&mut changes, &mut refreshed_handles, refreshed);
+            bump_mark("civil-followers");
             if solve_parametric && !self.session.parametric_constraints.is_empty() {
                 let refreshed = self.refresh_parametric_constraints_with_initial_policy(
                     &changes,
@@ -1422,6 +1513,8 @@ impl Scene {
                     let followed = self.refresh_gradings(&solved);
                     Self::absorb_refreshed(&mut solved, &mut members, followed);
                     let followed = self.refresh_associative_path_arrays(&solved);
+                    Self::absorb_refreshed(&mut solved, &mut members, followed);
+                    let followed = self.refresh_civil_followers(&solved);
                     Self::absorb_refreshed(&mut solved, &mut members, followed);
                     Self::absorb_refreshed(&mut changes, &mut refreshed_handles, solved);
                 }
@@ -1852,6 +1945,7 @@ impl Scene {
     }
 
     pub fn bump_geometry(&mut self) {
+        crate::entities::arch::forget_plans();
         let epoch = GEOMETRY_EPOCH.fetch_add(1, Ordering::Relaxed);
         self.epochs.geometry_epoch = epoch;
         self.invalidate_projection_bounds();
@@ -1865,6 +1959,8 @@ impl Scene {
         self.content_hints.has_face3d.set(None);
         self.content_hints.has_section_objects.set(None);
         self.content_hints.has_tables.set(None);
+        self.civil_follow.forget();
+        self.session.rebuilds.follow(&self.session.document);
         // Default: also invalidate block definitions. Safe for every caller;
         // operations that know blocks are untouched use `bump_geometry_no_blocks`.
         self.epochs.block_epoch = GEOMETRY_EPOCH.fetch_add(1, Ordering::Relaxed);
@@ -1880,6 +1976,16 @@ impl Scene {
         self.invalidate_dependency_index();
         // Can't name the changed handles → force every journal consumer to rebuild.
         self.push_geometry_delta(epoch, Vec::new(), true);
+    }
+
+    /// [`Self::bump_geometry`] after a change whose every entity was just
+    /// named in [`Self::bump_entities`]. That checked them for a centre
+    /// association and nothing else came in, so the answer for the drawing
+    /// stands; unknown, the next edit would read every entity again.
+    pub fn bump_geometry_after_named_changes(&mut self) {
+        let centers = self.content_hints.has_associative_centers.get();
+        self.bump_geometry();
+        self.content_hints.has_associative_centers.set(centers);
     }
 
     /// A whole-document state change that no incremental diff can describe
@@ -2007,6 +2113,9 @@ impl Scene {
     }
 
     pub fn bump_geometry_no_blocks_with(&mut self, full: bool) {
+        if full {
+            crate::entities::arch::forget_plans();
+        }
         let epoch = GEOMETRY_EPOCH.fetch_add(1, Ordering::Relaxed);
         self.epochs.geometry_epoch = epoch;
         self.invalidate_projection_bounds();
@@ -2018,6 +2127,8 @@ impl Scene {
         self.content_hints.has_face3d.set(None);
         self.content_hints.has_section_objects.set(None);
         self.content_hints.has_tables.set(None);
+        self.civil_follow.forget();
+        self.session.rebuilds.follow(&self.session.document);
         self.invalidate_dependency_index();
         self.push_geometry_delta(epoch, Vec::new(), full);
     }

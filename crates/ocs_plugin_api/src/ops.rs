@@ -63,6 +63,24 @@ pub const MAX_OP_ITEMS: usize = 256;
 /// Most bytes of one encoded op request frame.
 pub const MAX_OP_REQUEST_BYTES: usize = 256 * 1024;
 
+/// Most items one request of `drawing.write@1` may carry. A long object
+/// arrives in many items, and every request that adds to it costs the host the
+/// whole object again: a mesh of a million vertices in requests of
+/// [`MAX_OP_REQUEST_BYTES`] was not done after twenty minutes.
+pub const MAX_WRITE_ITEMS: usize = 4096;
+
+/// Most bytes of one encoded request of `drawing.write@1`.
+pub const MAX_WRITE_REQUEST_BYTES: usize = 64 * 1024 * 1024;
+
+/// Most items and most encoded bytes of a request of `op_id`.
+fn request_caps(op_id: &str) -> (usize, usize) {
+    if op_id == crate::drawing::OP_DRAWING_WRITE {
+        (MAX_WRITE_ITEMS, MAX_WRITE_REQUEST_BYTES)
+    } else {
+        (MAX_OP_ITEMS, MAX_OP_REQUEST_BYTES)
+    }
+}
+
 /// Most bytes of one encoded op response frame.
 pub const MAX_OP_RESPONSE_BYTES: usize = 1024 * 1024;
 
@@ -673,6 +691,32 @@ pub const OP_STAGE: &str = "entity.stage@1";
 /// refused with a reason.
 pub const OP_STAGE_DISCARD: &str = "entity.stage_discard@1";
 
+/// Shows graphics with an existing object (`entity.graphics_set@1`, API v89).
+/// Each item carries `{"owner": handle, "parts": [...], "mode"?: "append",
+/// "paper_anchor"?: [x, y, z], "expected_rev"?: u64}` and replaces what the
+/// plugin showed with that object; an empty list takes it away. The parts are
+/// `line`, `polyline`, `circle`, `arc`, `fill` and `text`, in world units, or
+/// in paper units about `paper_anchor`, drawn at the annotation scale of each
+/// view. The host draws, plots, highlights and picks them as part of the
+/// object. Nothing is saved, no undo step opens and the drawing stays clean.
+pub const OP_GRAPHICS_SET: &str = "entity.graphics_set@1";
+
+/// Takes away what the plugin shows (`entity.graphics_clear@1`, API v89):
+/// `{"owner": handle}` for one object, `{"all": true}` for the drawing.
+pub const OP_GRAPHICS_CLEAR: &str = "entity.graphics_clear@1";
+
+/// Most parts one object may show for one plugin.
+pub const MAX_GRAPHICS_PARTS: usize = 256;
+
+/// Most parts one plugin may show in one drawing.
+pub const MAX_GRAPHICS_TOTAL_PARTS: usize = 100_000;
+
+/// Most points one polyline part carries.
+pub const MAX_GRAPHICS_POINTS: usize = 2_000;
+
+/// Most characters one text part carries.
+pub const MAX_GRAPHICS_TEXT_CHARS: usize = 1_000;
+
 /// Most provisional overlays one plugin may hold on one drawing tab. A
 /// stage above the cap is refused with a reason (the boundary's overlay
 /// cap).
@@ -772,7 +816,8 @@ pub struct OpRequest {
     pub undo: Option<OpUndo>,
     /// Requests are all-or-nothing unless this says otherwise.
     pub apply: OpApply,
-    /// One or more items, at most [`MAX_OP_ITEMS`].
+    /// One or more items, at most [`MAX_OP_ITEMS`] ([`MAX_WRITE_ITEMS`] for
+    /// `drawing.write@1`).
     pub items: Vec<OpItem>,
 }
 
@@ -837,7 +882,7 @@ pub fn clip_text(text: &str) -> String {
 pub enum OpFrameError {
     /// No op id, or an id longer than [`MAX_OP_ID_LEN`].
     InvalidOpId,
-    /// No item, or more than [`MAX_OP_ITEMS`].
+    /// No item, or more than the op takes.
     ItemCount(usize),
     /// A text field exceeds [`MAX_OP_TEXT_LEN`]; names the field.
     TextTooLong(&'static str),
@@ -845,7 +890,7 @@ pub enum OpFrameError {
     JsonTooLarge { item_id: u32, bytes: usize },
     /// Duplicate `item_id` values.
     DuplicateItemId(u32),
-    /// The encoded request exceeds [`MAX_OP_REQUEST_BYTES`].
+    /// The encoded request exceeds what the op takes.
     RequestTooLarge(usize),
     /// A rejected item carries more than [`MAX_OP_FIELD_ERRORS`] field errors.
     TooManyFieldErrors(usize),
@@ -864,10 +909,7 @@ impl std::fmt::Display for OpFrameError {
         match self {
             OpFrameError::InvalidOpId => write!(f, "op id is empty or too long"),
             OpFrameError::ItemCount(n) => {
-                write!(
-                    f,
-                    "an op request carries 1 to {MAX_OP_ITEMS} items, not {n}"
-                )
+                write!(f, "an op request does not carry {n} items")
             }
             OpFrameError::TextTooLong(field) => {
                 write!(f, "{field} is longer than {MAX_OP_TEXT_LEN} characters")
@@ -879,7 +921,7 @@ impl std::fmt::Display for OpFrameError {
             OpFrameError::DuplicateItemId(id) => write!(f, "item id {id} appears twice"),
             OpFrameError::RequestTooLarge(bytes) => write!(
                 f,
-                "op request is {bytes} bytes, more than {MAX_OP_REQUEST_BYTES}"
+                "op request is {bytes} bytes, more than its op takes"
             ),
             OpFrameError::TooManyFieldErrors(count) => write!(
                 f,
@@ -949,7 +991,7 @@ impl OpRequest {
         if self.op_id.is_empty() || self.op_id.chars().count() > MAX_OP_ID_LEN {
             return Err(OpFrameError::InvalidOpId);
         }
-        if self.items.is_empty() || self.items.len() > MAX_OP_ITEMS {
+        if self.items.is_empty() || self.items.len() > request_caps(&self.op_id).0 {
             return Err(OpFrameError::ItemCount(self.items.len()));
         }
         if let Some(undo) = &self.undo {
@@ -976,7 +1018,7 @@ impl OpResponse {
     /// Checks the response against its caps: text lengths, JSON sizes and
     /// bounded lists. A response that fails this check is not sent.
     pub fn check_shape(&self) -> Result<(), OpFrameError> {
-        if self.results.len() > MAX_OP_ITEMS {
+        if self.results.len() > MAX_WRITE_ITEMS {
             return Err(OpFrameError::ItemCount(self.results.len()));
         }
         if let Some(step) = &self.undo_step {
@@ -1040,13 +1082,14 @@ fn decode_bytes<T: serde::de::DeserializeOwned>(
 }
 
 /// The encoded size of a request, after its shape check; a request above
-/// [`MAX_OP_REQUEST_BYTES`] is refused. The host checks this when a request
+/// [`MAX_OP_REQUEST_BYTES`] ([`MAX_WRITE_REQUEST_BYTES`] for
+/// `drawing.write@1`) is refused. The host checks this when a request
 /// arrives, because the transport accepts messages far larger than a frame
 /// and decodes a whole message before this can run.
 pub fn request_size(request: &OpRequest) -> Result<usize, OpFrameError> {
     request.check_shape()?;
     let bytes = bincode::serialize(request).map_err(|e| OpFrameError::Decode(e.to_string()))?;
-    if bytes.len() > MAX_OP_REQUEST_BYTES {
+    if bytes.len() > request_caps(&request.op_id).1 {
         return Err(OpFrameError::RequestTooLarge(bytes.len()));
     }
     Ok(bytes.len())
@@ -1059,11 +1102,14 @@ pub fn encode_op_request(request: &OpRequest) -> Result<Vec<u8>, OpFrameError> {
     bincode::serialize(request).map_err(|e| OpFrameError::Decode(e.to_string()))
 }
 
-/// Decodes an op request, refusing bytes above [`MAX_OP_REQUEST_BYTES`] and
-/// a frame that breaks the shape rules.
+/// Decodes an op request, refusing bytes above what its op takes and a frame
+/// that breaks the shape rules.
 pub fn decode_op_request(bytes: &[u8]) -> Result<OpRequest, OpFrameError> {
     let request: OpRequest =
-        decode_bytes(bytes, MAX_OP_REQUEST_BYTES, OpFrameError::RequestTooLarge)?;
+        decode_bytes(bytes, MAX_WRITE_REQUEST_BYTES, OpFrameError::RequestTooLarge)?;
+    if bytes.len() > request_caps(&request.op_id).1 {
+        return Err(OpFrameError::RequestTooLarge(bytes.len()));
+    }
     request.check_shape()?;
     Ok(request)
 }
@@ -1100,11 +1146,13 @@ pub struct OpDescriptor {
     pub effect: OpEffect,
     /// Whether a request may ask for best-effort application.
     pub best_effort: bool,
-    /// Items per request, at most [`MAX_OP_ITEMS`].
+    /// Items per request, at most [`MAX_OP_ITEMS`]; [`MAX_WRITE_ITEMS`] for
+    /// `drawing.write@1`.
     pub max_items: u32,
     /// JSON text per item, at most [`MAX_OP_JSON_BYTES`].
     pub max_item_json_bytes: u32,
-    /// Encoded bytes per request, at most [`MAX_OP_REQUEST_BYTES`].
+    /// Encoded bytes per request, at most [`MAX_OP_REQUEST_BYTES`];
+    /// [`MAX_WRITE_REQUEST_BYTES`] for `drawing.write@1`.
     pub max_request_bytes: u32,
     /// Encoded bytes per response, at most [`MAX_OP_RESPONSE_BYTES`].
     pub max_response_bytes: u32,
@@ -1328,6 +1376,69 @@ pub fn builtin_ops() -> &'static [OpDescriptor] {
         OpDescriptor {
             op_id: OP_STAGE_DISCARD,
             effect: OpEffect::Stage,
+            best_effort: false,
+            max_items: MAX_OP_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_OP_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: None,
+        },
+        // API v89: graphics shown with existing objects, display state as well.
+        OpDescriptor {
+            op_id: OP_GRAPHICS_SET,
+            effect: OpEffect::Stage,
+            best_effort: false,
+            max_items: MAX_OP_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_OP_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: None,
+        },
+        OpDescriptor {
+            op_id: OP_GRAPHICS_CLEAR,
+            effect: OpEffect::Stage,
+            best_effort: false,
+            max_items: MAX_OP_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_OP_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: None,
+        },
+        // API v90: the drawing's objects and layers in the contract's own types.
+        OpDescriptor {
+            op_id: crate::drawing::OP_DRAWING_READ,
+            effect: OpEffect::Read,
+            best_effort: false,
+            max_items: MAX_OP_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_OP_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: None,
+        },
+        OpDescriptor {
+            op_id: crate::drawing::OP_DRAWING_LAYERS,
+            effect: OpEffect::Read,
+            best_effort: false,
+            max_items: MAX_OP_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_OP_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: None,
+        },
+        OpDescriptor {
+            op_id: crate::drawing::OP_DRAWING_WRITE,
+            effect: OpEffect::Mutate,
+            best_effort: false,
+            max_items: MAX_WRITE_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_WRITE_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: None,
+        },
+        // API v91: the drawing's records.
+        OpDescriptor {
+            op_id: crate::drawing::OP_DRAWING_RECORDS,
+            effect: OpEffect::Read,
             best_effort: false,
             max_items: MAX_OP_ITEMS as u32,
             max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
@@ -2769,13 +2880,23 @@ mod tests {
     /// the frame; garbage inside the cap is an error, never a panic.
     #[test]
     fn op_decoder_refuses_oversized_and_malformed_frames() {
-        let big = vec![0u8; MAX_OP_REQUEST_BYTES + 1];
+        let big = vec![0u8; MAX_WRITE_REQUEST_BYTES + 1];
         match decode_op_request(&big) {
             Err(OpFrameError::RequestTooLarge(bytes)) => {
-                assert_eq!(bytes, MAX_OP_REQUEST_BYTES + 1);
+                assert_eq!(bytes, MAX_WRITE_REQUEST_BYTES + 1);
             }
             other => panic!("expected RequestTooLarge, got {other:?}"),
         }
+        // What `drawing.write@1` may send, another op may not.
+        let mut request = request_of((0..5).map(|id| item_with(id, MAX_OP_JSON_BYTES)).collect());
+        let bytes = bincode::serialize(&request).unwrap();
+        assert!(matches!(
+            decode_op_request(&bytes),
+            Err(OpFrameError::RequestTooLarge(_))
+        ));
+        request.op_id = crate::drawing::OP_DRAWING_WRITE.to_owned();
+        let bytes = encode_op_request(&request).unwrap();
+        assert_eq!(decode_op_request(&bytes).unwrap(), request);
         let big = vec![0u8; MAX_OP_RESPONSE_BYTES + 1];
         assert!(matches!(
             decode_op_response(&big),
@@ -2910,7 +3031,13 @@ mod tests {
                 OP_COMMANDS,
                 OP_READ_GRANT,
                 OP_STAGE,
-                OP_STAGE_DISCARD
+                OP_STAGE_DISCARD,
+                OP_GRAPHICS_SET,
+                OP_GRAPHICS_CLEAR,
+                crate::drawing::OP_DRAWING_READ,
+                crate::drawing::OP_DRAWING_LAYERS,
+                crate::drawing::OP_DRAWING_WRITE,
+                crate::drawing::OP_DRAWING_RECORDS
             ]
         );
     }
@@ -4248,17 +4375,16 @@ mod tests {
         assert_eq!(listed.max_rows_examined, None);
         let listed = find_op(OP_STAGE_DISCARD).expect("the discard op is listed");
         assert_eq!(listed.effect, OpEffect::Stage);
-        // The registry tail: the stage ops are the catalog's last entries.
-        let ops = builtin_ops();
-        assert_eq!(ops[ops.len() - 2].op_id, OP_STAGE);
-        assert_eq!(ops[ops.len() - 1].op_id, OP_STAGE_DISCARD);
+        // The registry tail: the display-state ops, then the drawing ops.
+        let tail: Vec<&str> = builtin_ops().iter().rev().skip(4).take(4).map(|op| op.op_id).collect();
+        assert_eq!(tail, [OP_GRAPHICS_CLEAR, OP_GRAPHICS_SET, OP_STAGE_DISCARD, OP_STAGE]);
         // The catalog read lists them with their effect.
         let catalog = catalog_json();
         assert!(catalog.contains("\"op_id\":\"entity.stage@1\""));
         assert!(catalog.contains("\"op_id\":\"entity.stage_discard@1\""));
 
         // Undo settings are refused for both, before anything runs.
-        for op_id in [OP_STAGE, OP_STAGE_DISCARD] {
+        for op_id in [OP_STAGE, OP_STAGE_DISCARD, OP_GRAPHICS_SET, OP_GRAPHICS_CLEAR] {
             let mut request = OpRequest::new(9, op_id, 1, "{}".to_owned());
             request.undo = Some(OpUndo {
                 label: "preview".to_owned(),

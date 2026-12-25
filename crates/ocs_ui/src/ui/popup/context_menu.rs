@@ -869,9 +869,15 @@ mod tests {
             .position(|a| *a == MenuAction::DeleteSelected)
             .unwrap();
         assert!(edit < erase, "Edit Hatch leads the selection block");
+        assert_eq!(
+            acts[edit + 1],
+            MenuAction::Command("HATCHGENERATEBOUNDARY".into()),
+            "its boundary comes right after"
+        );
 
         let other = actions(&build(&idle_ctx(true), None));
         assert!(!other.contains(&MenuAction::Command("HATCHEDIT".into())));
+        assert!(!other.contains(&MenuAction::Command("HATCHGENERATEBOUNDARY".into())));
     }
 
     #[test]

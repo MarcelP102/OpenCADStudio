@@ -326,6 +326,16 @@ fn check_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     }
 }
 
+/// The box of a [`check`] alone, for a row that has its own label; a press
+/// sends `on_toggle`. Without it, disabled.
+pub fn check_box<'a>(checked: bool, on_toggle: Option<Message>) -> Element<'a, Message> {
+    checkbox(checked)
+        .on_toggle_maybe(on_toggle.map(|message| move |_| message.clone()))
+        .size(km::FORM_CHECK)
+        .style(check_style)
+        .into()
+}
+
 /// A check box `km::FORM_LABEL_X` in, then `label` `km::FORM_CHECK_GAP`
 /// after it; a press on either sends `on_toggle`. Without it, disabled.
 pub fn check<'a>(
@@ -334,10 +344,7 @@ pub fn check<'a>(
     on_toggle: Option<Message>,
 ) -> Element<'a, Message> {
     let enabled = on_toggle.is_some();
-    let box_ = checkbox(checked)
-        .on_toggle_maybe(on_toggle.clone().map(|message| move |_| message.clone()))
-        .size(km::FORM_CHECK)
-        .style(check_style);
+    let box_ = check_box(checked, on_toggle.clone());
     let mut name = mouse_area(container(row_label(name.into(), enabled)).width(Length::Fill));
     if let Some(message) = on_toggle {
         name = name.on_press(message);
@@ -414,11 +421,7 @@ fn radio_style(theme: &Theme, status: iced::widget::radio::Status) -> iced::widg
 /// children are partly checked. A press sends `on_press`.
 pub fn tri_check<'a>(state: Option<bool>, on_press: Message) -> Element<'a, Message> {
     match state {
-        Some(checked) => checkbox(checked)
-            .on_toggle(move |_| on_press.clone())
-            .size(km::FORM_CHECK)
-            .style(check_style)
-            .into(),
+        Some(checked) => check_box(checked, Some(on_press)),
         None => btn(container(crate::ui::icons::tinted(
             crate::ui::icons::MINUS,
             km::FORM_CHECK - 2.0,

@@ -13,7 +13,7 @@ use crate::ui::cui::{Workspace, WsRef};
 pub(crate) type RibbonHidden = (BTreeSet<String>, BTreeSet<String>);
 
 /// Tabs the ribbon shows only in a state, never hidden by a workspace.
-const CONTEXTUAL: [&str; 4] = ["text_editor", "table_cell", "block_editor", "layout"];
+const CONTEXTUAL: [&str; 3] = ["text_editor", "table_cell", "block_editor"];
 
 impl OpenCADStudio {
     /// The tabs (by module) and panels (by panel key) workspace
@@ -51,6 +51,19 @@ impl OpenCADStudio {
                 return;
             }
             workspace.ribbon_tabs = Some(self.every_tab_ref());
+        }
+        // One it does not list (a contextual tab shows all the same) is
+        // listed to hide it.
+        if let Some(listed) = &mut workspace.ribbon_tabs {
+            for tab in &resolved.ribbon_tabs {
+                let module = self.ribbon.tab_module_name(&tab.alias);
+                let known = listed
+                    .iter()
+                    .any(|t| self.ribbon.tab_module_name(&t.id) == module);
+                if !known && tabs.contains(&module) {
+                    listed.push(WsRef::new(tab.alias.clone()));
+                }
+            }
         }
         for tab in workspace.ribbon_tabs.iter_mut().flatten() {
             let module = self.ribbon.tab_module_name(&tab.id);

@@ -22,7 +22,7 @@ fn run(app: &mut OpenCADStudio, line: &str) {
 fn ranges_of(app: &OpenCADStudio, h: Handle) -> Vec<c3d::TinElevationRange> {
     match app.tabs[app.active_tab].scene.session.document.get_entity(h) {
         Some(EntityType::Extended(x)) => match &x.data {
-            document::entities::ExtendedEntityData::Arch(a) => a.tin_elevation_ranges().unwrap_or_default(),
+            document::entities::ExtendedEntityData::Civil(a) => a.tin_elevation_ranges().unwrap_or_default(),
             _ => panic!("not civil"),
         },
         _ => panic!("no surface"),
@@ -147,7 +147,7 @@ fn an_edge_of_given_triangles_is_swapped() {
     let (mut app, top) = app();
     let diagonal = |app: &OpenCADStudio, a: (f64, f64), b: (f64, f64)| {
         let Some(EntityType::Extended(x)) = app.tabs[app.active_tab].scene.session.document.get_entity(top) else { panic!("no surface") };
-        let document::entities::ExtendedEntityData::Arch(arch) = &x.data else { panic!("not civil") };
+        let document::entities::ExtendedEntityData::Civil(arch) = &x.data else { panic!("not civil") };
         let at = |p: (f64, f64)| Vector3::new(500_000.0 + p.0, 6_900_000.0 + p.1, 10.0 + 0.1 * p.0);
         arch.tin_surface().unwrap().visible_triangles().any(|t| t.contains(&at(a)) && t.contains(&at(b)))
     };
@@ -156,4 +156,24 @@ fn an_edge_of_given_triangles_is_swapped() {
     assert!(diagonal(&app, (40.0, 0.0), (0.0, 40.0)) && !diagonal(&app, (0.0, 0.0), (40.0, 40.0)));
     undo(&mut app);
     assert!(diagonal(&app, (0.0, 0.0), (40.0, 40.0)));
+}
+
+#[test]
+fn mountain_and_depth_divide_at_the_water_level_in_one_undo() {
+    let (mut app, top) = app();
+    // No level, or Reverse: refused, nothing changes.
+    run(&mut app, r#"SURFACEELEVATIONS SURFACE "Top" COLORS MOUNTAINDEPTH"#);
+    run(&mut app, r#"SURFACEELEVATIONS SURFACE "Top" COLORS MOUNTAINDEPTH ZERO 11.3 REVERSE YES"#);
+    assert!(ranges_of(&app, top).is_empty());
+    run(&mut app, r#"SURFACEELEVATIONS SURFACE "Top" COLORS MOUNTAINDEPTH ZERO 11.3 EVERY 0.5 FADE YES"#);
+    let got = ranges_of(&app, top);
+    assert!(got.len() <= 63 && got.len() > 8, "{}", got.len());
+    let cut = got.iter().position(|r| r.min_elevation == 11.3).expect("a range starts at the level");
+    assert_eq!(got[cut - 1].max_elevation, 11.3);
+    // White just under the level, green just over it.
+    let white = got[cut - 1].color();
+    assert_eq!(white, Some(document::types::Color::Rgb { r: 255, g: 255, b: 255 }), "{white:?}");
+    assert_ne!(got[cut].color(), white);
+    undo(&mut app);
+    assert!(ranges_of(&app, top).is_empty());
 }

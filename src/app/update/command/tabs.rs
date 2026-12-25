@@ -43,6 +43,14 @@ impl OpenCADStudio {
                 self.close_when_saving(tab_id);
                 continue;
             }
+            if self.tabs[idx].dirty && self.lifecycle.headless {
+                // Nobody sees the save question: the drawing stays open.
+                let name = self.drawing_file_name(idx);
+                self.command_line.push_error(&format!(
+                    "{name} has unsaved changes and stays open: save it, or CLOSE it."
+                ));
+                continue;
+            }
             if self.tabs[idx].dirty {
                 self.pending.pending_close = Some(crate::app::PendingClose::Tab(tab_id));
                 tasks.push(self.open_unsaved_dialog_window());
@@ -163,6 +171,7 @@ impl OpenCADStudio {
         self.sync_ribbon_layers();
         self.sync_ribbon_styles();
         self.sync_ribbon_from_selection();
+        self.release_point_clouds();
         #[cfg(not(target_arch = "wasm32"))]
         v4_support::on_tab_closed(closing_id);
         #[cfg(not(target_arch = "wasm32"))]

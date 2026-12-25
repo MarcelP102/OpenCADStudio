@@ -38,7 +38,7 @@ pub(super) fn shipped_module(alias: &str) -> Option<String> {
         return None;
     }
     crate::ui::cui::main_cui().ribbon_tab(alias)?;
-    super::native::tab_module(alias).filter(|id| id != "layout")
+    super::native::tab_module(alias)
 }
 
 /// Whether module `id` is one of the user's tabs.
@@ -150,13 +150,11 @@ impl Ribbon {
     }
 
     /// The tabs that come with OCS, in tab-row order: their id and title
-    /// (a key for `t!`). The contextual and layout tabs are left out.
+    /// (a key for `t!`). The Block Editor's tab is left out.
     pub fn shipped_tabs(&self) -> Vec<(&'static str, &'static str)> {
         self.modules
             .iter()
-            .filter(|module| {
-                !is_user_tab(module.id()) && !matches!(module.id(), "layout" | "block_editor")
-            })
+            .filter(|module| !is_user_tab(module.id()) && module.id() != "block_editor")
             .map(|module| (module.id(), module.title()))
             .collect()
     }

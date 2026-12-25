@@ -16,6 +16,8 @@ Most editing commands work on a set of selected objects. You can select first an
 
 Set `PICKDRAG` to choose the gesture. `PICKAUTO 1` with `PICKDRAG 2` gives classic two-click windows. Hold the button and press Space during a lasso to cycle through Window, Crossing and Fence. With `PICKADD` set to 0 (**Options › Selection › Use Shift to add to selection**), a click replaces the selection instead of adding to it; Shift then adds.
 
+On macOS and Windows, a click on the drawing while another application is in front only brings Open CAD Studio to the front. It selects nothing, starts no window and answers no prompt; the next click works as usual.
+
 Objects on locked layers can be seen and snapped to, but not selected.
 
 ## Selection methods at the prompt
@@ -44,7 +46,7 @@ When a command asks you to select objects, you can also type one of these:
 
 ## Overlapping objects
 
-<img src="images/icons/status/selcycle.svg" width="20" alt=""> When objects lie on top of each other, turn on **Selection Cycling** (**Ctrl+W**). A click then lists the objects under the cursor, and you choose the one you want. Or press **Tab** before the click to highlight the next object under the cursor, and **Shift+Tab** to go back; the click picks the highlighted one.
+<img src="images/icons/status/selcycle.svg" width="20" alt=""> When objects lie on top of each other, turn on **Selection Cycling** (**Ctrl+W**). A click then lists the objects under the cursor, and you choose the one you want. Or press **Tab** before the click to highlight the next object under the cursor, and **Shift+Tab** to go back; the click picks the highlighted one. After the objects, **Tab** reaches the vertices near the cursor; the click then selects the object and picks up the grip of that vertex.
 
 ## Selecting by property
 

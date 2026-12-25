@@ -1273,8 +1273,8 @@ impl Ribbon {
         super::keytips::anchor_with(move || anchor, PosReport::new(id, btn))
     }
 
-    /// The Interface Settings button, right of the search box in the app's
-    /// title bar: a toolbar button that opens the popover under it.
+    /// The Interface Settings button, right of the search box wherever that
+    /// stands: a toolbar button that opens the popover under it.
     pub fn interface_settings_button(&self) -> Element<'_, Message> {
         use crate::ui::interface_settings::{InterfaceMsg, INTERFACE_SETTINGS_ID};
         let open = self.open_dropdown.as_deref() == Some(INTERFACE_SETTINGS_ID);
@@ -2009,7 +2009,7 @@ mod tests {
         // The same command in other case is the same entry.
         ribbon.qat_look("line");
         assert_eq!(ribbon.qat_cache.borrow().looks.len(), 2);
-        ribbon.set_modules(crate::modules::registry::all_modules());
+        ribbon.set_modules(Vec::new());
         assert!(ribbon.qat_cache.borrow().looks.is_empty());
     }
 

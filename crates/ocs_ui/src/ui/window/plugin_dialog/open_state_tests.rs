@@ -56,6 +56,56 @@ fn a_dialog_opens_the_named_controls_disabled() {
     );
 }
 
+/// Enter in a field named in `submits` reaches the plugin; in its neighbour
+/// it is left to the dialog.
+#[test]
+fn enter_in_a_named_field_of_a_dialog_reaches_the_plugin() {
+    let def = DialogDef::new("Place")
+        .with_control(text("place", "Search", "Delft"))
+        .with_control(text("scale", "Scale", "500"))
+        .submits("place");
+    let mut state = PluginDialogState::new(def);
+    let enter = |shown: &str| {
+        let settings = iced::Settings::default();
+        let mut ui = Simulator::with_size(settings, (700.0, 400.0), state.view());
+        ui.click(shown).expect("the field");
+        let _ = ui.tap_key(iced::keyboard::key::Named::Enter);
+        ui.into_messages()
+            .filter_map(|m| match m {
+                Message::PluginDialog(PluginDialogMsg::FieldSubmit(id)) => Some(id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(enter("Delft"), ["place"]);
+    assert!(enter("500").is_empty());
+    let told = state.edit(PluginDialogMsg::FieldSubmit("place".to_string()));
+    let text = DialogValue::Text("Delft".to_string());
+    assert!(matches!(told, Ok(Some((id, "submit", Some(value)))) if id == "place" && value == text));
+}
+
+/// A control named in `hidden` does not show until a `Visible(true)` update.
+#[test]
+fn a_dialog_opens_the_named_controls_hidden() {
+    let shows = |state: &PluginDialogState| {
+        let settings = iced::Settings::default();
+        let mut ui = Simulator::with_size(settings, (700.0, 400.0), state.view());
+        assert!(ui.find("12.4").is_ok(), "the other field shows");
+        ui.find("DN 25").is_ok()
+    };
+    let def = DialogDef::new("Pipe")
+        .with_control(text("dn", "Sized DN", "DN 25"))
+        .with_control(text("length", "Real length", "12.4"))
+        .hidden("dn");
+    let mut state = PluginDialogState::new(def);
+    assert!(!shows(&state));
+    state.update_values(HashMap::from([(
+        "dn".to_string(),
+        DialogValue::Visible(true),
+    )]));
+    assert!(shows(&state));
+}
+
 /// An empty field shows its hint; the hint is not its value.
 #[test]
 fn an_empty_dialog_field_shows_its_hint() {
@@ -138,6 +188,79 @@ fn clicked_row(element: Element<'_, Message>, label: &str) -> Option<usize> {
         | Message::PluginPanel(PluginPanelMsg::ListSelect(_, _, index)) => Some(index),
         _ => None,
     })
+}
+
+/// A right-click on a row is a message of its own; a disabled row has none
+/// (#5762).
+#[test]
+fn a_right_click_names_the_row_it_hit() {
+    use ocs_plugin_api::dialog::list_row_id;
+    use iced::mouse::{Button, Event as MouseEvent};
+
+    let right_clicked = |state: &PluginDialogState, label: &str| {
+        let mut ui = Simulator::with_size(iced::Settings::default(), (700.0, 400.0), state.view());
+        let row = ui.find(label).expect("list row").visible_bounds().expect("visible row");
+        ui.point_at(row.center());
+        ui.simulate([
+            iced::Event::Mouse(MouseEvent::ButtonPressed(Button::Right)),
+            iced::Event::Mouse(MouseEvent::ButtonReleased(Button::Right)),
+        ]);
+        ui.into_messages()
+            .filter_map(|message| match message {
+                Message::PluginDialog(PluginDialogMsg::ListRightClick(id, index)) => Some((id, index)),
+                Message::PluginDialog(PluginDialogMsg::ListSelect(..)) => panic!("a click"),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let def = DialogDef::new("Objects").with_control(object_list());
+    let mut state = PluginDialogState::new(def);
+    assert_eq!(right_clicked(&state, "Paving"), [("objects".to_string(), 1)]);
+    state.update_values(HashMap::from([(list_row_id("objects", 1), DialogValue::Enabled(false))]));
+    assert!(right_clicked(&state, "Paving").is_empty());
+    assert_eq!(right_clicked(&state, "Kerbs"), [("objects".to_string(), 2)]);
+}
+
+/// A row of a tree is indented and has a triangle of its own, which also
+/// works on a disabled row (#5762).
+#[test]
+fn the_triangle_of_a_tree_row_is_clicked_apart_from_the_row() {
+    use ocs_plugin_api::dialog::{list_row_id, ListTreeRow};
+
+    // What a click left of the label by `back` sends, and where the label is.
+    let clicked = |state: &PluginDialogState, label: &str, back: f32| {
+        let mut ui = Simulator::with_size(iced::Settings::default(), (700.0, 400.0), state.view());
+        let at = ui.find(label).expect("list row").visible_bounds().expect("visible row");
+        ui.point_at(iced::Point::new(at.x - back, at.center_y()));
+        ui.simulate(iced_test::simulator::click());
+        let message = ui.into_messages().find_map(|message| match message {
+            Message::PluginDialog(PluginDialogMsg::ListToggle(_, index)) => Some(("toggle", index)),
+            Message::PluginDialog(PluginDialogMsg::ListSelect(_, index)) => Some(("change", index)),
+            _ => None,
+        });
+        (message, at.x)
+    };
+    let tree = vec![
+        ListTreeRow { depth: 0, expanded: Some(true) },
+        ListTreeRow { depth: 1, expanded: Some(false) },
+        ListTreeRow { depth: 1, expanded: None },
+    ];
+    let def = DialogDef::new("Objects").with_control(object_list()).list_tree("objects", tree);
+    let mut state = PluginDialogState::new(def);
+    let (triangle, inner) = clicked(&state, "Paving", 5.0);
+    assert_eq!(triangle, Some(("toggle", 1)));
+    let (row, _) = clicked(&state, "Paving", -5.0);
+    assert_eq!(row, Some(("change", 1)));
+    let (leaf, leaf_x) = clicked(&state, "Kerbs", 5.0);
+    assert_eq!((leaf, leaf_x), (Some(("change", 2)), inner));
+    assert!(clicked(&state, "Roads", -5.0).1 < inner);
+
+    state.update_values(HashMap::from([(list_row_id("objects", 1), DialogValue::Enabled(false))]));
+    assert_eq!(clicked(&state, "Paving", 5.0).0, Some(("toggle", 1)));
+    assert_eq!(clicked(&state, "Paving", -5.0).0, None);
+
+    state.update_values(HashMap::from([("objects:tree".to_string(), DialogValue::ListTree(vec![]))]));
+    assert_eq!(clicked(&state, "Kerbs", -5.0).0, Some(("change", 2)));
 }
 
 #[test]

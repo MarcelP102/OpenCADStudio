@@ -2,7 +2,7 @@
 
 #![allow(unused_imports)]
 use super::util::*;
-use super::{format_size, VIEWCUBE_HIT_SIZE};
+use super::format_size;
 use crate::app::helpers::{parse_coord, ucs_rotate_vec, ucs_to_wcs, ucs_z_axis, CoordKind};
 use crate::app::{Message, OpenCADStudio, POLY_START_DELAY_MS};
 use crate::modules::ModuleEvent;
@@ -47,26 +47,20 @@ impl OpenCADStudio {
         // document) — so Save-As round-trips the format instead of silently
         // re-targeting it. A new/unsaved drawing has no source format, so it
         // uses the application-wide default chosen in Options (#529).
-        let converter = self.tabs[tab_idx]
-            .current_path
-            .as_ref()
-            .and_then(|path| path.extension())
-            .and_then(|ext| ocs_save::external_format(&ext.to_string_lossy()));
-        self.save_dialog.save_dialog_format = if let Some(converter) = converter {
-            ocs_save::external_format_label(converter).to_string()
-        } else if let Some(path) = &self.tabs[tab_idx].current_path {
-            let document = &self.tabs[tab_idx].scene.session.document;
-            let is_dxf = crate::io::source_is_dxf(Some(path), document);
-            let version = if is_dxf {
-                document.version
-            } else {
-                document.dwg_source_version.unwrap_or(document.version)
-            };
-            crate::io::format_for_version(version, is_dxf)
+        self.save_dialog.save_dialog_format = if self.tabs[tab_idx].current_path.is_some() {
+            self.source_save_format(tab_idx)
         } else {
             self.new_drawing_format().0.to_string()
         };
 
+        self.save_dialog.ifccad_storage = self.tabs[tab_idx]
+            .ifccad_session.as_ref().and_then(ocs_save::IfccadSession::storage)
+            .unwrap_or(ocs_save::NEW_IFCCAD_STORAGE);
+        // Keep legacy .cbor files readable and save them in place on QSAVE.
+        // Save As presents one IFCCAD entry for both encodings.
+        if self.save_dialog.save_dialog_format == "IFCCAD CBOR" {
+            self.save_dialog.save_dialog_format = "IFCCAD".into();
+        }
         // Pre-fill the default file name from the current path or the tab name;
         // the destination folder comes from the native OS dialog that follows.
         if let Some(p) = &self.tabs[tab_idx].current_path.clone() {
@@ -86,11 +80,17 @@ impl OpenCADStudio {
             self.save_dialog.save_dialog_filename = format!("{stem}_recovered.{ext}");
         }
         self.save_warnings.aec_drop_acknowledged = false;
+        if self.save_dialog.save_dialog_format == "IFCCAD" {
+            let path = std::path::Path::new(&self.save_dialog.save_dialog_filename);
+            self.save_dialog.save_dialog_filename = path.with_extension("ifccad").to_string_lossy().into_owned();
+        }
         self.active_modal = Some(crate::app::ModalKind::SaveDialog);
-        Task::none()
+        self.save_dialog.cad_version = "2018".into();
+        self.refresh_save_preview(tab_idx)
     }
 
     pub(in crate::app) fn close_save_dialog_window(&mut self) -> Task<Message> {
+        self.save_dialog.preview.pending = false;
         self.save_warnings.aec_drop_acknowledged = false;
         if self.focus_dialog(crate::app::ModalKind::SaveDialog) {
             self.active_modal = None;
@@ -100,15 +100,12 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn open_unsaved_dialog_window(&mut self) -> Task<Message> {
-        // The list comes back while Apply runs only when a save stopped
-        // (failed, or its Save As was cancelled): stop Apply, mark that line.
+        // The list comes back while Apply runs when Save As is cancelled:
+        // pause Apply without marking the drawing as failed (real save errors
+        // mark `failed` in `restore_failed_save_continuation`).
         if self.pending.quit_list.applying {
             self.pending.quit_list.applying = false;
-            if let Some(id) = self.pending.quit_list.current.take() {
-                if self.tabs.iter().any(|tab| tab.id == id && tab.dirty) {
-                    self.pending.quit_list.failed.insert(id);
-                }
-            }
+            self.pending.quit_list.current = None;
         }
         self.active_modal = Some(crate::app::ModalKind::Unsaved);
         // Native prompts open in their own window after measurement. A main
@@ -538,7 +535,8 @@ impl OpenCADStudio {
         // Capture every table record needed by the top-level entities and their
         // nested block definitions. Importing only the definitions leaves
         // source-only layers, linetypes, and text/dimension styles dangling.
-        let deps = crate::app::ClipboardDeps::capture_drawing(&doc, &entities);
+        let mut deps = crate::app::ClipboardDeps::capture_drawing(&doc, &entities);
+        let toolset_sources = if deps.toolset.is_empty() { Vec::new() } else { entities.clone() };
         // The entities' extension dictionaries are the file's handles: each
         // captured graph is recreated on the new members below (#4801).
         let top_count = entities.len();
@@ -592,6 +590,7 @@ impl OpenCADStudio {
             };
             rename_map.insert(def.name.clone(), dest_name);
         }
+        deps.toolset.rename_blocks(|name| rename_map.get(name).cloned());
         // Rewrite every INSERT in the model-space entities and in every captured
         // definition, then rename the definitions and define them.
         for entity in entities
@@ -671,7 +670,8 @@ impl OpenCADStudio {
         // a dynamic reference keeps the link to its definition, an
         // annotative object its scale contexts (#4801).
         {
-            use crate::app::command_driver::clipboard::{block_record_map, recreate_ext_subtree};
+            use crate::app::command_driver::clipboard::{block_record_map, def_copies, recreate_ext_objects};
+            use crate::entities::arch::{settle_copies, Copy};
             let document = &mut self.tabs[i].scene.session.document;
             let members = document
                 .block_records
@@ -679,6 +679,12 @@ impl OpenCADStudio {
                 .map(|record| crate::scene::block_authoring::members(document, record.handle))
                 .unwrap_or_default();
             if members.len() == top_count {
+                let mut toolset_copies: Vec<Copy> = toolset_sources
+                    .iter()
+                    .zip(&members)
+                    .map(|(entity, member)| Copy::Entity(entity, *member))
+                    .chain(defs.iter().flat_map(|def| def_copies(document, def)))
+                    .collect();
                 let mut records = block_record_map(document, &defs);
                 for cap in &deps.ext_objects {
                     if let Some(&member) = members.get(cap.entity_index) {
@@ -701,12 +707,16 @@ impl OpenCADStudio {
                     let Some(owner) = owner else {
                         continue;
                     };
-                    let Some(root) = recreate_ext_subtree(document, cap, Some(owner), &records)
+                    let Some((root, copies)) = recreate_ext_objects(document, cap, Some(owner), &records)
                     else {
                         continue;
                     };
+                    toolset_copies.extend(copies);
                     match (cap.attribute_index, document.get_entity_mut(member)) {
-                        (None, Some(entity)) => entity.common_mut().xdictionary_handle = Some(root),
+                        (None, Some(entity)) => {
+                            entity.common_mut().xdictionary_handle = Some(root);
+                            crate::entities::property_sets::paste(document, member, &cap.property_sets);
+                        }
                         (Some(index), Some(document::EntityType::Insert(ins))) => {
                             if let Some(att) = ins.attributes.get_mut(index) {
                                 att.common.xdictionary_handle = Some(root);
@@ -715,6 +725,11 @@ impl OpenCADStudio {
                         _ => {}
                     }
                 }
+                // The other two ways keep the file's own coordinates.
+                let to_block = crate::command::EntityTransform::Translate(-base);
+                let shift = (!redefine && file_def.is_none()).then_some(&to_block);
+                let new_id = crate::scene::block_authoring::new_guid;
+                settle_copies(document, &deps.toolset, &toolset_copies, shift, new_id);
             }
         }
         // The block is drawn in the file's units: a reference placed later
@@ -794,6 +809,7 @@ impl OpenCADStudio {
             .unwrap_or_else(|| std::path::PathBuf::from("."));
         let tab_id = self.tabs[i].id;
         let revision = self.tabs[i].edit_revision;
+        self.xref_ui.xref_manager.set_source_tab(tab_id);
         let (host_name, host_path) = match &self.tabs[i].current_path {
             Some(p) => (
                 p.file_stem()
@@ -803,22 +819,21 @@ impl OpenCADStudio {
             ),
             None => (String::new(), String::new()),
         };
-        let baselines = {
-            let tab = &self.tabs[i];
-            self.xref_ui.xref_manager.refresh(
-                &tab.scene.session.document,
-                &base_dir,
-                tab.xref_unloaded.as_set(),
-                &tab.xref_stat_cache.0,
-                &host_name,
-                &host_path,
-            )
-        };
         let tab = &mut self.tabs[i];
-        crate::io::xref::apply_native_source_status(
-            &mut self.xref_ui.xref_manager.entries,
-            tab.ifccad_session.as_ref(),
+        let doc = &tab.scene.session.document;
+        let mut entries = crate::io::xref::collect_entries_with_prev(
+            doc,
+            &base_dir,
+            tab.xref_unloaded.as_set(),
+            &tab.xref_stat_cache.0,
         );
+        // Native sources can replace nested rows. Index the final rows so
+        // tree actions and selection refer to the displayed occurrences.
+        crate::io::xref::apply_native_source_status(&mut entries, tab.ifccad_session.as_ref());
+        let baselines = self
+            .xref_ui
+            .xref_manager
+            .refresh_entries(doc, entries, &host_name, &host_path);
         for (key, mtime) in baselines {
             tab.xref_stat_cache.insert(key, mtime);
         }
@@ -831,7 +846,7 @@ impl OpenCADStudio {
         {
             tab.xref_missing = 0;
         }
-        self.xref_ui.xref_manager.source_tab_id = Some(tab_id);
+        self.xref_ui.xref_manager.update_filter();
         self.xref_ui.xref_manager.source_edit_revision = revision;
         self.sync_ifc_reference_review();
     }
@@ -1050,6 +1065,12 @@ impl OpenCADStudio {
         if picked.is_empty() {
             self.command_line
                 .push_info(crate::t!("Select a reference first.").as_ref());
+            return;
+        }
+        if matches!(op, XrefPaletteOp::Unload | XrefPaletteOp::Reload)
+            && picked.iter().all(|(_, _, _, nested)| *nested)
+        {
+            self.toggle_nested_drawings(i, &picked, matches!(op, XrefPaletteOp::Unload));
             return;
         }
         let needs_host = matches!(
@@ -1327,6 +1348,67 @@ impl OpenCADStudio {
         self.refresh_xref_manager();
     }
 
+    /// One root per operation keeps session changes atomic. A nested key
+    /// hashes the entire chain, so a sibling drawing keeps its own copy.
+    fn toggle_nested_drawings(
+        &mut self,
+        i: usize,
+        picked: &[(u64, String, crate::io::xref_model::RefKind, bool)],
+        hide: bool,
+    ) {
+        use crate::io::xref_model::{RefKind, RefStatus, UnloadKey};
+        let Some(path) = self.tabs[i].current_path.clone() else {
+            self.command_line.push_error(crate::t!("XREF  Save the drawing first to resolve relative XREF paths.").as_ref());
+            return;
+        };
+        let Some(base) = path.parent() else { return };
+        let entries = &self.xref_ui.xref_manager.entries;
+        let mut root = None;
+        let mut next = self.tabs[i].xref_unloaded.clone();
+        for (key, name, kind, _) in picked {
+            let Some(entry) = entries.iter().find(|e| e.key == *key && e.parent_key.is_some()) else {
+                return;
+            };
+            let state = UnloadKey::Nested(*key);
+            if *kind != RefKind::DwgXref
+                || (hide && !matches!(entry.status, RefStatus::Loaded | RefStatus::Stale))
+                || (!hide && !next.is_unloaded_key(state))
+            {
+                self.command_line.push_error(crate::tf!("Cannot change nested reference '{}' in this session.", name).as_ref());
+                return;
+            }
+            let mut parent = entry;
+            for _ in 0..entries.len() {
+                let Some(id) = parent.parent_key else { break };
+                let Some(found) = entries.iter().find(|e| e.key == id) else { return };
+                parent = found;
+            }
+            if parent.parent_key.is_some() || root.is_some_and(|r| r != parent.key) {
+                self.command_line.push_error(crate::t!("Select nested drawings under one parent.").as_ref());
+                return;
+            }
+            root = Some(parent.key);
+            if hide { next.add_key(state); } else { next.remove_key(&state); }
+        }
+        let Some(root) = root else { return };
+        let dirty = self.tabs[i].dirty;
+        self.push_undo_snapshot(i, if hide { "XREF-UNLOAD" } else { "XREF-RELOAD" });
+        match crate::io::xref::refresh_nested_dwg(&mut self.tabs[i].scene.session.document, base, root, &next) {
+            Ok(()) => {
+                self.tabs[i].xref_unloaded = next;
+                self.tabs[i].scene.bump_geometry();
+                self.tabs[i].scene.reseed_underlays();
+                self.post_ref_op(i);
+                self.tabs[i].dirty = dirty;
+            }
+            Err(error) => {
+                self.discard_last_undo_entry(i);
+                self.command_line.push_error(&error);
+            }
+        }
+        self.refresh_xref_manager();
+    }
+
     pub(crate) fn xref_reload_selection(&self) -> Vec<(u64, String, crate::io::xref_model::RefKind, bool)> {
         let picked: Vec<(u64, String, crate::io::xref_model::RefKind, bool)> = {
             let mut idx: Vec<usize> = self.xref_ui.xref_manager.selected.iter().copied().collect();
@@ -1446,7 +1528,10 @@ impl OpenCADStudio {
         for info in &infos {
             self.report_xref_status(info);
         }
-        if reloaded {self.post_ref_op(i);}
+        if reloaded {
+            self.tabs[i].xref_unloaded.0.retain(|key| matches!(key, crate::io::xref_model::UnloadKey::Direct(_)));
+            self.post_ref_op(i);
+        }
         self.refresh_xref_manager();
     }
 }

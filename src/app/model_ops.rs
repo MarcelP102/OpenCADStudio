@@ -112,6 +112,37 @@ impl ModelSliceTool {
         };
         Ok(parts.map(|(negative, positive)| Slice { positive, negative }))
     }
+
+    /// Whether `body`, which a cutting plane misses, lies on its positive side. `None` for a
+    /// surface, which has no side for what stands beyond its edges, and for a body that lies in
+    /// the plane.
+    fn side_of_missed(&self, body: &Brep) -> Option<bool> {
+        let Self::Plane(plane) = self else {
+            return None;
+        };
+        // All of the body is on one side, so any point of it clear of the plane tells which.
+        // The middle of its box can be on the other side of a slanting plane.
+        let tolerance = coplanar_tolerance(body);
+        let clear = |point: [f64; 3]| plane.distance_to(point).filter(|d| d.abs() > tolerance);
+        body.vertices
+            .iter()
+            .find_map(|vertex| clear(vertex.point))
+            // No vertex off the plane: a ball, or a dome that stands on it.
+            .or_else(|| clear(model::mass_properties(body).ok()?.centroid))
+            .map(|distance| distance > 0.0)
+    }
+}
+
+/// What SLICE leaves of the selected open meshes.
+#[derive(Default)]
+struct OpenMeshSlices {
+    /// The meshes the plane crosses: the piece that takes the mesh's place, and the other one
+    /// when both sides are kept.
+    cut: Vec<(Handle, document::entities::Mesh, Option<document::entities::Mesh>)>,
+    /// Missed meshes on the side that is kept.
+    kept: Vec<Handle>,
+    /// Missed meshes on the side that is not.
+    erased: Vec<Handle>,
 }
 
 struct IntersectGroup {
@@ -238,7 +269,10 @@ pub(super) fn modelling_error(error: &ModelError) -> String {
         ModelError::NoRoom => crate::t!("There is no room for the result: use a smaller value.").into_owned(),
         ModelError::WallsTouch => crate::t!("The walls of the result would touch: use a smaller value.").into_owned(),
         ModelError::Unsupported(what) => crate::tf!("Not supported: {}", what).into_owned(),
-        other => format!("{other:?}"),
+        ModelError::EdgeNotBlendable { reason: model::Unblendable::Smooth, .. } => {
+            crate::t!("The faces beside this edge already meet smoothly: there is nothing to round or bevel.").into_owned()
+        }
+        other => other.to_string(),
     }
 }
 
@@ -1678,28 +1712,17 @@ impl super::OpenCADStudio {
 
     /// SLICE on meshes that do not close a volume: the kept side of each face
     /// stays (or, with no side chosen, both sides become separate meshes),
-    /// open along the cut. One undo step; `None` when nothing was changed.
-    fn slice_open_meshes(
+    /// open along the cut. Nothing is changed here; `None` when a mesh cannot
+    /// be sliced, once the reason is on the command line.
+    fn prepare_open_mesh_slices(
         &mut self,
         handles: &[Handle],
         tool: &ModelSliceTool,
-        keep_point: Option<glam::DVec3>,
-    ) -> Option<Vec<Handle>> {
+        keep_positive: Option<bool>,
+    ) -> Option<OpenMeshSlices> {
         let i = self.active_tab;
-        let keep_positive = match keep_point {
-            Some(point) => match tool.side(point.to_array()) {
-                Some(distance) if distance.abs() > 1.0e-9 => Some(distance > 0.0),
-                _ => {
-                    self.command_line.push_error(
-                        crate::t!("SLICE: choose a point away from the cutting plane.").as_ref(),
-                    );
-                    return None;
-                }
-            },
-            None => None,
-        };
         let side = |point: [f64; 3]| tool.side(point).unwrap_or(0.0);
-        let mut pieces = Vec::with_capacity(handles.len());
+        let mut slices = OpenMeshSlices::default();
         for handle in handles {
             let Some(entity) = self.tabs[i].scene.session.document.get_entity(*handle) else {
                 continue;
@@ -1707,6 +1730,16 @@ impl super::OpenCADStudio {
             let Some((vertices, faces)) = crate::entities::mesh::mesh_polygons(entity) else {
                 continue;
             };
+            let in_front = vertices.iter().any(|&point| side(point) > 0.0);
+            let behind = vertices.iter().any(|&point| side(point) < 0.0);
+            if matches!(tool, ModelSliceTool::Plane(_)) && in_front != behind {
+                if keep_positive.is_none_or(|positive| positive == in_front) {
+                    slices.kept.push(*handle);
+                } else {
+                    slices.erased.push(*handle);
+                }
+                continue;
+            }
             let common = entity.common();
             let clip = |positive| {
                 crate::entities::mesh::clipped_mesh(&vertices, &faces, side, positive, common)
@@ -1716,42 +1749,16 @@ impl super::OpenCADStudio {
                 None => (clip(false), Some(clip(true))),
             };
             // Both sides must have faces, or the plane missed this mesh.
-            let crosses = vertices.iter().any(|&point| side(point) > 0.0)
-                && vertices.iter().any(|&point| side(point) < 0.0);
-            let (Some(kept), true) = (kept, crosses) else {
+            let (Some(kept), true) = (kept, in_front && behind) else {
                 self.command_line.push_error(
                     crate::t!("SLICE: the cutting plane does not cross every selected object; no object was changed.")
                         .as_ref(),
                 );
                 return None;
             };
-            pieces.push((*handle, kept, other.flatten()));
+            slices.cut.push((*handle, kept, other.flatten()));
         }
-        self.push_undo_snapshot(i, "SLICE");
-        let mut results = Vec::with_capacity(pieces.len() * 2);
-        for (handle, mut kept, other) in pieces {
-            kept.common.handle = handle;
-            self.tabs[i].scene.update_entity(EntityType::Mesh(kept));
-            results.push(handle);
-            if let Some(mut other) = other {
-                other.common.handle = Handle::NULL;
-                results.push(self.tabs[i].scene.add_entity(EntityType::Mesh(other)));
-            }
-        }
-        self.tabs[i].scene.session.deselect_all();
-        for handle in &results {
-            self.tabs[i].scene.select_entity(*handle, false);
-        }
-        self.tabs[i].dirty = true;
-        self.refresh_properties();
-        self.command_line.push_output(
-            crate::t!(
-                "SLICE: created %{count} result object(s).",
-                count = results.len()
-            )
-            .as_ref(),
-        );
-        Some(results)
+        Some(slices)
     }
 
     fn solid_slice_with_tool(
@@ -1839,11 +1846,24 @@ impl super::OpenCADStudio {
             )
         };
         let mut prepared = Vec::with_capacity(handles.len());
+        // Objects the plane misses: those on the side that is kept stay as they are, the others
+        // go with the side that is cut away.
+        let mut kept = Vec::new();
+        let mut erased = Vec::new();
         for handle in &handles {
             let mesh_source = is_mesh(self.tabs[i].scene.session.document.get_entity(*handle));
             let result = match tool.split(&bodies[handle]) {
                 Ok(Some(result)) => result,
                 Ok(None) => {
+                    let missed_side = tool.side_of_missed(&bodies[handle]);
+                    if let Some(positive) = missed_side {
+                        if keep_positive.is_none_or(|keep| keep == positive) {
+                            kept.push(*handle);
+                        } else {
+                            erased.push(*handle);
+                        }
+                        continue;
+                    }
                     self.command_line.push_error(
                         crate::t!("SLICE: the cutting plane does not cross every selected object; no object was changed.")
                             .as_ref(),
@@ -1919,11 +1939,20 @@ impl super::OpenCADStudio {
                 extra,
             });
         }
-        if !open_meshes.is_empty() {
-            let sliced = self.slice_open_meshes(&open_meshes, &tool, keep_point);
-            if prepared.is_empty() || sliced.is_none() {
-                return Task::none();
-            }
+        let Some(meshes) = self.prepare_open_mesh_slices(&open_meshes, &tool, keep_positive)
+        else {
+            return Task::none();
+        };
+        kept.extend(meshes.kept);
+        erased.extend(meshes.erased);
+        let cut = prepared.len() + meshes.cut.len();
+        // A plane that crosses nothing is a mistake, not a wish to erase everything beyond it.
+        if cut == 0 {
+            self.command_line.push_error(
+                crate::t!("SLICE: the cutting plane does not cross any selected object; no object was changed.")
+                    .as_ref(),
+            );
+            return Task::none();
         }
 
         self.push_undo_snapshot(i, "SLICE");
@@ -1986,8 +2015,18 @@ impl super::OpenCADStudio {
         }
 
         retained.extend(created);
+        for (handle, mut piece, other) in meshes.cut {
+            piece.common.handle = handle;
+            self.tabs[i].scene.update_entity(EntityType::Mesh(piece));
+            retained.push(handle);
+            if let Some(mut other) = other {
+                other.common.handle = Handle::NULL;
+                retained.push(self.tabs[i].scene.add_entity(EntityType::Mesh(other)));
+            }
+        }
+        self.tabs[i].scene.erase_entities(&erased);
         self.tabs[i].scene.session.deselect_all();
-        for handle in &retained {
+        for handle in retained.iter().chain(&kept) {
             self.tabs[i].scene.select_entity(*handle, false);
         }
         self.tabs[i].dirty = true;
@@ -1999,6 +2038,17 @@ impl super::OpenCADStudio {
             )
             .as_ref(),
         );
+        if !kept.is_empty() || !erased.is_empty() {
+            self.command_line.push_output(
+                crate::t!(
+                    "SLICE: the cutting plane missed %{missed} object(s): kept %{kept}, erased %{erased}.",
+                    missed = kept.len() + erased.len(),
+                    kept = kept.len(),
+                    erased = erased.len()
+                )
+                .as_ref(),
+            );
+        }
         Task::none()
     }
 
@@ -2156,15 +2206,16 @@ impl super::OpenCADStudio {
             return Task::none();
         }
         self.push_undo_snapshot(i, "3DROTATE");
-        self.tabs[i].scene.erase_entities(&handles);
-        let mut s3d = Solid3D::new();
-        s3d.wires = solid_model::edge_wires(&rotated);
-        let history = solid_history::brep_op(&rotated);
-        let handle = self.add_solid_model(EntityType::Solid3D(s3d), rotated, history);
-        self.tabs[i].scene.session.deselect_all();
-        if !handle.is_null() {
-            self.tabs[i].scene.select_entity(handle, false);
-        }
+        // Turned in place: the solid stays the same object, on its layer and
+        // with its colour.
+        self.tabs[i].scene.transform_entities(
+            &handles,
+            &crate::command::EntityTransform::Rotate {
+                center: glam::DVec3::from_array(middle),
+                axis: glam::DVec3::AXES[axis],
+                angle_rad: angle_deg.to_radians(),
+            },
+        );
         self.tabs[i].dirty = true;
         self.refresh_properties();
         self.command_line.push_output(
@@ -2197,19 +2248,26 @@ impl super::OpenCADStudio {
             );
             return Task::none();
         };
-        let Some(reflected) = solid_model::mirrored(&solid, axis, middle) else {
+        if solid_model::mirrored(&solid, axis, middle).is_none() {
             self.command_line
                 .push_error(crate::t!("3DMIRROR: could not mirror the solid.").as_ref());
             return Task::none();
-        };
+        }
         self.push_undo_snapshot(i, "3DMIRROR");
-        let mut s3d = Solid3D::new();
-        s3d.wires = solid_model::edge_wires(&reflected);
-        let history = solid_history::brep_op(&reflected);
-        let h = self.add_solid_model(EntityType::Solid3D(s3d), reflected, history);
+        // A copy of the object itself, so it keeps the source's layer and
+        // colour, like MIRROR.
+        let middle = glam::DVec3::from_array(middle);
+        let copies = self.tabs[i].scene.copy_entities(
+            &handles,
+            &crate::command::EntityTransform::Mirror {
+                p1: middle,
+                p2: middle + glam::DVec3::AXES[(axis + 1) % 3],
+                working_normal: glam::DVec3::AXES[(axis + 2) % 3],
+            },
+        );
         self.tabs[i].scene.session.deselect_all();
-        if !h.is_null() {
-            self.tabs[i].scene.select_entity(h, false);
+        for copy in copies {
+            self.tabs[i].scene.select_entity(copy, false);
         }
         self.tabs[i].dirty = true;
         self.refresh_properties();
@@ -2266,7 +2324,8 @@ impl super::OpenCADStudio {
             return Task::none();
         };
         let solid = self.tabs[i].scene.models.solid_models[&handles[0]].clone();
-        let Some(aligned) = solid_model::by_matrix(&solid, (d * s.inverse()).to_cols_array())
+        let matrix = d * s.inverse();
+        let Some(aligned) = solid_model::by_matrix(&solid, matrix.to_cols_array())
         else {
             self.command_line
                 .push_error(crate::t!("3DALIGN: could not align the solid.").as_ref());
@@ -2280,15 +2339,13 @@ impl super::OpenCADStudio {
             return Task::none();
         }
         self.push_undo_snapshot(i, "3DALIGN");
-        self.tabs[i].scene.erase_entities(&handles);
-        let mut s3d = Solid3D::new();
-        s3d.wires = solid_model::edge_wires(&aligned);
-        let history = solid_history::brep_op(&aligned);
-        let h = self.add_solid_model(EntityType::Solid3D(s3d), aligned, history);
-        self.tabs[i].scene.session.deselect_all();
-        if !h.is_null() {
-            self.tabs[i].scene.select_entity(h, false);
-        }
+        // Moved in place, as 3DROTATE does.
+        self.tabs[i].scene.transform_entities(
+            &handles,
+            &crate::command::EntityTransform::Affine(document::types::Transform::from_matrix(
+                document::types::Matrix4 { m: matrix.transpose().to_cols_array_2d() },
+            )),
+        );
         self.tabs[i].dirty = true;
         self.refresh_properties();
         self.command_line.push_output(
@@ -2472,6 +2529,10 @@ impl super::OpenCADStudio {
             return Task::none();
         };
         let mut spl = Spline::new();
+        if let Some(polyline) = self.tabs[i].scene.session.document.get_entity(handle) {
+            // Layer, color, linetype and the rest stay the polyline's.
+            spl.common = polyline.common().clone();
+        }
         spl.degree = 3;
         spl.control_points = curve
             .control_points()
@@ -2482,8 +2543,7 @@ impl super::OpenCADStudio {
         spl.fit_points = fit.iter().map(|q| Vector3::new(q[0], q[1], q[2])).collect();
         // flags.rational defaults to false (non-rational) — exactly what we want.
         self.push_undo_snapshot(i, "SPLINEFIT");
-        self.tabs[i].scene.erase_entities(&[handle]);
-        self.tabs[i].scene.add_entity(EntityType::Spline(spl));
+        self.replace_command_entity(i, handle, vec![EntityType::Spline(spl)]);
         self.tabs[i].dirty = true;
         self.refresh_properties();
         self.command_line

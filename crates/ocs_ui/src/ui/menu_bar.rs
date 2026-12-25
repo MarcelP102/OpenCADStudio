@@ -280,6 +280,26 @@ const ARROW: f32 = km::CARET;
 /// The menus the Start tab keeps: it has no drawing for the others.
 const START_MENUS: [&str; 3] = ["mnfile", "mnwindow", "mnhelp"];
 
+/// What the menus gray out and check now, by command line: the state of
+/// the drawing, not of OCS's command set.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MenuState {
+    /// Lines that do nothing now (VPAREAS with no viewport area to show).
+    pub disabled: Vec<&'static str>,
+    /// Lines whose setting is on: their row shows a check.
+    pub checked: Vec<&'static str>,
+}
+
+impl MenuState {
+    fn disabled(&self, line: &str) -> bool {
+        self.disabled.contains(&line)
+    }
+
+    fn checked(&self, line: &str) -> bool {
+        self.checked.contains(&line)
+    }
+}
+
 /// What the menu bar shows besides its fixed menus.
 pub struct MenuContext<'a> {
     /// The open drawings the Window menu lists: tab index and name.
@@ -299,6 +319,8 @@ pub struct MenuContext<'a> {
     /// The menu Alt+letter or its key tip opens (index in `set`), once for
     /// each new number beside it.
     pub open: Option<(usize, u64)>,
+    /// The rows grayed out or checked now.
+    pub state: MenuState,
 }
 
 /// The menu bar, one pull-down per menu, as a row across the window.
@@ -319,6 +341,7 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
         context.aliases,
         &context.shown_toolbars,
         &context.diesel,
+        &context.state,
     );
     // The menus on show, by their index in `set`.
     let mut shown = Vec::new();
@@ -465,6 +488,7 @@ fn menu_rows(
     aliases: &rustc_hash::FxHashMap<String, String>,
     shown_toolbars: &[String],
     diesel: &[(String, String)],
+    state: &MenuState,
 ) -> std::rc::Rc<Vec<Vec<Row>>> {
     use std::hash::{Hash, Hasher};
     type Menus = std::rc::Rc<Vec<Vec<Row>>>;
@@ -482,6 +506,7 @@ fn menu_rows(
         let mut hasher = rustc_hash::FxHasher::default();
         shown_toolbars.hash(&mut hasher);
         diesel.hash(&mut hasher);
+        state.hash(&mut hasher);
         hasher.finish()
     };
     let key = (
@@ -507,6 +532,7 @@ fn menu_rows(
                         shown_toolbars,
                         &by_command,
                         diesel,
+                        state,
                     )
                 })
                 .collect(),
@@ -775,6 +801,7 @@ fn rows(
     shown: &[String],
     aliases: &rustc_hash::FxHashMap<String, Vec<String>>,
     diesel: &[(String, String)],
+    state: &MenuState,
 ) -> Vec<Row> {
     items
         .iter()
@@ -799,6 +826,11 @@ fn rows(
                     .collect::<Vec<_>>()
                     .join("   ");
                 let (label, ticked, greyed) = marked_title(&tool.title, diesel);
+                let line = cui::xml::plain_line(command);
+                let (ticked, greyed) = (
+                    ticked || state.checked(line),
+                    greyed || state.disabled(line),
+                );
                 Row::Cmd {
                     icon: if ticked {
                         Some(crate::icon_assets::CHECK)
@@ -846,7 +878,7 @@ fn rows(
                 let key = access_letter(&sub.title, &label);
                 Row::Sub(
                     label,
-                    rows(&sub.items, keys, toolbars, shown, aliases, diesel),
+                    rows(&sub.items, keys, toolbars, shown, aliases, diesel, state),
                     key,
                 )
             }
@@ -881,7 +913,7 @@ fn idle<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
 /// A 22 px menu row: a 16 px icon column, the label, and the shortcut and
 /// aliases right-aligned in muted text; a `submenu`'s row has an arrow
 /// instead. Without `on_press` a command row is greyed out: OCS does not
-/// have that command yet.
+/// have that command yet, or it has nothing to do now.
 fn entry<'a>(
     icon: Option<&'static [u8]>,
     label: String,
@@ -1115,7 +1147,7 @@ mod tests {
         assert_eq!(title(dimension), "Dimension");
         let (file, _) = super::menu_for_letter(&set, 'f', false).expect("Alt+F");
         let aliases = rustc_hash::FxHashMap::default();
-        let menus = super::menu_rows(&set, &aliases, &[], &[]);
+        let menus = super::menu_rows(&set, &aliases, &[], &[], &Default::default());
         let rows: Vec<&super::Row> = menus[file].iter().collect();
         let (_, keys) = super::menu(&rows, 0.0, 100, 0.0, 4000.0);
         // Matched by label: the test has no command table to run lines.
@@ -1150,6 +1182,7 @@ mod tests {
             diesel: Vec::new(),
             room: 600.0,
             open: None,
+            state: super::MenuState::default(),
         };
         // In the title bar the menus take their own width, so the rest of
         // the row still moves the window; the row of its own spans it.
@@ -1211,5 +1244,43 @@ mod tests {
             ..Default::default()
         }];
         assert_eq!(super::diesel_labels(&menus), vec![raw.to_string()]);
+    }
+
+    /// A command that has nothing to do now is grayed out, and one whose
+    /// setting is on shows a check.
+    #[test]
+    fn a_row_is_grayed_out_or_checked_by_the_menu_state() {
+        use super::{MenuState, Row};
+        let item = |command: &str| {
+            crate::ui::cui::MenuItem::Item(crate::ui::cui::Tool {
+                title: command.to_string(),
+                command: format!("^C^C_{command}"),
+                ..Default::default()
+            })
+        };
+        let items = [item("LINE"), item("CIRCLE")];
+        // Whether each row runs, and whether it shows the check.
+        let look = |state: &MenuState| -> Vec<(bool, bool)> {
+            let none = Default::default();
+            super::rows(&items, &none, &[], &[], &Default::default(), &[], state)
+                .iter()
+                .map(|row| match row {
+                    Row::Cmd { on_press, icon, .. } => {
+                        (on_press.is_some(), *icon == Some(crate::icon_assets::CHECK))
+                    }
+                    _ => unreachable!("two commands"),
+                })
+                .collect()
+        };
+        let disabled = MenuState {
+            disabled: vec!["LINE"],
+            checked: Vec::new(),
+        };
+        assert_eq!(look(&disabled), [(false, false), (true, false)]);
+        let checked = MenuState {
+            disabled: Vec::new(),
+            checked: vec!["LINE"],
+        };
+        assert_eq!(look(&checked), [(true, true), (true, false)]);
     }
 }

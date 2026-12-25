@@ -412,6 +412,7 @@ fn send_plugin_request(
     tab_id: Option<u64>,
     req: PluginRequest,
 ) -> Result<PluginResponse, crate::ipc::transport::TransportError> {
+    crate::ipc::codec_free::check_request(&req)?;
     let id = shared.next_id.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = mpsc::channel();
     shared
@@ -457,6 +458,7 @@ fn send_plugin_request_pipelined(
     tab_id: Option<u64>,
     req: PluginRequest,
 ) -> Result<(), crate::ipc::transport::TransportError> {
+    crate::ipc::codec_free::check_request(&req)?;
     let id = shared.next_id.fetch_add(1, Ordering::Relaxed);
     let can_pipeline = {
         let mut guard = shared.in_flight.lock().unwrap_or_else(|e| e.into_inner());
@@ -762,17 +764,24 @@ impl HostApi for V4PluginHostApi {
     }
 
     fn begin_undo_group(&mut self, label: &str) {
-        if let Err(e) = self.request(PluginRequest::BeginUndoGroup {
+        let reply = self.request(PluginRequest::BeginUndoGroup {
             label: label.to_string(),
-        }) {
-            eprintln!("[plugin] begin_undo_group failed: {e}");
-        }
+        });
+        crate::ipc::report_group_reply("begin_undo_group", reply);
     }
 
     fn end_undo_group(&mut self) {
-        if let Err(e) = self.request(PluginRequest::EndUndoGroup) {
-            eprintln!("[plugin] end_undo_group failed: {e}");
-        }
+        let reply = self.request(PluginRequest::EndUndoGroup);
+        crate::ipc::report_group_reply("end_undo_group", reply);
+    }
+
+    fn begin_undo_group_joining(&mut self, label: &str, tab_id: u64, version: u64) {
+        let reply = self.request(PluginRequest::BeginUndoGroupJoining {
+            label: label.to_string(),
+            tab_id,
+            version,
+        });
+        crate::ipc::report_group_reply("begin_undo_group_joining", reply);
     }
 
     fn query_entities(&mut self, query: &str) -> Result<crate::host::EntityPage, String> {
@@ -1749,6 +1758,52 @@ impl HostApi for V4PluginHostApi {
             Ok(PluginResponse::Error(error)) => Err(error),
             Ok(other) => Err(format!("unexpected SetDrawOrder response: {other:?}")),
             Err(error) => Err(error.to_string()),
+        }
+    }
+
+    fn set_selection_properties(
+        &mut self,
+        tab_id: u64,
+        revision: u64,
+        sections: Vec<crate::host::PropertySection>,
+    ) -> bool {
+        match self.request(PluginRequest::SetSelectionProperties {
+            tab_id,
+            revision,
+            sections,
+        }) {
+            Ok(PluginResponse::Bool(shown)) => shown,
+            Ok(other) => {
+                eprintln!("[plugin] unexpected SetSelectionProperties response: {other:?}");
+                false
+            }
+            Err(e) => {
+                eprintln!("[plugin] SetSelectionProperties request failed: {e}");
+                false
+            }
+        }
+    }
+
+    fn set_editable_selection_properties(
+        &mut self,
+        tab_id: u64,
+        revision: u64,
+        sections: Vec<crate::host::EditablePropertySection>,
+    ) -> bool {
+        match self.request(PluginRequest::SetEditableSelectionProperties {
+            tab_id,
+            revision,
+            sections,
+        }) {
+            Ok(PluginResponse::Bool(shown)) => shown,
+            Ok(other) => {
+                eprintln!("[plugin] unexpected SetEditableSelectionProperties response: {other:?}");
+                false
+            }
+            Err(e) => {
+                eprintln!("[plugin] SetEditableSelectionProperties request failed: {e}");
+                false
+            }
         }
     }
 

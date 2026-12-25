@@ -180,6 +180,7 @@ pub(crate) fn page_setup_read(
             },
             "center": ps.flags.plot_centered,
             "plot_style": ps.current_style_sheet,
+            "transparency": crate::scene::plot_transparency(&scene.session.document, ps.handle),
             "area": area,
             "view": ps.plot_view_name,
             "window": window,
@@ -648,6 +649,9 @@ impl OpenCADStudio {
                 format!("Layout '{layout}' vanished"),
             ));
         }
+        if let Some(on) = req["transparency"].as_bool() {
+            self.tabs[i].scene.set_layout_plot_transparency(&layout, on);
+        }
         // Only a layout that was never opened gets its first viewport; one
         // whose viewports the user erased stays as it is.
         if layout != "Model" && self.tabs[i].scene.layout_setup.unopened_layouts.remove(&layout) {
@@ -828,12 +832,13 @@ impl OpenCADStudio {
         }
 
         self.push_undo_snapshot(i, "VIEWPORTCREATE");
+        let mut added_layer = false;
         if let Some(l_name) = layer_name {
             let doc = &mut self.tabs[i].scene.session.document;
             if !doc.layers.contains(l_name) {
                 let mut layer_record = document::tables::Layer::new(l_name.to_string());
                 layer_record.handle = doc.allocate_handle();
-                let _ = doc.layers.add(layer_record);
+                added_layer = doc.layers.add(layer_record).is_ok();
             }
         }
 
@@ -864,10 +869,16 @@ impl OpenCADStudio {
             self.discard_last_undo_entry(i);
             return Err(failure("create_failed", "Could not create viewport"));
         }
-        if layer_name.is_some() {
+        if added_layer {
+            // A new layer may affect existing block members.
+            self.post_ref_op(i);
+        } else {
+            // add_entity already journalled the viewport. There is no
+            // reference reload here: repopulating all hatches, meshes and
+            // images would invalidate every model definition before a grip.
             self.refresh_layer_panel();
+            self.refresh_properties();
         }
-        self.post_ref_op(i);
         self.tabs[i].dirty = true;
         self.set_control_result(json!({
             "handle": format!("{:X}", handle.value()),
@@ -1096,17 +1107,23 @@ impl OpenCADStudio {
         document.source_path = Some(path.to_string_lossy().into_owned());
         // The template keeps its identity; the drawing started from it is new.
         document.header.fingerprint_guid = crate::scene::block_authoring::new_guid();
+        // It records the code page of the system it is started on.
+        document.header.code_page = crate::sys::new_drawing_code_page();
         let i = self.active_tab;
         {
             let scene = &mut self.tabs[i].scene;
             scene.clear();
             scene.session.document = document;
+            scene.sync_annotation_scale_from_header();
             scene.load_named_parameters_from_document();
             scene.load_parametric_constraints_from_document();
             scene.models.material_base_dir = None;
             scene.rebuild_derived_caches();
         }
         crate::app::style_ops::ensure_standard_styles(&mut self.tabs[i].scene.session.document);
+        // New objects go on the template's current layer, as in an opened drawing.
+        let header = &self.tabs[i].scene.session.document.header;
+        self.tabs[i].active_layer = header.current_layer_name.clone();
         self.tabs[i].adopt_saved_ucs_on_open();
         // The template's saved view and its grid/snap state, as an opened
         // drawing gets them (#2198).
@@ -1267,7 +1284,7 @@ fn read_sysvar(scene: &crate::scene::Scene, name: &str, selection_cycling: i16) 
         "pdsize" => json!(header.point_display_size),
         "celtscale" => json!(header.current_entity_linetype_scale),
         "textsize" => json!(header.text_height),
-        "filletrad" => json!(header.fillet_radius),
+        "filletrad" => json!(crate::modules::draw::defaults::get_fillet_radius()),
         "mirrtext" => json!(i16::from(header.mirror_text)),
         "insunits" => json!(header.insertion_units),
         "orthomode" => json!(i16::from(header.ortho_mode)),
@@ -1436,6 +1453,8 @@ fn set_sysvar(document: &mut document::Document, name: &str, value: &Value) -> R
                 .as_f64()
                 .filter(|v| v.is_finite() && *v >= 0.0)
                 .ok_or_else(|| failure("filletrad needs a finite number >= 0"))?;
+            // FILLET starts with this one.
+            crate::modules::draw::defaults::set_fillet_radius(header.fillet_radius);
         }
         "mirrtext" => {
             header.mirror_text = value.as_i64().unwrap_or(1) != 0;

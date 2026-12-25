@@ -6,6 +6,7 @@ use document::types::{Vector2, Vector3};
 use document::{EntityType, Handle};
 
 use crate::app::OpenCADStudio;
+use crate::modules::civil::quick_profile::surface_along;
 use crate::modules::surface::command::{civil_class, SurfaceRequest};
 use crate::scene::ChangeKind;
 
@@ -32,9 +33,31 @@ pub(in crate::app) fn next_name(document: &document::Document, dxf: &str, base: 
         + document
             .objects
             .values()
-            .filter(|o| matches!(o, document::objects::ObjectType::Arch(a) if a.dxf_name == dxf))
+            .filter(|o| matches!(o, document::objects::ObjectType::Civil(a) if a.dxf_name == dxf))
             .count();
     format!("{base} {}", n + 1)
+}
+
+/// A surface profile of `alignment` for each of `surfaces`, with the
+/// elevations read now; one for each part of a surface with holes. A part
+/// that already has its profile gets no second one.
+fn keep_surface_profiles(doc: &mut document::Document, alignment: Handle, surfaces: &[Handle], layer: Option<&str>) -> Result<(), document::error::DxfError> {
+    for surface in surfaces {
+        for run in surface_along(doc, alignment, *surface) {
+            let there = doc.entities().any(|e| {
+                civil_class(e) == Some("AECC_PROFILE")
+                    && arch(doc, e.common().handle).is_some_and(|a| {
+                        let handles = a.decode().handles;
+                        handles.contains(&alignment.value()) && handles.contains(&surface.value()) && a.profile_surface_chain().iter().map(|p| p.point).eq(run.chain.iter().copied())
+                    })
+            });
+            if !there {
+                let name = next_name(doc, "AECC_PROFILE", "Profile");
+                c3d::add_surface_profile_with_chain(doc, alignment, *surface, &name, 0.0, run.range, &run.chain, layer)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The boundary kind of a corridor surface drawn along the corridor's extents (the codec's
@@ -42,10 +65,10 @@ pub(in crate::app) fn next_name(document: &document::Document, dxf: &str, base: 
 const CORRIDOR_EXTENTS: u32 = 0x8000_0002;
 
 /// The Civil 3D record of `handle`.
-fn arch(document: &document::Document, handle: Handle) -> Option<&document::classes::arch::ArchEntityData> {
+fn arch(document: &document::Document, handle: Handle) -> Option<&document::classes::ToolsetEntity> {
     match document.get_entity(handle)? {
         EntityType::Extended(x) => match &x.data {
-            document::entities::ExtendedEntityData::Arch(a) => Some(a),
+            document::entities::ExtendedEntityData::Civil(a) => Some(a),
             _ => None,
         },
         _ => None,
@@ -59,7 +82,7 @@ fn arch(document: &document::Document, handle: Handle) -> Option<&document::clas
 fn network_label_form(document: &document::Document, dxf: &str) -> Option<(c3d::NetworkPartLabel, Handle)> {
     document.entities().find_map(|e| match e {
         EntityType::Extended(x) => match &x.data {
-            document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == dxf => {
+            document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == dxf => {
                 let label = a.network_part_label()?;
                 let style = a.typed_handles().get(3).map(|r| r.0).filter(|h| *h != 0)?;
                 Some((label, Handle::new(style)))
@@ -99,7 +122,7 @@ pub(crate) mod civil_reads {
     /// leading empty ones (the shell of a surface keeps no definitions) —
     /// the same decode the surface list (`app::commands::surfaces`) serves
     /// its list from.
-    fn surface_name(data: &document::classes::arch::ArchEntityData) -> String {
+    fn surface_name(data: &document::classes::ToolsetEntity) -> String {
         data.surface_name()
             .or_else(|| data.decode().strings.get(2).filter(|s| !s.is_empty()).cloned())
             .unwrap_or_default()
@@ -132,7 +155,7 @@ pub(crate) mod civil_reads {
             "tin_surface" => {
                 let data = arch(document, handle);
                 let stats = data
-                    .and_then(|data| data.tin_surface().or_else(|| data.tin_snapshot()))
+                    .and_then(|_| crate::entities::civil::current_tin(document, handle))
                     .and_then(|surface| crate::app::civil_query::surface_stats(&surface));
                 // The surface's name (S05a): a field the catalog lists and
                 // `entity.create@1` writes, decoded from the record the way
@@ -183,7 +206,7 @@ pub(crate) mod civil_reads {
                     .objects
                     .get(&handle)
                     .map_or(Value::Null, |object| match object {
-                        document::objects::ObjectType::Arch(record) => {
+                        document::objects::ObjectType::Civil(record) => {
                             crate::app::objects_query::point_group_civil_value(record, path)
                         }
                         _ => Value::Null,
@@ -279,13 +302,48 @@ pub(crate) mod civil_reads {
     }
 }
 
+/// Whether `data` is a TIN surface nothing was added to yet.
+fn is_empty_surface(data: &document::classes::ToolsetEntity) -> bool {
+    data.dxf_name == "AECC_TIN_SURFACE"
+        && data.tin_definitions().is_none_or(|(definitions, _)| definitions.is_empty())
+        && data.tin_snapshot().is_none()
+        && data.tin_surface().is_none_or(|t| t.triangles.is_empty())
+        // No name: the record's definitions are there but do not read.
+        && data.surface_name().is_some()
+}
+
+/// Whether a surface of `definitions` can be built again from the drawing. One
+/// that takes its geometry from outside it (a point file, an import), with no
+/// snapshot after it, would lose those triangles.
+fn rebuilds_whole(definitions: &[c3d::TinDefinition]) -> bool {
+    use c3d::TinOperation as Op;
+    let after = definitions.iter().rposition(|d| matches!(d.operation, Op::Kind40(_))).map_or(0, |k| k + 1);
+    definitions[after..].iter().all(|d| {
+        matches!(
+            d.operation,
+            Op::AddPoints(_) | Op::PointGroup | Op::Breaklines(..) | Op::Contours(_) | Op::Boundary { .. } | Op::AddVertex(_) | Op::DeleteVertex(_)
+                | Op::MoveVertex { .. } | Op::VertexElevation(_) | Op::SwapEdge(_) | Op::AddLine(..) | Op::DeleteLine(_) | Op::Raise(_) | Op::PasteSurface
+                | Op::DrawingObjects { .. }
+        )
+    })
+}
+
+/// The newest TIN surface nothing was added to: it draws nothing to pick.
+fn newest_empty_surface(document: &document::Document) -> Option<Handle> {
+    document
+        .entities()
+        .map(|e| e.common().handle)
+        .filter(|h| arch(document, *h).is_some_and(is_empty_surface))
+        .max_by_key(|h| h.value())
+}
+
 /// The drawing's last site.
 pub(in crate::app) fn last_site(document: &document::Document) -> Option<Handle> {
     document
         .entities()
         .filter_map(|e| match e {
             EntityType::Extended(x) => match &x.data {
-                document::entities::ExtendedEntityData::Arch(a)
+                document::entities::ExtendedEntityData::Civil(a)
                     if a.dxf_name == "AECC_PARCEL" && a.face_name().is_some() && a.parcel_site().is_none() =>
                 {
                     Some(x.common.handle)
@@ -362,7 +420,7 @@ pub(in crate::app) fn vertices(entity: &EntityType) -> Result<Vec<(Vector3, f64)
 /// the codec takes them back.
 fn feature_line_vertices(document: &document::Document, line: Handle) -> Option<Vec<c3d::FeatureLineVertex>> {
     let container = arch(document, line)?.feature_line_container()?;
-    let document::objects::ObjectType::Arch(o) = document.objects.get(&Handle::new(container))? else { return None };
+    let document::objects::ObjectType::Civil(o) = document.objects.get(&Handle::new(container))? else { return None };
     // A siteless line's own container lists no members.
     let members = o.site_members();
     let index = members.iter().position(|h| *h == line.value()).or_else(|| members.is_empty().then_some(0))?;
@@ -422,7 +480,7 @@ fn segment_distance(p: Vector2, (a, b): (Vector2, Vector2)) -> f64 {
 
 /// The curve elements of `alignment` in station order: id, start and end station, and
 /// whether the curve turns left.
-fn alignment_curves(a: &document::classes::arch::ArchEntityData) -> Option<Vec<(i16, f64, f64, bool)>> {
+fn alignment_curves(a: &document::classes::ToolsetEntity) -> Option<Vec<(i16, f64, f64, bool)>> {
     let elements = a.alignment_elements()?;
     let pieces = a.alignment_pieces();
     let start = a.alignment_start_station().unwrap_or(0.0);
@@ -450,7 +508,7 @@ fn alignment_curves(a: &document::classes::arch::ArchEntityData) -> Option<Vec<(
 /// The drawing's first object of class `dxf` (a class the styles and other records live in).
 fn first_object_of(document: &document::Document, dxf: &str) -> Option<Handle> {
     document.objects.values().find_map(|o| match o {
-        document::objects::ObjectType::Arch(a) if a.dxf_name == dxf => Some(a.handle),
+        document::objects::ObjectType::Civil(a) if a.dxf_name == dxf => Some(a.handle),
         _ => None,
     })
 }
@@ -465,7 +523,7 @@ fn survey_figure_context(document: &document::Document, donor: Handle) -> Option
         }
         let h = Handle::new(r.0);
         let dxf = match document.objects.get(&h) {
-            Some(document::objects::ObjectType::Arch(o)) => Some(o.dxf_name.as_str()),
+            Some(document::objects::ObjectType::Civil(o)) => Some(o.dxf_name.as_str()),
             _ => None,
         };
         match dxf {
@@ -473,7 +531,7 @@ fn survey_figure_context(document: &document::Document, donor: Handle) -> Option
             Some("AECC_SVFIGURE_STYLE") if style.is_none() => style = Some(h),
             _ => {
                 if face.is_none()
-                    && matches!(document.get_entity(h), Some(EntityType::Extended(x)) if matches!(&x.data, document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_PARCEL"))
+                    && matches!(document.get_entity(h), Some(EntityType::Extended(x)) if matches!(&x.data, document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_PARCEL"))
                 {
                     face = Some(h);
                 }
@@ -499,7 +557,7 @@ pub(in crate::app) fn survey_database(doc: &document::Document) -> Result<Survey
     let donor = doc
         .entities()
         .find_map(|e| match e {
-            EntityType::Extended(x) if matches!(&x.data, document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_SVFIGURE") => Some(x.common.handle),
+            EntityType::Extended(x) if matches!(&x.data, document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_SVFIGURE") => Some(x.common.handle),
             _ => None,
         })
         .ok_or_else(|| crate::t!("The drawing has no survey figure to carry its survey database; open or import a drawing with one first.").into_owned())?;
@@ -519,7 +577,7 @@ fn collector_styles(doc: &mut document::Document) -> Result<(Handle, Handle), do
         .objects
         .values()
         .filter_map(|o| match o {
-            document::objects::ObjectType::Arch(a) if a.dxf_name == "AECC_LABEL_COLLECTOR_STYLE" => Some(a.handle),
+            document::objects::ObjectType::Civil(a) if a.dxf_name == "AECC_LABEL_COLLECTOR_STYLE" => Some(a.handle),
             _ => None,
         })
         .take(2)
@@ -539,7 +597,7 @@ fn alignment_label_group(
     start: f64,
     length: f64,
     increment: f64,
-    a: &document::classes::arch::ArchEntityData,
+    a: &document::classes::ToolsetEntity,
 ) -> Option<c3d::AlignmentLabelGroup> {
     use c3d::AlignmentLabelGroupKind as Kind;
     let mut group = c3d::AlignmentLabelGroup {
@@ -614,6 +672,11 @@ fn alignment_label_group(
     (!group.labels.is_empty()).then_some(group)
 }
 
+/// The corridor's name, or its handle.
+fn corridor_name(doc: &document::Document, h: Handle) -> String {
+    arch(doc, h).and_then(crate::entities::corridor::name).unwrap_or_else(|| format!("{:X}", h.value()))
+}
+
 impl OpenCADStudio {
     pub(super) fn civil(&mut self, i: usize, req: &SurfaceRequest) -> Result<String, String> {
         let name = req.command;
@@ -623,6 +686,10 @@ impl OpenCADStudio {
             document::error::DxfError::Parse(message) => message,
             e => e.to_string(),
         };
+        if name == "REBUILDCORRIDOR" {
+            // Nothing is written: no undo step, and the drawing stays unmodified.
+            return self.rebuild_corridors(i, &req.objects[0]);
+        }
         let mut changes: Vec<(Handle, ChangeKind)> = Vec::new();
         let message = match name {
             "CREATEPOINTS" => {
@@ -835,7 +902,7 @@ impl OpenCADStudio {
                     let p = match doc.get_entity(*h) {
                         Some(EntityType::Point(p)) => Some(p.location),
                         Some(EntityType::Extended(x)) => match &x.data {
-                            document::entities::ExtendedEntityData::Arch(a) => a
+                            document::entities::ExtendedEntityData::Civil(a) => a
                                 .cogo_point_number()
                                 .and_then(|n| by_number.get(&n).copied()),
                             _ => None,
@@ -890,6 +957,70 @@ impl OpenCADStudio {
                 match req.objects[1].len() {
                     0 => crate::tf!("Surface {} created from {} point(s).", surface, count).into_owned(),
                     lines => crate::tf!("Surface {} created from {} point(s) and {} breakline(s).", surface, count, lines).into_owned(),
+                }
+            }
+            "ADDSURFACEBREAKLINES" | "ADDSURFACEBOUNDARIES" => {
+                let doc = &self.tabs[i].scene.session.document;
+                let surface = match req.objects[0].first() {
+                    Some(surface) => *surface,
+                    None => newest_empty_surface(doc).ok_or_else(|| crate::t!("Select a TIN surface.").into_owned())?,
+                };
+                let sources = req.objects[1].as_slice();
+                if sources.is_empty() {
+                    return Err(crate::t!("Select lines or polylines for the surface.").into_owned());
+                }
+                // A feature line's arcs become chords within 1 mm.
+                let mid_ordinate = 0.001 * 1000.0 / super::commands::units_mm(doc.header.insertion_units);
+                let lines = c3d::TinLines { objects: sources.len() as u32, polylines: Vec::new(), mid_ordinate, maximum_distance: 0.0, weeding_distance: 0.0, weeding_angle: 0.0 };
+                let kind = req.text("type");
+                let (operation, text) = if name == "ADDSURFACEBREAKLINES" {
+                    let kind = match kind {
+                        Some("Proximity") => c3d::TinBreaklineType::Proximity,
+                        Some("Non-destructive") => c3d::TinBreaklineType::NonDestructive,
+                        _ => c3d::TinBreaklineType::Standard,
+                    };
+                    (c3d::TinOperation::Breaklines(kind, lines), "Breaklines")
+                } else {
+                    let boundary_type = match kind {
+                        Some("Show") => c3d::TinBoundaryType::Show,
+                        Some("Hide") => c3d::TinBoundaryType::Hide,
+                        Some("Data clip") => c3d::TinBoundaryType::DataClip,
+                        _ => c3d::TinBoundaryType::Outer,
+                    };
+                    (c3d::TinOperation::Boundary { boundary_type, non_destructive: req.text("cut") == Some("Yes"), lines }, "Boundary")
+                };
+                let empty = arch(doc, surface).is_some_and(is_empty_surface);
+                let definitions = arch(doc, surface).and_then(|a| a.tin_definitions()).map(|(d, _)| d).unwrap_or_default();
+                if !rebuilds_whole(&definitions) {
+                    return Err(crate::t!("The surface is built from data outside the drawing (a file or an import), so it cannot be rebuilt here.").into_owned());
+                }
+                // The definition's name in the surface's list.
+                let text = &format!("{text}{}", definitions.len() + 1);
+                self.push_undo_snapshot(i, name);
+                let doc = &mut self.tabs[i].scene.session.document;
+                let written = match operation {
+                    // An empty surface keeps no definitions to add to.
+                    operation if empty => {
+                        let sources = sources.iter().map(|h| h.value()).collect();
+                        let definition = c3d::TinDefinition { operation, id: [0; 16], texts: vec![text.clone()], sources };
+                        c3d::set_tin_surface_definitions(doc, surface, &[definition], false)
+                    }
+                    c3d::TinOperation::Breaklines(kind, _) => c3d::add_tin_surface_breakline(doc, surface, kind, sources, mid_ordinate, 0.0, 0.0, 0.0, text),
+                    c3d::TinOperation::Boundary { boundary_type, non_destructive, .. } => c3d::add_tin_surface_boundary(doc, surface, boundary_type, non_destructive, sources, mid_ordinate, text),
+                    _ => Ok(()),
+                };
+                if let Err(e) = written {
+                    // A refused edit changes nothing.
+                    self.discard_last_undo_entry(i);
+                    return Err(refused(e));
+                }
+                crate::entities::civil::refresh_elevation_ranges(doc, surface);
+                changes.push((surface, ChangeKind::Modified));
+                let shown = arch(doc, surface).and_then(|a| a.surface_name()).unwrap_or_default();
+                if name == "ADDSURFACEBREAKLINES" {
+                    crate::tf!("{} breakline(s) added to surface {}.", sources.len(), shown).into_owned()
+                } else {
+                    crate::tf!("Boundary added to surface {}.", shown).into_owned()
                 }
             }
             "CREATEPROFILE" => {
@@ -1013,7 +1144,14 @@ impl OpenCADStudio {
                 let profile = next_name(&self.tabs[i].scene.session.document, "AECC_PROFILE", "Profile");
                 self.push_undo_snapshot(i, name);
                 let doc = &mut self.tabs[i].scene.session.document;
-                let h = c3d::add_surface_profile(doc, alignment, surface, &profile, offset, None, layer).map_err(refused)?;
+                // Along the alignment itself the elevations go into the record,
+                // so that the profile shows before it is rebuilt.
+                let runs = if offset == 0.0 { surface_along(doc, alignment, surface) } else { Vec::new() };
+                let chain = match runs.as_slice() {
+                    [run] if run.range.is_none() => run.chain.as_slice(),
+                    _ => &[],
+                };
+                let h = c3d::add_surface_profile_with_chain(doc, alignment, surface, &profile, offset, None, chain, layer).map_err(refused)?;
                 changes.push((alignment, ChangeKind::Modified));
                 changes.push((h, ChangeKind::Added));
                 crate::tf!("Surface profile {} created.", profile).into_owned()
@@ -1040,6 +1178,8 @@ impl OpenCADStudio {
                 let view = next_name(&self.tabs[i].scene.session.document, "AECC_PROFILE_VIEW", "Profile View");
                 self.push_undo_snapshot(i, name);
                 let doc = &mut self.tabs[i].scene.session.document;
+                // Surfaces (Quick Profile's Keep): a profile of each first.
+                keep_surface_profiles(doc, alignment, &req.objects[1], layer).map_err(refused)?;
                 // A range given at the closing prompt, both of its ends; none: the automatic one.
                 let range = |lo: &str, hi: &str| -> Result<Option<(f64, f64)>, String> {
                     match (req.values.get(lo), req.values.get(hi)) {
@@ -1048,14 +1188,14 @@ impl OpenCADStudio {
                         _ => Err(crate::t!("Give both ends of a station or elevation range.").into_owned()),
                     }
                 };
-                let stations = range("station_start", "station_end")?;
+                let mut stations = range("station_start", "station_end")?;
                 let elevations = range("elevation_min", "elevation_max")?;
                 // Another vertical exaggeration: the drawing's view style with it, or a new one.
                 let style = match req.values.get("exaggeration").copied() {
                     None => None,
                     Some(v) => {
                         let found = doc.objects.values().find_map(|o| match o {
-                            document::objects::ObjectType::Arch(a) if a.profile_view_style_settings().is_some_and(|s| s.vertical_exaggeration == v) => Some(a.handle),
+                            document::objects::ObjectType::Civil(a) if a.profile_view_style_settings().is_some_and(|s| s.vertical_exaggeration == v) => Some(a.handle),
                             _ => None,
                         });
                         match found {
@@ -1072,6 +1212,13 @@ impl OpenCADStudio {
                     _ => &[],
                 };
                 let origin = Vector2::new(corner.x, corner.y);
+                // A kept section shows the length it was taken along.
+                if !req.objects[1].is_empty() && kinds.is_empty() && stations.is_none() {
+                    stations = doc
+                        .get_entity(alignment)
+                        .and_then(crate::modules::civil::point_alignment::StationReader::of)
+                        .map(|a| (a.start(), a.start() + a.length()));
+                }
                 if kinds.is_empty() {
                     c3d::add_profile_view_with_style(doc, alignment, &view, origin, style, stations, elevations, layer).map_err(refused)?;
                 } else if stations.is_some() || elevations.is_some() {
@@ -1111,6 +1258,75 @@ impl OpenCADStudio {
                     changes.push((h, ChangeKind::Added));
                 }
                 crate::tf!("{} feature line(s) created.", changes.len()).into_owned()
+            }
+            "EDITPROFILEGEOMETRY" => {
+                let view = *req.objects[0].first().ok_or("no profile view")?;
+                let [near, to] = req.points[..] else { return Err(crate::t!("No points given.").into_owned()) };
+                let doc = &self.tabs[i].scene.session.document;
+                let unread = || crate::t!("The profile view cannot be read.").into_owned();
+                let data = arch(doc, view).ok_or_else(unread)?;
+                let frame = data.profile_view_frame().ok_or_else(unread)?;
+                let mut seen: Vec<u64> = data.decode().handles;
+                seen.sort_unstable();
+                seen.dedup();
+                let away = |p: &Vector2| {
+                    let at = frame.to_drawing(p.x, p.y);
+                    (at.x - near.x).hypot(at.y - near.y)
+                };
+                let (profile, index, from, _) = seen
+                    .into_iter()
+                    .map(Handle::new)
+                    .filter_map(|h| Some((h, arch(doc, h).filter(|a| a.dxf_name == "AECC_PROFILE")?)))
+                    .flat_map(|(h, a)| crate::entities::civil_edit::movable_pvis(a).into_iter().enumerate().map(move |(k, p)| (h, k, p)))
+                    .map(|(h, k, p)| (h, k, p, away(&p)))
+                    .min_by(|a, b| a.3.total_cmp(&b.3))
+                    .ok_or_else(|| crate::t!("The view shows no profile whose PVIs can be moved.").into_owned())?;
+                let a = arch(doc, profile).ok_or_else(unread)?;
+                let last = crate::entities::civil_edit::movable_pvis(a).len() - 1;
+                // An end keeps its station however far aside the point is.
+                let station = if index == 0 || index == last { from.x } else { frame.station_min + to.x - frame.origin.x };
+                let to = Vector2::new(
+                    req.value("station", station),
+                    req.value("elevation", frame.elevation_min + (to.y - frame.origin.y) / frame.vertical_scale),
+                );
+                let (points, curves) = crate::entities::civil_edit::with_pvi_at(a, index, to).map_err(|e| e.to_string())?;
+                // The pictures other programs saved of the views that show the profile follow it.
+                let views: Vec<Handle> = doc
+                    .entities()
+                    .filter(|e| e.common().graphic_data.is_some())
+                    .map(|e| e.common().handle)
+                    .filter(|h| arch(doc, *h).is_some_and(|a| a.dxf_name == "AECC_PROFILE_VIEW" && a.decode().handles.contains(&profile.value())))
+                    .collect();
+                // Tried on a copy: a refusal leaves no undo step behind.
+                c3d::set_profile_pvis(&mut doc.clone(), profile, &points, &curves).map_err(refused)?;
+                self.push_undo_snapshot(i, name);
+                let doc = &mut self.tabs[i].scene.session.document;
+                c3d::set_profile_pvis(doc, profile, &points, &curves).map_err(refused)?;
+                for h in [profile].into_iter().chain(views) {
+                    crate::scene::convert::tess::redraw_saved_picture(doc, h);
+                    changes.push((h, ChangeKind::Modified));
+                }
+                crate::tf!("PVI moved from station {} to {}, elevation {}.", format!("{:.3}", from.x), format!("{:.3}", to.x), format!("{:.3}", to.y)).into_owned()
+            }
+            "EDITALIGNMENTGEOMETRY" => {
+                let alignment = *req.objects[0].first().ok_or("no alignment")?;
+                let [near, to] = req.points[..] else { return Err(crate::t!("No points given.").into_owned()) };
+                let doc = &self.tabs[i].scene.session.document;
+                let (mut points, curves) = arch(doc, alignment)
+                    .and_then(crate::entities::civil_edit::alignment_points)
+                    .ok_or_else(|| crate::t!("The alignment is not laid out by points: its geometry is not edited here.").into_owned())?;
+                let away = |p: &Vector2| (p.x - near.x).hypot(p.y - near.y);
+                let point = points.iter_mut().min_by(|a, b| away(a).total_cmp(&away(b))).ok_or("no points")?;
+                *point = Vector2::new(to.x, to.y);
+                // Tried on a copy: a refusal leaves no undo step behind.
+                let mut tried = doc.clone();
+                c3d::create::set_alignment_elements(&mut tried, alignment, &points, &curves).map_err(refused)?;
+                self.push_undo_snapshot(i, name);
+                let doc = &mut self.tabs[i].scene.session.document;
+                c3d::create::set_alignment_elements(doc, alignment, &points, &curves).map_err(refused)?;
+                crate::scene::convert::tess::redraw_saved_picture(doc, alignment);
+                changes.push((alignment, ChangeKind::Modified));
+                crate::t!("PI moved.").into_owned()
             }
             "EDITFEATURELINE" => {
                 let line = *req.objects[0].first().ok_or("no feature line")?;
@@ -1704,7 +1920,7 @@ impl OpenCADStudio {
                 let n = doc
                     .entities()
                     .filter(|e| {
-                        matches!(e, EntityType::Extended(x) if matches!(&x.data, document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_MASSHAULLINE"))
+                        matches!(e, EntityType::Extended(x) if matches!(&x.data, document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_MASSHAULLINE"))
                     })
                     .count() as u128
                     + 1;
@@ -1817,7 +2033,7 @@ impl OpenCADStudio {
                     .entities()
                     .find_map(|e| match e {
                         EntityType::Extended(x) => match &x.data {
-                            document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_GENERAL_SEGMENT_LABEL" => {
+                            document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_GENERAL_SEGMENT_LABEL" => {
                                 match a.general_segment_body()? {
                                     c3d::GeneralSegmentBody::Attached(body) => Some((body.scaffold, body.anchors)),
                                     _ => None,
@@ -1865,6 +2081,74 @@ impl OpenCADStudio {
             self.tabs[i].scene.bump_entities(&changes);
         }
         Ok(message)
+    }
+
+    /// What a rebuild did to the corridor `h` of drawing `i`, to tell the user.
+    pub(super) fn rebuild_report(&self, i: usize, h: Handle, outcome: &crate::entities::corridor::Outcome) -> String {
+        use crate::entities::corridor::{Note, Outcome};
+        let name = corridor_name(&self.tabs[i].scene.session.document, h);
+        let mut lines = Vec::new();
+        let notes = match outcome {
+            Outcome::Rebuilt { sections, notes, left } => {
+                lines.push(crate::tf!("Corridor {} rebuilt with {} section(s).", name, sections).into_owned());
+                lines.extend(left.iter().map(|s| format!("  {}", crate::tf!("Its surface {} keeps the triangles the drawing holds: its boundary or an edit of it is not followed.", s))));
+                notes
+            }
+            Outcome::KeptBuilt { notes } => {
+                lines.push(crate::tf!("Corridor {} keeps the sections the drawing holds: rebuilding it here would lose some of them.", name).into_owned());
+                notes
+            }
+        };
+        let mut said: Vec<std::borrow::Cow<'static, str>> = Vec::new();
+        for note in notes {
+            let text = match note {
+                Note::Targets(..) => crate::t!("Some of its targets are not followed: those subassemblies keep the assembly's widths and slopes."),
+                Note::Superelevation(..) => crate::t!("Its superelevation is not applied to some subassemblies."),
+                Note::CriticalStations(_) => crate::t!("The stations of its superelevation cannot be read."),
+                Note::ProfileCurve(_) => crate::t!("A vertical curve of its profile is followed by points."),
+            };
+            if !said.contains(&text) {
+                said.push(text);
+            }
+        }
+        lines.extend(said.into_iter().map(|t| format!("  {t}")));
+        lines.join("\n")
+    }
+
+    /// Rebuilds `picked` corridors, or all of them when none is picked (one not built yet draws
+    /// nothing to pick), and draws the result; the drawing's records do not change.
+    pub(super) fn rebuild_corridors(&mut self, i: usize, picked: &[Handle]) -> Result<String, String> {
+        use crate::entities::corridor::{rebuild_drawn, Outcome};
+        let doc = &self.tabs[i].scene.session.document;
+        let corridors: Vec<Handle> = if picked.is_empty() {
+            let is_corridor = |h: &Handle| arch(doc, *h).is_some_and(|a| a.dxf_name == "AECC_CORRIDOR");
+            doc.entities().map(|e| e.common().handle).filter(is_corridor).collect()
+        } else {
+            picked.to_vec()
+        };
+        if corridors.is_empty() {
+            return Err(crate::t!("There are no corridors in the current drawing.").into_owned());
+        }
+        let mut lines = Vec::new();
+        let mut redraw = Vec::new();
+        for h in corridors {
+            match rebuild_drawn(&self.tabs[i].scene.session.rebuilds, doc, h) {
+                Ok(outcome) => {
+                    lines.push(self.rebuild_report(i, h, &outcome));
+                    if matches!(outcome, Outcome::Rebuilt { .. }) {
+                        redraw.push((h, ChangeKind::Modified));
+                    }
+                }
+                Err(e) => lines.push(crate::tf!("Corridor {} was not rebuilt: {}.", corridor_name(doc, h), e.to_string()).into_owned()),
+            }
+        }
+        // The surfaces they make are drawn again with them.
+        let surfaces: Vec<Handle> = redraw.iter().filter_map(|(h, _)| arch(doc, *h)).flat_map(crate::entities::corridor::surfaces).collect();
+        redraw.extend(surfaces.into_iter().map(|h| (h, ChangeKind::Modified)));
+        if !redraw.is_empty() {
+            self.tabs[i].scene.bump_entities(&redraw);
+        }
+        Ok(lines.join("\n"))
     }
 
     /// A COGO point command at a field of the point it makes, with the
@@ -2066,7 +2350,7 @@ impl OpenCADStudio {
             let doc = &mut self.tabs[i].scene.session.document;
             let at = match doc.get_entity(h) {
                 Some(EntityType::Extended(x)) => match &x.data {
-                    document::entities::ExtendedEntityData::Arch(a) => a.structure_position(),
+                    document::entities::ExtendedEntityData::Civil(a) => a.structure_position(),
                     _ => None,
                 },
                 _ => None,
@@ -2128,7 +2412,7 @@ impl OpenCADStudio {
             let doc = &mut self.tabs[i].scene.session.document;
             let size = match doc.get_entity(h) {
                 Some(EntityType::Extended(x)) => match &x.data {
-                    document::entities::ExtendedEntityData::Arch(a) => cv::structure_part_size(a, doc),
+                    document::entities::ExtendedEntityData::Civil(a) => cv::structure_part_size(a, doc),
                     _ => None,
                 },
                 _ => None,
@@ -2297,7 +2581,7 @@ impl OpenCADStudio {
             let doc = &mut self.tabs[i].scene.session.document;
             let parcel_of = |e: &document::EntityType| match e {
                 document::EntityType::Extended(x) => match &x.data {
-                    document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_PARCEL" => a.parcel_site().zip(a.parcel_face().map(|f| f.0)),
+                    document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_PARCEL" => a.parcel_site().zip(a.parcel_face().map(|f| f.0)),
                     _ => None,
                 },
                 _ => None,

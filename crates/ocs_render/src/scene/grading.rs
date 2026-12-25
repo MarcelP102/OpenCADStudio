@@ -63,8 +63,9 @@ pub enum Target {
     Elevation(f64),
     /// A height above (negative: below) the footprint, at `Spec::grade`.
     RelativeElevation(f64),
-    /// A plan distance, at `Spec::grade` — a positive grade falls away from
-    /// the footprint (measured: 1 m at 2.00:1 ends 0.5 m lower).
+    /// A plan distance, at `Spec::grade` — a positive grade rises away from
+    /// the footprint, a negative one falls (measured: 10 m at 2.00:1 ends
+    /// 5 m higher, at -2.00:1 5 m lower).
     Distance(f64),
     /// Between two gradings of the footprint's side (the one ending at the
     /// range's start, the one starting at its end): the projections' run
@@ -106,6 +107,11 @@ pub struct Link {
     pub grades: [bool; 3],
     /// The grading's cut and fill styles.
     pub styles: [String; 2],
+    /// Where a grading record opened as this grading kept its center
+    /// marker, with the daylight it stood for: the marker stays there (and
+    /// a record written again keeps it) while the grading's daylight is
+    /// that one.
+    pub anchor: Option<([f64; 3], Vec<[f64; 3]>)>,
 }
 
 /// An infill: its group and the closed boundary of the area it fills
@@ -155,6 +161,12 @@ impl Reader<'_> {
             _ => None,
         }
     }
+    fn point(&mut self) -> Option<[f64; 3]> {
+        match self.0.next()? {
+            XDataValue::Point3D(p) => Some([p.x, p.y, p.z]),
+            _ => None,
+        }
+    }
 }
 
 /// The reference's record, its kind checked, ready to read past the kind.
@@ -162,13 +174,28 @@ fn record<'a>(entity: &'a EntityType, kind: &str) -> Option<Reader<'a>> {
     let EntityType::Insert(_) = entity else {
         return None;
     };
+    kept(entity, kind)
+}
+
+/// `entity`'s record of these tools (a reference's or a drawing record's
+/// that keeps one), its kind checked, ready to read past the kind.
+fn kept<'a>(entity: &'a EntityType, kind: &str) -> Option<Reader<'a>> {
     let mut r = Reader(values_of(entity)?.iter());
     (r.string()? == kind).then_some(r)
 }
 
 /// The link a grading reference keeps (`None` when `entity` is not one).
 pub fn link_of(entity: &EntityType) -> Option<Link> {
-    let mut r = record(entity, GRADING)?;
+    link_in(record(entity, GRADING)?)
+}
+
+/// The link a grading record keeps (see [`write_real_gradings`]).
+fn record_link_of(entity: &EntityType) -> Option<Link> {
+    tie::arch(entity).filter(|a| a.dxf_name == "AECC_GRADING")?;
+    link_in(kept(entity, GRADING)?)
+}
+
+fn link_in(mut r: Reader<'_>) -> Option<Link> {
     let (footprint, group, criteria) = (r.handle()?, r.handle()?, r.string()?);
     let (kind, surface, value) = (r.integer()?, r.handle()?, r.real()?);
     let (cut_grade, fill_grade, grade) = (r.real()?, r.real()?, r.real()?);
@@ -192,6 +219,9 @@ pub fn link_of(entity: &EntityType) -> Option<Link> {
         }
         _ => Target::Distance(value),
     };
+    // Kept since an opened record's marker stays: its point, then the
+    // daylight's.
+    let anchor = r.point().map(|at| (at, std::iter::from_fn(|| r.point()).collect()));
     Some(Link {
         footprint,
         group,
@@ -206,6 +236,7 @@ pub fn link_of(entity: &EntityType) -> Option<Link> {
         },
         grades: [grades & 1 != 0, grades & 2 != 0, grades & 4 != 0],
         styles,
+        anchor,
     })
 }
 
@@ -246,6 +277,7 @@ fn xdata_of(link: &Link) -> Vec<XDataValue> {
         Target::Ramp(a, b) => a.into_iter().chain(b).map(XDataValue::Real).collect(),
         _ => Vec::new(),
     })
+    .chain(link.anchor.iter().flat_map(|(at, day)| std::iter::once(at).chain(day)).map(|p| XDataValue::Point3D(Vector3::new(p[0], p[1], p[2]))))
     .collect()
 }
 
@@ -297,43 +329,56 @@ pub fn side_of(document: &Document, footprint: Handle, pick: [f64; 2]) -> Option
 /// where the footprint crosses their surface, within their range
 /// (measured: the elevation editor lists them as read-only points, gone
 /// with the grading).
-// ponytail: the crossing is found between samples 0.5 units apart, exact
-// on a plane; a TIN fold between two samples can hide a double crossing.
 pub fn cut_fill_points(document: &Document, footprint: Handle) -> Vec<(f64, f64)> {
     let Some((segments, _)) = footprint_segments(document, footprint) else { return Vec::new() };
-    let total = segments.last().map_or(0.0, |s| s.from + s.length);
-    let mut out: Vec<(f64, f64)> = Vec::new();
-    for link in document.entities().filter_map(link_of).filter(|l| l.footprint == footprint) {
-        let Target::Surface(surface) = link.spec.target else { continue };
-        let (lo, hi) = link.spec.range.unwrap_or((0.0, total));
-        let mut samples: Vec<(f64, Vector3)> = Vec::new();
-        for s in &segments {
-            let n = (s.length / 0.5).ceil().max(1.0) as usize;
-            samples.extend((0..n).map(|k| s.from + s.length * k as f64 / n as f64).filter(|c| (lo..=hi).contains(c)).map(|c| (c, s.at(c))));
-        }
-        if let Some(last) = segments.last().filter(|_| hi >= total - SAME) {
-            samples.push((total, last.b));
-        }
-        let ground = surface_elevations(document, surface, &samples.iter().map(|(_, p)| [p.x, p.y]).collect::<Vec<_>>());
-        let mut before: Option<(f64, f64, f64)> = None;
-        for ((c, p), g) in samples.iter().zip(ground) {
-            let Some(g) = g else {
-                before = None;
-                continue;
-            };
-            let d = p.z - g;
-            if d.abs() < 1e-9 {
-                continue;
-            }
-            if let Some((c0, z0, d0)) = before.filter(|b| b.2.signum() != d.signum()) {
-                let t = d0 / (d0 - d);
-                out.push((c0 + t * (c - c0), z0 + t * (p.z - z0)));
-            }
-            before = Some((*c, p.z, d));
-        }
-    }
+    let mut out: Vec<(f64, f64)> = document.entities().filter_map(link_of).filter(|l| l.footprint == footprint).flat_map(|l| surface_crossings(document, &segments, &l)).collect();
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out.dedup_by(|a, b| (a.0 - b.0).abs() < SAME);
+    out
+}
+
+/// The [`crossings`] of a grading with the surface it projects to; none for
+/// another target.
+fn surface_crossings(document: &Document, segments: &[tie::Segment], link: &Link) -> Vec<(f64, f64)> {
+    let Target::Surface(surface) = link.spec.target else { return Vec::new() };
+    let cut = engine_tin(document, surface).and_then(|t| t.cutter().ok());
+    cut.map_or(Vec::new(), |cut| crossings(&cut, segments, link.spec.range))
+}
+
+/// Where the footprint `segments` passes through the surface `cut`
+/// (chainage and the footprint's elevation), within `range`: from above it
+/// to below or back. Off the surface nothing is crossed.
+fn crossings(cut: &ocs_tin::TriangleCut, segments: &[tie::Segment], range: Option<(f64, f64)>) -> Vec<(f64, f64)> {
+    let (lo, hi) = range.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+    let line: Vec<ocs_tin::Vector2> = segments.iter().map(|s| s.a).chain(segments.last().map(|s| s.b)).map(|p| ocs_tin::Vector2::new(p.x, p.y)).collect();
+    let mut out = Vec::new();
+    // The ground is even between two points of a run, which has one at
+    // every vertex of the footprint: so is the height above it.
+    for run in cut.cut(&line).unwrap_or_default() {
+        let mut k = 0;
+        let mut before: Option<(f64, f64)> = None;
+        // Where the footprint came onto the ground, not yet through it.
+        let mut on: Option<f64> = None;
+        for p in run {
+            while k + 1 < segments.len() && p.chainage > segments[k + 1].from {
+                k += 1;
+            }
+            let d = segments[k].at(p.chainage).z - p.position.z;
+            if d.abs() < 1e-9 {
+                on.get_or_insert(p.chainage);
+                continue;
+            }
+            if let Some((c0, d0)) = before.filter(|b| b.1.signum() != d.signum()) {
+                let c = on.unwrap_or(c0 + d0 / (d0 - d) * (p.chainage - c0));
+                if (lo..=hi).contains(&c) {
+                    let k = segments.iter().rposition(|s| s.from <= c).unwrap_or(0);
+                    out.push((c, segments[k].at(c).z));
+                }
+            }
+            before = Some((p.chainage, d));
+            on = None;
+        }
+    }
     out
 }
 
@@ -375,7 +420,7 @@ fn footprint_points(document: &Document, entity: &EntityType) -> Option<Vec<Vect
     };
     let handle = entity.common().handle.value();
     let points = document.objects.values().find_map(|o| match o {
-        document::objects::ObjectType::Arch(a) if a.site_members().contains(&handle) => {
+        document::objects::ObjectType::Civil(a) if a.site_members().contains(&handle) => {
             let topology = a.topology()?;
             let index = topology.edge_ids.iter().position(|e| *e == edge)?;
             Some(topology.edge_points(index))
@@ -431,10 +476,12 @@ fn project(
             let grade = if rise > 0.0 { spec.cut_grade } else { spec.fill_grade };
             (rise, rise.abs() / (grade * scale))
         }
-        Aim::Relative(d) => (d, d.abs() / (spec.grade * scale)),
+        // Measured: it rises only for a rise and an up slope; a fall or a
+        // down slope (or both) falls.
+        Aim::Relative(d) => (if d > 0.0 && spec.grade > 0.0 { d } else { -d.abs() }, d.abs() / (spec.grade.abs() * scale)),
         // The plan distance square to the faces: along a bisector it is
         // longer, the fall the same.
-        Aim::Distance(d) => (-spec.grade * d, d / scale),
+        Aim::Distance(d) => (spec.grade * d, d / scale),
         Aim::Between(a, b) => {
             let t = if (b[0] - a[0]).abs() > SAME { ((chainage - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0) } else { 0.0 };
             (a[2] + t * (b[2] - a[2]), (a[1] + t * (b[1] - a[1])) / scale)
@@ -760,8 +807,8 @@ fn check(spec: &Spec) -> Result<(), String> {
             Err("the cut and fill slopes must be more than 0".into())
         }
         Target::Elevation(e) if !e.is_finite() => Err("the target elevation is not a number".into()),
-        Target::RelativeElevation(d) if !(d.is_finite() && positive(spec.grade)) => {
-            Err("the relative elevation must be a number and the slope more than 0".into())
+        Target::RelativeElevation(d) if !(d.is_finite() && spec.grade.is_finite() && spec.grade != 0.0) => {
+            Err("the relative elevation must be a number and the slope other than 0".into())
         }
         Target::Distance(d) if !(positive(d) && spec.grade.is_finite()) => {
             Err("the distance must be more than 0 and the slope a number".into())
@@ -820,7 +867,13 @@ fn work_out(document: &Document, link: &Link) -> Result<Graded, String> {
     let tessellation = tessellation_of(document, link.group);
     let settings = settings_of(s, reach, tessellation.0);
     let (lo, hi) = s.range.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
-    let ends: Vec<f64> = s.range.map(|(a, b)| vec![a, b]).unwrap_or_default();
+    let mut ends: Vec<f64> = s.range.map(|(a, b)| vec![a, b]).unwrap_or_default();
+    // Where the footprint passes through the target surface (cut turns to
+    // fill) a projection of no length stands (measured: the face rings
+    // meet the footprint there).
+    if let Aim::Tin(cut, _) = &aim {
+        ends.extend(crossings(cut, &segments, s.range).into_iter().map(|c| c.0));
+    }
     let keep = |c: f64, _: Vector3| (lo - SAME..=hi + SAME).contains(&c);
     let stations = tie::stations(&segments, closed, settings.side, &settings, &ends, &keep);
     let tried = try_all(&aim, s, &settings, &stations, tessellation.1)?;
@@ -1055,13 +1108,199 @@ fn place(document: &mut Document, name: String, record: Handle, layer: &str, val
 /// `name`: shown, layer and colour (`None` when the style or its
 /// components do not read).
 fn style_looks(document: &Document, name: &str) -> Option<[c3d::ParcelStyleComponent; 2]> {
-    let style = document.objects.iter().find_map(|(h, o)| match o {
-        document::objects::ObjectType::Arch(a) if a.dxf_name == "AECC_GRADING_STYLE" && a.decode().strings.first().is_some_and(|s| s == name) => Some(*h),
-        _ => None,
-    })?;
-    let plan = c3d::grading_style_settings(document, style)?.lists.into_iter().next()?;
+    let plan = c3d::grading_style_settings(document, style_named(document, name)?)?.lists.into_iter().next()?;
     // Components: center marker, daylight line, projection lines, ...
     Some([plan.get(1)?.clone(), plan.get(2)?.clone()])
+}
+
+fn style_named(document: &Document, name: &str) -> Option<Handle> {
+    document.objects.iter().find_map(|(h, o)| match o {
+        document::objects::ObjectType::Civil(a) if a.dxf_name == "AECC_GRADING_STYLE" && a.decode().strings.first().is_some_and(|s| s == name) => Some(*h),
+        _ => None,
+    })
+}
+
+/// The center marker of grading style `name`: its plan component and its
+/// size (`None` when the style does not read).
+fn style_marker(document: &Document, name: &str) -> Option<(c3d::ParcelStyleComponent, ocs_model::entities::proxy_graphics::MarkerSize)> {
+    let style = style_named(document, name)?;
+    let plan = c3d::grading_style_settings(document, style)?.lists.into_iter().next()?;
+    Some((plan.first()?.clone(), ocs_model::entities::civil::grading_marker_size(document, style)?))
+}
+
+/// Where a grading's center marker stands: its first face's label point
+/// (measured: a face split into cut and fill keeps the marker in its
+/// first part), between the footprint's and the face's mean elevations.
+fn marker_point(run: &Run, segments: &[tie::Segment]) -> Option<Vector3> {
+    let feet: Vec<(usize, Foot)> = run.feet().collect();
+    let (first, _) = *feet.first()?;
+    // The first part ends where the target line comes back to its foot.
+    let end = feet.iter().skip(1).find(|(k, f)| {
+        let p = run.points[*k].1;
+        (f.base.x - p.x).hypot(f.base.y - p.y) <= SAME && (f.base.z - p.z).abs() <= SAME
+    });
+    let mut base = match (run.ring, end) {
+        (_, Some((_, f))) => path(segments, feet[0].1.chainage, f.chainage),
+        (true, None) => run.base(segments),
+        (false, None) => path(segments, feet[0].1.chainage, feet.last()?.1.chainage),
+    };
+    let last = end.map_or(run.points.len() - 1, |(k, _)| *k);
+    let target: Vec<Vector3> = run.points[first..=last].iter().map(|(_, p)| *p).collect();
+    let rings: Vec<Vec<[f64; 2]>> = if run.ring && end.is_none() {
+        base.pop();
+        vec![base.iter().map(|p| [p.x, p.y]).collect(), target.iter().map(|p| [p.x, p.y]).collect()]
+    } else {
+        vec![base.iter().chain(target.iter().rev()).map(|p| [p.x, p.y]).collect()]
+    };
+    let [x, y] = label_point(&rings)?;
+    let mean = |v: &mut dyn Iterator<Item = f64>| {
+        let (s, n) = v.fold((0.0, 0), |(s, n), z| (s + z, n + 1));
+        s / n.max(1) as f64
+    };
+    let foot = mean(&mut base.iter().map(|p| p.z));
+    let face = mean(&mut base.iter().chain(&target).map(|p| p.z));
+    Some(Vector3::new(x, y, (foot + face) / 2.0))
+}
+
+/// Where the center marker of the grading `link` describes stands, the way
+/// its record holds it: the point an opened record kept while the daylight
+/// is still the one it stood for, else for a grading the drawing's records
+/// can hold (see [`distance_record`]) by the records' own rule where it is
+/// known, else [`marker_point`].
+fn anchor_of(link: &Link, graded: &Graded) -> Option<[f64; 3]> {
+    let ruled = daylight_of(graded).and_then(|day| {
+        kept_anchor(link, &day).or_else(|| {
+            let footprint = footprint_of(graded);
+            // Straight gradings to an elevation or a relative elevation
+            // keep the rule too (measured); their corners are not known.
+            match (link.spec.target, link.spec.range) {
+                (Target::Distance(_), None) => distance_anchor(&footprint, &day),
+                (Target::Elevation(_) | Target::RelativeElevation(_), None) if footprint.len() == 2 => distance_anchor(&footprint, &day),
+                _ => None,
+            }
+        })
+    });
+    ruled.or_else(|| {
+        let run = graded.runs.first()?;
+        let p = marker_point(run, &graded.segments)?;
+        // A closed grading's record keeps it at the mean elevation of its
+        // footprint's corners and its daylight's points.
+        let z = match (run.ring, link.spec.target, link.spec.range, daylight_of(graded)) {
+            (true, Target::Distance(_), None, Some(day)) => {
+                let foot = footprint_of(graded);
+                let all: Vec<f64> = foot[1..].iter().chain(&day).map(|q| q[2]).collect();
+                all.iter().sum::<f64>() / all.len() as f64
+            }
+            _ => p.z,
+        };
+        Some([p.x, p.y, z])
+    })
+}
+
+/// The footprint's points of a worked-out grading.
+fn footprint_of(graded: &Graded) -> Vec<[f64; 3]> {
+    let segments = &graded.segments;
+    segments.first().map(|s| s.a).into_iter().chain(segments.iter().map(|s| s.b)).map(|p| [p.x, p.y, p.z]).collect()
+}
+
+/// The records' rule for where the center marker of a grading by Grade to
+/// Distance stands, from its footprint's and daylight's points (as
+/// [`daylight_of`] gives them): a straight grading's at its face's middle,
+/// a corner's on the last segment's face, at the measured elevations.
+/// `None` for other forms.
+// ponytail: four of the six corner stages; a 90° outside corner and a
+// sharp inside one put it elsewhere (their rule not found).
+fn distance_anchor(footprint: &[[f64; 3]], daylight: &[[f64; 3]]) -> Option<[f64; 3]> {
+    let foot = footprint.first()?[2];
+    let mean = |q: [[f64; 3]; 4], i: usize| (q[0][i] + q[1][i] + q[2][i] + q[3][i]) / 4.0;
+    match (footprint, daylight) {
+        ([a, b], [d, c]) => {
+            let q = [*a, *b, *c, *d];
+            Some([mean(q, 0), mean(q, 1), (foot + mean(q, 2)) / 2.0])
+        }
+        ([_, p, b], [_, rest @ .., c]) => {
+            let (q2, w) = match rest {
+                // The inside: the last face runs back from the daylight's
+                // end by the segment's length.
+                [_] => ([c[0] - (b[0] - p[0]), c[1] - (b[1] - p[1]), c[2]], 1.0 / 3.0),
+                [_, q2] => (*q2, 3.0 / 7.0),
+                _ => return None,
+            };
+            let q = [*p, *b, *c, q2];
+            Some([mean(q, 0), mean(q, 1), foot + (c[2] - foot) * w])
+        }
+        _ => None,
+    }
+}
+
+/// The marker point `link` kept, while `daylight` is the one it stood for.
+fn kept_anchor(link: &Link, daylight: &[[f64; 3]]) -> Option<[f64; 3]> {
+    let (at, day) = link.anchor.as_ref()?;
+    // A record made elsewhere solves its daylight to a few millionths.
+    let same = day.len() == daylight.len() && day.iter().zip(daylight).all(|(p, q)| p.iter().zip(q).all(|(a, b)| (a - b).abs() <= 1e-3));
+    same.then_some(*at)
+}
+
+/// A face's label point: from the middle of its extents, slid along the
+/// vertical, then the horizontal line through it to the deepest point
+/// (farthest from the face's edges) nearest that middle; the horizontal
+/// one only when deeper (measured on graded faces: an L or a stepped
+/// strip takes the vertical line's point where both reach as deep).
+fn label_point(rings: &[Vec<[f64; 2]>]) -> Option<[f64; 2]> {
+    let edges = || rings.iter().flat_map(|r| (0..r.len()).map(move |i| (r[i], r[(i + 1) % r.len()])));
+    let depth = |p: [f64; 2]| {
+        let mut inside = false;
+        let mut near = f64::INFINITY;
+        for (a, b) in edges() {
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                inside = !inside;
+            }
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len2 = dx * dx + dy * dy;
+            let t = if len2 > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+            near = near.min((a[0] + t * dx - p[0]).hypot(a[1] + t * dy - p[1]));
+        }
+        if inside { near } else { -1.0 }
+    };
+    let (lo, hi) = rings.iter().flatten().fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(lo, hi), p| ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]));
+    if !lo[0].is_finite() {
+        return None;
+    }
+    let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+    let scale = (hi[0] - lo[0]).hypot(hi[1] - lo[1]).max(1.0);
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for axis in [1, 0] {
+        let at = |t: f64| if axis == 0 { [c[0] + t, c[1]] } else { [c[0], c[1] + t] };
+        let (from, to) = (lo[axis] - c[axis], hi[axis] - c[axis]);
+        let n = 1024;
+        let step = (to - from) / n as f64;
+        let samples: Vec<(f64, f64)> = (0..=n).map(|i| from + step * i as f64).map(|t| (t, depth(at(t)))).collect();
+        let m = samples.iter().max_by(|x, y| x.1.total_cmp(&y.1)).map_or(0.0, |m| m.0);
+        let (mut a, mut b) = (m - step, m + step);
+        for _ in 0..100 {
+            let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+            if depth(at(m1)) < depth(at(m2)) { a = m1 } else { b = m2 }
+        }
+        let peak = (a + b) / 2.0;
+        let top = depth(at(peak)).max(samples.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max));
+        if top <= 0.0 {
+            continue;
+        }
+        let tol = 1e-6 * scale;
+        let t = if depth(c) >= top - tol {
+            0.0
+        } else {
+            samples
+                .iter()
+                .filter(|s| s.1 >= top - tol)
+                .min_by(|x, y| (x.0.abs(), -x.0.signum()).partial_cmp(&(y.0.abs(), -y.0.signum())).unwrap())
+                .map_or(peak, |s| s.0)
+        };
+        if best.is_none_or(|b| top > b.0 + 1e-9 * scale) {
+            best = Some((top, at(t)));
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// The grading's lines in block `record`: its target lines and
@@ -1072,6 +1311,7 @@ fn style_looks(document: &Document, name: &str) -> Option<[c3d::ParcelStyleCompo
 fn draw(document: &mut Document, record: Handle, layer: &str, link: &Link, graded: &Graded) -> Result<(), String> {
     let looks = [style_looks(document, &link.styles[0]), style_looks(document, &link.styles[1])];
     let mut lines: Vec<(Vec<Vector3>, bool, bool, usize)> = Vec::new();
+    let mut first_cut = None;
     for run in &graded.runs {
         // Each point's rise above its foot (a point without one: the last).
         let mut rise = 0.0;
@@ -1102,17 +1342,25 @@ fn draw(document: &mut Document, record: Handle, layer: &str, link: &Link, grade
             }
         }
         let whole = run.ring && pieces.len() == 1;
+        first_cut = first_cut.or(pieces.first().map(|p| p.0));
         for (cut, mut line) in pieces {
             if whole {
                 line.pop();
             }
             lines.push((line, whole, cut, 0));
         }
-        for (f, p) in &run.points {
-            if let Some(f) = f {
-                if (f.base.x - p.x).hypot(f.base.y - p.y) > SAME {
-                    lines.push((vec![f.base, *p], false, p.z > f.base.z, 1));
-                }
+        // Measured: a projection line is drawn at each end of the grading
+        // and where the footprint turns (a corner's fan only at its first
+        // and last ray), not at the stations between. A ring has no ends:
+        // its last station is one between.
+        let feet: Vec<(Foot, Vector3)> = run.points.iter().filter_map(|(f, p)| f.map(|f| (f, *p))).collect();
+        let vertex = |c: f64| graded.segments.iter().any(|s| (s.from - c).abs() <= SAME || (s.from + s.length - c).abs() <= SAME);
+        for (k, &(f, p)) in feet.iter().enumerate() {
+            let shared = |j: Option<usize>| j.and_then(|j| feet.get(j)).is_some_and(|g| (g.0.chainage - f.chainage).abs() <= SAME);
+            let end = !run.ring && (k == 0 || k + 1 == feet.len());
+            let turn = vertex(f.chainage) && !(shared(k.checked_sub(1)) && shared(Some(k + 1)));
+            if (end || turn) && (f.base.x - p.x).hypot(f.base.y - p.y) > SAME {
+                lines.push((vec![f.base, p], false, p.z > f.base.z, 1));
             }
         }
     }
@@ -1132,18 +1380,46 @@ fn draw(document: &mut Document, record: Handle, layer: &str, link: &Link, grade
         }
         document.add_entity(EntityType::Polyline3D(polyline)).map_err(|e| e.to_string())?;
     }
+    // The center marker: its first part's style's (cut or fill, measured:
+    // a grading down to an elevation shows the fill style's), at its size.
+    let at = anchor_of(link, graded).map(|p| Vector3::new(p[0], p[1], p[2]));
+    let style = if first_cut == Some(false) && !link.styles[1].is_empty() { &link.styles[1] } else { &link.styles[0] };
+    if let (Some(at), Some((look, size))) = (at, style_marker(document, style)) {
+        if look.visible {
+            use ocs_model::entities::proxy_graphics::{MarkerSize, MARKER};
+            let scale = match size {
+                MarkerSize::Screen(_) => 1.0,
+                MarkerSize::World(s) => s,
+            };
+            let mut polyline = Polyline3D::from_points(MARKER.iter().map(|[x, y]| Vector3::new(at.x + x * scale, at.y + y * scale, at.z)).collect());
+            polyline.common.owner_handle = record;
+            polyline.common.layer = document.layers.iter().find(|y| y.handle == look.layer).map_or_else(|| layer.to_string(), |y| y.name.clone());
+            polyline.common.color = look.color;
+            let handle = document.add_entity(EntityType::Polyline3D(polyline)).map_err(|e| e.to_string())?;
+            if let MarkerSize::Screen(percent) = size {
+                let app = ocs_model::entities::point::SCREEN_MARKER_APP;
+                crate::entities::dispatch::set_entity_xdata(document, handle, app, Some(vec![XDataValue::Real(f64::from(percent))]));
+            }
+        }
+    }
     Ok(())
 }
 
 /// Adds the grading `link` describes on `layer`. Returns its reference.
 /// Refused (nothing added) with an English message.
 pub fn create(document: &mut Document, link: Link, layer: &str) -> Result<Handle, String> {
+    let group = link.group;
+    let handle = make(document, link, layer)?;
+    rebuild(document, group)?;
+    Ok(handle)
+}
+
+/// [`create`] without building the group's surface again.
+fn make(document: &mut Document, link: Link, layer: &str) -> Result<Handle, String> {
     let graded = work_out(document, &link)?;
     let (name, record) = new_block(document)?;
     draw(document, record, layer, &link, &graded)?;
-    let handle = place(document, name, record, layer, xdata_of(&link))?;
-    rebuild(document, link.group)?;
-    Ok(handle)
+    place(document, name, record, layer, xdata_of(&link))
 }
 
 /// Works the grading `insert` keeps out again and puts its lines in its
@@ -1535,6 +1811,297 @@ pub fn delete(document: &mut Document, member: Handle) -> Result<(), String> {
     rebuild(document, group).map(|_| ())
 }
 
+/// The name the drawing's own grading records give as their writer.
+const WRITER: &str = "OpenCAD Studio";
+
+/// The drawing's own record of the grading `link` describes, when it is one
+/// the drawing's records can hold: along a whole footprint, to a distance or
+/// a relative elevation with one style, or to an elevation or a surface with
+/// its cut and fill styles. The criteria and styles are found by name.
+fn distance_record(document: &Document, link: &Link, layer: &str) -> Option<c3d::create::GradeToDistance> {
+    let (cut, fill, grade) = (link.spec.cut_grade.abs(), link.spec.fill_grade.abs(), link.spec.grade);
+    let target = match link.spec.target {
+        Target::Distance(distance) => c3d::create::GradeTarget::Distance { distance, slope: grade },
+        // A rise at a down slope falls (see `Aim::Relative`), and the record's
+        // slope has no sign: such a grading is written as the fall it is.
+        Target::RelativeElevation(relative) => c3d::create::GradeTarget::Relative { relative: if grade < 0.0 { -relative.abs() } else { relative }, slope: grade.abs() },
+        Target::Elevation(elevation) => c3d::create::GradeTarget::Elevation { elevation, cut, fill },
+        Target::Surface(surface) => c3d::create::GradeTarget::Surface { surface, cut, fill },
+        _ => return None,
+    };
+    let cut_fill = matches!(target, c3d::create::GradeTarget::Elevation { .. } | c3d::create::GradeTarget::Surface { .. });
+    if !cut_fill && !link.styles[1].is_empty() && link.styles[1] != link.styles[0] {
+        return None;
+    }
+    // A grading's own criteria copy is named by a number, so the name finds
+    // the criteria of a set.
+    let named = |class: &str, name: &str| {
+        document.objects.iter().find_map(|(h, o)| match o {
+            document::objects::ObjectType::Civil(a) if a.dxf_name == class && a.decode().strings.first().is_some_and(|s| s == name) => Some(*h),
+            _ => None,
+        })
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let graded = work_out(document, link).ok()?;
+    let mut day = daylight_of(&graded)?;
+    let mut anchor = anchor_of(link, &graded)?;
+    let mut second_anchor = None;
+    // A straight footprint crossing its surface: the daylight meets the
+    // footprint there, parting the grading in a face either side, each
+    // with its marker at its label point.
+    // ponytail: a marker's elevation is its face's mean (the records' rule
+    // not found).
+    if let ([segment], [first, last], [(c, _)]) = (&graded.segments[..], &day.clone()[..], &surface_crossings(document, &graded.segments, link)[..]) {
+        let m = segment.at(*c);
+        let (a, m, b) = ([segment.a.x, segment.a.y, segment.a.z], [m.x, m.y, m.z], [segment.b.x, segment.b.y, segment.b.z]);
+        let mark = |face: [[f64; 3]; 3]| label_point(&[face.iter().map(|p| [p[0], p[1]]).collect()]).map(|[x, y]| [x, y, face.iter().map(|p| p[2]).sum::<f64>() / 3.0]);
+        day = vec![*first, m, *last];
+        anchor = kept_anchor(link, &day).or_else(|| mark([a, m, *first]))?;
+        second_anchor = Some(mark([m, b, *last])?);
+    }
+    Some(c3d::create::GradeToDistance {
+        anchor,
+        second_anchor,
+        feature_line: link.footprint,
+        group: link.group,
+        criteria: named("AECC_GRADING_CRITERIA", &link.criteria)?,
+        style: named("AECC_GRADING_STYLE", &link.styles[0])?,
+        fill_style: match cut_fill {
+            true => named("AECC_GRADING_STYLE", if link.styles[1].is_empty() { &link.styles[0] } else { &link.styles[1] })?,
+            false => Handle::NULL,
+        },
+        left: link.spec.side == Side::Left,
+        target,
+        daylight: day,
+        layer: layer.to_string(),
+        user: std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default(),
+        now,
+        utc_offset: (crate::entities::field::utc_offset_days_at(now.floor() as i64) * 86_400.0).round() as i32,
+        product: WRITER.into(),
+        range: link.spec.range.map(|(from, to)| [from, to]),
+    })
+}
+
+/// The daylight's points of a worked-out grading, from across its
+/// footprint's start to across its end: its first and last projections,
+/// and between them each corner's in order (the faces' meeting point on
+/// the inside of the turn, the ends of the arc round its outside). A
+/// corner it cannot tell gives fewer points, which the record writer
+/// refuses, so the grading stays a block reference.
+fn daylight_of(graded: &Graded) -> Option<Vec<[f64; 3]>> {
+    if let [run] = &graded.runs[..] {
+        if run.ring {
+            return ring_daylight(&graded.segments, run);
+        }
+    }
+    let ends = || graded.runs.iter().flat_map(|r| r.points.iter()).filter_map(|(f, p)| f.map(|f| (f.chainage, *p)));
+    let first = ends().min_by(|a, b| a.0.total_cmp(&b.0))?.1;
+    let last = ends().max_by(|a, b| a.0.total_cmp(&b.0))?.1;
+    let mut points = vec![first];
+    if let ([_, corners @ ..], [run]) = (&graded.segments[..], &graded.runs[..]) {
+        // A corner's points: the projections from it, and a crossing where
+        // a loop was cut off (the nearest corner's).
+        let nearest = |p: &Vector3| (0..corners.len()).min_by(|i, j| {
+            let d = |k: usize| (corners[k].a.x - p.x).hypot(corners[k].a.y - p.y);
+            d(*i).total_cmp(&d(*j))
+        });
+        let mut at: Vec<Vec<Vector3>> = vec![Vec::new(); corners.len()];
+        for (f, p) in &run.points {
+            let k = match f {
+                Some(f) => corners.iter().position(|s| (f.chainage - s.from).abs() <= SAME),
+                None => nearest(p),
+            };
+            if let Some(k) = k {
+                at[k].push(*p);
+            }
+        }
+        for mut corner in at {
+            corner.dedup_by(|p, q| (p.x - q.x).hypot(p.y - q.y) <= SAME);
+            match corner[..] {
+                [m] => points.push(m),
+                [q1, .., q2] => points.extend([q1, q2]),
+                [] => {}
+            }
+        }
+    }
+    points.push(last);
+    Some(points.iter().map(|p| [p.x, p.y, p.z]).collect())
+}
+
+/// The daylight's points of a grading round a closed footprint, from across
+/// its start round to it: the start corner's first (the end of its arc on
+/// the first segment's side, or the faces' meeting point), each other
+/// corner's in order, and the start arc's other end last.
+fn ring_daylight(segments: &[tie::Segment], run: &Run) -> Option<Vec<[f64; 3]>> {
+    let total = segments.last().map(|s| s.from + s.length)?;
+    let nearest = |p: &Vector3| (0..segments.len()).min_by(|i, j| {
+        let d = |k: usize| (segments[k].a.x - p.x).hypot(segments[k].a.y - p.y);
+        d(*i).total_cmp(&d(*j))
+    });
+    let mut at: Vec<Vec<Vector3>> = vec![Vec::new(); segments.len()];
+    for (f, p) in &run.points {
+        let k = match f {
+            Some(f) if (f.chainage - total).abs() <= SAME => Some(0),
+            Some(f) => segments.iter().position(|s| (f.chainage - s.from).abs() <= SAME),
+            None => nearest(p),
+        };
+        if let Some(k) = k {
+            if !at[k].iter().any(|q| (q.x - p.x).hypot(q.y - p.y) <= SAME) {
+                at[k].push(*p);
+            }
+        }
+    }
+    // The start's arc ends: across from the first segment and the last.
+    let a = segments[0].a;
+    let across = |t: Vector2| move |q: &&Vector3| ((q.x - a.x) * t.x + (q.y - a.y) * t.y).abs();
+    let start = &at[0];
+    let (first, last) = match start[..] {
+        [] => return None,
+        [m] => (m, None),
+        _ => {
+            let by = |t: Vector2| *start.iter().min_by(|p, q| across(t)(p).total_cmp(&across(t)(q))).unwrap();
+            (by(segments[0].tangent), Some(by(segments.last()?.tangent)))
+        }
+    };
+    let mut points = vec![first];
+    for corner in &at[1..] {
+        match corner[..] {
+            [m] => points.push(m),
+            [q1, .., q2] => points.extend([q1, q2]),
+            [] => {}
+        }
+    }
+    points.extend(last);
+    Some(points.iter().map(|p| [p.x, p.y, p.z]).collect())
+}
+
+/// Writes, in the copy of a drawing a DWG save writes, each grading the
+/// drawing's own records can hold as such a record in place of its block
+/// reference (see [`distance_record`]); the record keeps the grading's
+/// link, so [`adopt_real_gradings`] makes it a grading of these tools again
+/// when the drawing is opened. A grading the records cannot hold (or that
+/// the record writer refuses) stays a block reference, and so do the
+/// other gradings of its group.
+pub fn write_real_gradings(document: &mut Document) {
+    let mut gradings: Vec<(Handle, Link, String)> = document
+        .entities()
+        .filter(|e| matches!(e, EntityType::Insert(_)))
+        .filter_map(|e| link_of(e).map(|l| (e.common().handle, l, e.common().layer.clone())))
+        .collect();
+    // In the order they were made (a removal reorders the drawing's
+    // entities): a site's container lists its gradings in the order they
+    // were added.
+    gradings.sort_by_key(|g| g.0.value());
+    whole_groups(document, &gradings, |g| g.1.group, |document, (insert, link, layer)| {
+        let record = distance_record(document, link, layer).ok_or(())?;
+        let real = c3d::create::add_grading_to_distance(document, &record).map_err(|_| ())?;
+        remove_member(document, *insert);
+        crate::entities::dispatch::set_entity_xdata(document, real, GRADING_APP, Some(xdata_of(link)));
+        Ok(())
+    });
+}
+
+/// Runs `each` on every grading in turn, the gradings of one `unit`
+/// (their group) all or none: when one fails, the drawing goes back and
+/// the rest run again without its unit, so no group is left part records,
+/// part gradings of these tools.
+fn whole_groups(document: &mut Document, gradings: &[(Handle, Link, String)], unit: impl Fn(&(Handle, Link, String)) -> Handle, mut each: impl FnMut(&mut Document, &(Handle, Link, String)) -> Result<(), ()>) {
+    let mut left_out: Vec<Handle> = Vec::new();
+    loop {
+        let before = document.clone();
+        let failed = gradings.iter().filter(|g| !left_out.contains(&unit(g))).find(|g| each(document, g).is_err());
+        let Some(failed) = failed else { return };
+        *document = before;
+        left_out.push(unit(failed));
+    }
+}
+
+/// Makes each grading record of the drawing that keeps a link of these
+/// tools (written by [`write_real_gradings`]) a grading of these tools
+/// again: the record is taken back and the grading made from its link. A
+/// record that is no longer the one written (the grading was changed
+/// elsewhere) stays the drawing's record, and so do the other records of
+/// its group. A record made elsewhere in the form these records hold (see
+/// [`made_link`]) is taken the same way, on its own: one that does not
+/// take back stays the drawing's record.
+pub fn adopt_real_gradings(document: &mut Document) {
+    let mut records: Vec<(Handle, Link, String)> = document
+        .entities()
+        .filter_map(|e| record_link_of(e).map(|l| (e.common().handle, l, e.common().layer.clone())))
+        .collect();
+    let made: Vec<(Handle, Link, String)> = document
+        .entities()
+        .filter(|e| tie::arch(e).is_some_and(|a| a.dxf_name == "AECC_GRADING") && kept(e, GRADING).is_none())
+        .filter_map(|e| made_link(document, e.common().handle))
+        .collect();
+    let own: Vec<Handle> = made.iter().map(|r| r.0).collect();
+    records.extend(made);
+    if records.is_empty() {
+        return;
+    }
+    // Last written first: a record is taken back only while it is the
+    // last its site's container gave.
+    records.sort_by_key(|r| std::cmp::Reverse(r.0.value()));
+    let before = document.clone();
+    let mut taken: Vec<(Handle, Link, String)> = Vec::new();
+    whole_groups(document, &records, |r| if own.contains(&r.0) { r.0 } else { r.1.group }, |document, (real, link, layer)| {
+        let read = c3d::create::grade_to_distance_of(document, *real);
+        // A record made elsewhere is taken back as it reads (its daylight
+        // solved to its own digits); one these tools wrote, as they would
+        // write it now, so a changed one stays.
+        let record = match read.clone().filter(|_| own.contains(real)) {
+            Some(g) => g,
+            None => distance_record(document, link, layer).ok_or(())?,
+        };
+        // The marker stays where the record kept it.
+        let anchor = read.map(|g| (g.anchor, g.daylight));
+        c3d::create::remove_grading_to_distance(document, *real, &record).map_err(|_| ())?;
+        taken.push((*real, Link { anchor, ..link.clone() }, layer.clone()));
+        Ok(())
+    });
+    // Made again in the order the records were written, so a save writes
+    // them back in it. A pass that went back leaves its records in place.
+    taken.retain(|t| document.get_entity(t.0).is_none());
+    taken.sort_by_key(|t| t.0.value());
+    taken.dedup_by_key(|t| t.0);
+    // The same grading: the group's surface stays as it is.
+    // ponytail: one grading that does not make again keeps every record.
+    if !taken.into_iter().all(|(_, link, layer)| make(document, link, &layer).is_ok()) {
+        *document = before;
+    }
+}
+
+/// The link of a grading record made elsewhere from a feature line, as the
+/// drawing keeps it (its criteria, cut and fill styles, side, target and
+/// slopes), with its layer; `None` for any other record.
+fn made_link(document: &Document, grading: Handle) -> Option<(Handle, Link, String)> {
+    let g = c3d::create::grade_to_distance_of(document, grading)?;
+    let name = |h: Handle| match document.objects.get(&h) {
+        Some(document::objects::ObjectType::Civil(a)) => a.decode().strings.into_iter().next(),
+        _ => None,
+    };
+    let link = Link {
+        footprint: g.feature_line,
+        group: g.group,
+        criteria: name(g.criteria)?,
+        spec: {
+            let (target, cut, fill, grade) = match g.target {
+                c3d::create::GradeTarget::Distance { distance, slope } => (Target::Distance(distance), slope, slope, slope),
+                c3d::create::GradeTarget::Relative { relative, slope } => (Target::RelativeElevation(relative), slope, slope, slope),
+                c3d::create::GradeTarget::Elevation { elevation, cut, fill } => (Target::Elevation(elevation), cut, fill, cut),
+                c3d::create::GradeTarget::Surface { surface, cut, fill } => (Target::Surface(surface), cut, fill, cut),
+            };
+            Spec { target, cut_grade: cut, fill_grade: fill, grade, side: if g.left { Side::Left } else { Side::Right }, range: g.range.map(|[from, to]| (from, to)) }
+        },
+        // ponytail: shown as slopes; the criteria's slope format keys are
+        // not read yet.
+        grades: [false; 3],
+        styles: [name(g.style)?, if g.fill_style == Handle::NULL { String::new() } else { name(g.fill_style)? }],
+        anchor: None,
+    };
+    Some((grading, link, g.layer))
+}
+
 /// The group's tessellation spacing and angle (radians), kept with its
 /// automatic surface (or in a group record with automatic surface
 /// creation on); [`TESSELLATION`] without one.
@@ -1555,7 +2122,7 @@ pub fn tessellation_of(document: &Document, group: Handle) -> (f64, f64) {
 /// The settings the group's record keeps (description aside).
 pub fn group_settings(document: &Document, group: Handle) -> Option<c3d::GradingGroupSettings> {
     match document.objects.get(&group) {
-        Some(document::objects::ObjectType::Arch(a)) => match a.grading_group()? {
+        Some(document::objects::ObjectType::Civil(a)) => match a.grading_group()? {
             c3d::GradingGroupRecord::Group(g) => g.settings,
             _ => None,
         },
@@ -1660,9 +2227,22 @@ pub fn set_group_surfaces(
 /// graded area shown), then each infill's boundary as a breakline and an
 /// area shown.
 fn group_definitions(document: &Document, group: Handle) -> Vec<c3d::TinDefinition> {
+    definitions_with(document, group, &[], Vec::new(), &[])
+}
+
+/// [`group_definitions`] with the gradings `records` describe (the
+/// group's gradings the drawing keeps as its own records).
+fn definitions_with(document: &Document, group: Handle, records: &[Link], faces: Vec<Vec<Vec<Vector3>>>, taken: &[Handle]) -> Vec<c3d::TinDefinition> {
     let mut graded = tie::Tie::default();
     let mut infills = Vec::new();
-    for member in members_of(document, group) {
+    for link in records {
+        if let Ok(g) = work_out(document, link) {
+            graded.strings.extend(g.strings().strings);
+        }
+    }
+    // A record already brought in (by its faces or worked out) is not a
+    // second time as a member.
+    for member in members_of(document, group).into_iter().filter(|m| !taken.contains(m)) {
         let Some(entity) = document.get_entity(member) else { continue };
         if let Some(link) = link_of(entity) {
             if let Ok(g) = work_out(document, &link) {
@@ -1674,7 +2254,10 @@ fn group_definitions(document: &Document, group: Handle) -> Vec<c3d::TinDefiniti
             infills.push(ring);
         }
     }
-    let mut out = tie::surface_definitions(&graded);
+    // The faces the records keep go in with the tie's areas: the first
+    // bounds the surface, the rest show in one boundary (a surface holds
+    // 31 definitions at most).
+    let mut out = tie::surface_definitions_with(&graded, faces);
     let lines = |polylines: Vec<Vec<Vector3>>| c3d::TinLines {
         objects: 0,
         polylines,
@@ -1704,6 +2287,9 @@ fn group_definitions(document: &Document, group: Handle) -> Vec<c3d::TinDefiniti
             "Infill area",
         ));
     }
+    // Lines first: a line brought in after a boundary swaps edges of the
+    // triangles it has hidden and shows them again.
+    out.sort_by_key(|d| matches!(d.operation, c3d::TinOperation::Boundary { .. }));
     out
 }
 
@@ -1711,10 +2297,118 @@ fn group_definitions(document: &Document, group: Handle) -> Vec<c3d::TinDefiniti
 /// Returns the surface.
 fn rebuild(document: &mut Document, group: Handle) -> Result<Option<Handle>, String> {
     let (Some(surface), _) = group_surfaces(document, group) else {
-        return Ok(None);
+        return rebuild_record_surface(document, group);
     };
     let definitions = group_definitions(document, group);
     c3d::set_tin_surface_definitions(document, surface, &definitions, false).map_err(tie::refused)?;
+    ocs_model::entities::civil::refresh_elevation_ranges(document, surface);
+    Ok(Some(surface))
+}
+
+thread_local! {
+    /// Why the last change left a group's surface as it was.
+    static NOTICE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Why the last change left a grading group's surface as it was, once.
+pub fn take_notice() -> Option<String> {
+    NOTICE.with(|n| n.borrow_mut().take())
+}
+
+/// The surface the group's own record keeps as made from its gradings
+/// (its one definition is the grading group, with the group as source).
+fn record_surface(document: &Document, group: Handle) -> Option<Handle> {
+    let Some(document::objects::ObjectType::Civil(a)) = document.objects.get(&group) else { return None };
+    let c3d::GradingGroupRecord::Group(g) = a.grading_group()? else { return None };
+    g.references.iter().map(|h| Handle::new(*h)).find(|h| {
+        document.get_entity(*h).and_then(tie::arch).and_then(|a| a.tin_definitions()).is_some_and(|(d, _)| {
+            matches!(d.as_slice(), [c3d::TinDefinition { operation: c3d::TinOperation::GradingGroup, sources, .. }] if *sources == [group.value()])
+        })
+    })
+}
+
+/// A face's ring as a grading's record keeps it (each point with the bulge
+/// of the segment that leaves it) as the points the group's surface takes:
+/// each straight side in even pieces, as many as `spacing` goes into it
+/// whole (measured: 25 in two, 20 in two, 50 in five), each arc in pieces
+/// of 3.2 degrees at most (measured: 14 to a corner's arc of 47 to 49
+/// degrees, 29 to one of 90), the elevation running evenly along both.
+// ponytail: a side of 1.5 spacings gives one piece; the application's
+// rounding past halves and its arc step's dependence on the radius are
+// not measured.
+fn ring_points(ring: &[([f64; 3], f64)], spacing: f64) -> Vec<Vector3> {
+    let mut points = Vec::with_capacity(ring.len());
+    for (i, &(a, bulge)) in ring.iter().enumerate() {
+        points.push(Vector3::new(a[0], a[1], a[2]));
+        let Some(&(b, _)) = ring.get(i + 1) else { break };
+        let arc = ocs_geom::geom2d::BulgeArc::from_bulge([a[0], a[1]], [b[0], b[1]], bulge);
+        let steps = match &arc {
+            Some(arc) => arc.sweep.abs().to_degrees() / 3.2,
+            None if spacing > 0.0 => ((b[0] - a[0]).hypot(b[1] - a[1]) / spacing).floor().min(MAX_PIECES),
+            None => 1.0,
+        }
+        .ceil() as usize;
+        points.extend((1..steps).map(|k| {
+            let t = k as f64 / steps as f64;
+            let z = a[2] + (b[2] - a[2]) * t;
+            match &arc {
+                Some(arc) => {
+                    let (sin, cos) = (arc.start_angle + arc.sweep * t).sin_cos();
+                    Vector3::new(arc.center[0] + arc.radius * cos, arc.center[1] + arc.radius * sin, z)
+                }
+                None => Vector3::new(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z),
+            }
+        }));
+    }
+    points
+}
+
+/// The most pieces a straight side of a face is cut in, whatever spacing
+/// the drawing's record gives.
+const MAX_PIECES: f64 = 10_000.0;
+
+/// Builds the surface the group's record keeps (see [`record_surface`])
+/// again from all its gradings: each record by the faces it keeps, these
+/// tools' own gradings worked out.
+/// Left as it is, with a notice (see [`take_notice`]), when a record's
+/// faces cannot be read either.
+fn rebuild_record_surface(document: &mut Document, group: Handle) -> Result<Option<Handle>, String> {
+    let Some(surface) = record_surface(document, group) else { return Ok(None) };
+    let Some(document::objects::ObjectType::Civil(a)) = document.objects.get(&group) else { return Ok(None) };
+    let Some(c3d::GradingGroupRecord::Group(g)) = a.grading_group() else { return Ok(None) };
+    let (mut records, mut faces, mut taken) = (Vec::new(), Vec::new(), Vec::new());
+    let spacing = tessellation_of(document, group).0;
+    for h in g.references.iter().map(|h| Handle::new(*h)).filter(|h| document.get_entity(*h).and_then(tie::arch).is_some_and(|a| a.dxf_name == "AECC_GRADING")) {
+        // The faces the record keeps (measured: the application builds the
+        // surface from those, each side cut in even pieces near the group's
+        // spacing, its arcs in short chords; a record's own daylight
+        // stands, also one older than its footprint); worked out only
+        // where the record gives none.
+        taken.push(h);
+        let rings = c3d::create::grading_face_rings(document, h);
+        if let Some(rings) = rings.as_ref().filter(|r| !r.is_empty()) {
+            // Two nodes and the first again bound a face only by an arc.
+            let bounds = |r: &&Vec<([f64; 3], f64)>| r.len() > 3 || r.iter().any(|(_, bulge)| *bulge != 0.0);
+            faces.push(rings.iter().filter(bounds).map(|r| ring_points(r, spacing)).collect::<Vec<_>>());
+            continue;
+        }
+        match made_link(document, h).map(|r| r.1).filter(|l| work_out(document, l).is_ok()) {
+            Some(link) => records.push(link),
+            // Read, without a face of its own.
+            None if rings.is_some() => {}
+            None => {
+                NOTICE.with(|n| *n.borrow_mut() = Some("The grading group's surface is not built again: it holds gradings these tools cannot work out.".into()));
+                return Ok(None);
+            }
+        }
+    }
+    let definitions = definitions_with(document, group, &records, faces, &taken);
+    // A surface the record cannot hold leaves the grading made and the
+    // surface as it was, with the reason.
+    if c3d::create::set_tin_surface_triangles(document, surface, &definitions).is_err() {
+        NOTICE.with(|n| *n.borrow_mut() = Some("The grading group's surface is not built again: its surface cannot hold all its faces.".into()));
+        return Ok(None);
+    }
     ocs_model::entities::civil::refresh_elevation_ranges(document, surface);
     Ok(Some(surface))
 }
@@ -1910,5 +2604,60 @@ impl crate::scene::Scene {
             self.bump_geometry();
         }
         updated
+    }
+}
+
+#[cfg(test)]
+mod ring_tests {
+    use super::*;
+
+    /// A quarter turn to the left round the origin and one back to the
+    /// right: on the circle, rising evenly, both ends kept once.
+    #[test]
+    fn the_arcs_of_a_face_ring_are_points_along_them() {
+        let quarter = (std::f64::consts::FRAC_PI_2 / 4.0).tan();
+        for (from, to, bulge) in [([2.0, 0.0, 1.0], [0.0, 2.0, 3.0], quarter), ([0.0, 2.0, 1.0], [2.0, 0.0, 3.0], -quarter)] {
+            let points = ring_points(&[(from, bulge), (to, 0.0), ([0.0, 0.0, 0.0], 0.0), (from, 0.0)], 0.0);
+            assert_eq!(points.len(), 29 + 3);
+            assert!(points[..=29].iter().all(|p| (p.x.hypot(p.y) - 2.0).abs() < 1e-9 && p.x > -1e-9 && p.y > -1e-9));
+            assert!(points[..=29].windows(2).all(|w| (w[1].z - w[0].z - 2.0 / 29.0).abs() < 1e-9));
+            assert_eq!([points[29].x, points[29].y, points[29].z], to);
+        }
+    }
+
+    /// Straight sides in even pieces, as many whole spacings as they hold;
+    /// the elevation runs evenly.
+    #[test]
+    fn the_straight_sides_of_a_face_ring_are_cut_by_the_spacing() {
+        for (length, pieces) in [(25.0, 2), (20.0, 2), (50.0, 5), (9.0, 1)] {
+            let points = ring_points(&[([0.0, 0.0, 0.0], 0.0), ([length, 0.0, 10.0], 0.0)], 10.0);
+            assert_eq!(points.len(), pieces + 1);
+            assert!(points.iter().all(|p| (p.z - p.x * 10.0 / length).abs() < 1e-9));
+        }
+    }
+
+    /// A footprint through a roof (its ridge at x 10, 5 high): crossed on a
+    /// slope, right at the ridge's edge, and not where it only touches or
+    /// where the surface has a hole.
+    #[test]
+    fn a_footprint_crosses_its_surface_where_it_passes_through() {
+        let v = |x: f64, y: f64, z: f64| ocs_tin::Vector3::new(x, y, z);
+        let vertices = vec![v(0.0, -5.0, 0.0), v(10.0, -5.0, 5.0), v(20.0, -5.0, 0.0), v(0.0, 5.0, 0.0), v(10.0, 5.0, 5.0), v(20.0, 5.0, 0.0)];
+        let triangles = vec![[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4]];
+        let found = |points: &[[f64; 2]], drawn: &[bool], range| {
+            let line: Vec<Vector3> = points.iter().map(|p| Vector3::new(p[0], 0.0, p[1])).collect();
+            let cut = ocs_tin::TriangleCut::new(vertices.clone(), triangles.clone(), drawn).unwrap();
+            crossings(&cut, &tie::segments(&line).0, range).into_iter().map(|(c, z)| ((c * 1e6).round() / 1e6, (z * 1e6).round() / 1e6)).collect::<Vec<_>>()
+        };
+        let whole = [true; 4];
+        // Level at 2: through both slopes, x 4 and x 16.
+        assert_eq!(found(&[[1.0, 2.0], [19.0, 2.0]], &whole, None), [(3.0, 2.0), (15.0, 2.0)]);
+        assert_eq!(found(&[[1.0, 2.0], [19.0, 2.0]], &whole, Some((0.0, 10.0))), [(3.0, 2.0)]);
+        // Through the ridge itself, and through a slope at a vertex of its own.
+        assert_eq!(found(&[[0.0, 12.0], [20.0, -2.0]], &whole, None), [(10.0, 5.0)]);
+        assert_eq!(found(&[[5.0, 0.0], [10.0, 5.0], [15.0, 10.0]], &whole, None), [(5.0, 5.0)]);
+        // Only touching the ridge, or on the other side beyond a hole.
+        assert!(found(&[[0.0, 5.0], [20.0, 5.0]], &whole, None).is_empty());
+        assert!(found(&[[1.0, 2.0], [10.0, 2.0]], &[false, false, true, true], None).is_empty());
     }
 }

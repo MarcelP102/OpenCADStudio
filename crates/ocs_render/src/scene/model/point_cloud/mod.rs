@@ -1,17 +1,19 @@
 pub use crate::entities::point_cloud::{definition, resolve_source};
 pub use crate::entities::point_cloud::register_source;
-// Point cloud scans drawn as points: the scan files a PointCloudEx entity
+// Point cloud scans drawn as points: the scan or LAS files a PointCloudEx entity
 // names are decoded once per file version, and the points it shows (placed
 // in the drawing, crops applied, coloured) are kept per placement so a
 // re-tessellate or a new render set reuses them.
 
+pub mod classes;
+pub mod las;
 mod rcp;
 mod rcs;
 
 use document::entities::{PointCloudExCrop, PointCloudExData};
 use document::objects::{ClassObjectData, ObjectType};
 use document::types::{Transform, Vector3};
-use document::Document;
+use document::{Document, Handle};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -46,6 +48,19 @@ pub struct CloudPoints {
     /// Runs of neighbouring points with their bounds, in the file's frame:
     /// what a view tests to give its points more of the budget (#4705).
     pub chunks: Vec<Chunk>,
+    /// The class of every point as its file has them; [`classes::of`] gives
+    /// those the cloud shows.
+    pub classes: Option<classes::Classes>,
+    /// The points its file holds, and one of every how many is here.
+    pub total: u64,
+    pub step: u64,
+    /// The coordinate system its file says it is in.
+    pub crs: Option<las::Crs>,
+    /// Its unit as INSUNITS numbers it: scans are in metres, and a LAS file is
+    /// in the one it says, 0 when it says none.
+    pub unit: i16,
+    /// When its file was written, as it was before the read.
+    pub modified: Option<SystemTime>,
 }
 
 /// A run of points (an octree node's, cut to at most [`CHUNK_POINTS`]) and
@@ -73,18 +88,22 @@ fn chunks_of(positions: &[[f64; 3]], nodes: &[OctreeNode]) -> Vec<Chunk> {
                 .map(move |at| at..(at + CHUNK_POINTS).min(run.end))
         })
         .filter_map(|range| {
-            let points = positions.get(range.clone())?;
-            let first = *points.first()?;
-            let bounds = points.iter().fold([first, first], |[mut lo, mut hi], p| {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-                [lo, hi]
-            });
+            let bounds = bounds_of(positions.get(range.clone())?)?;
             Some(Chunk { range, bounds })
         })
         .collect()
+}
+
+/// The corners of the box of some points.
+fn bounds_of(points: &[[f64; 3]]) -> Option<[[f64; 3]; 2]> {
+    let first = *points.first()?;
+    Some(points.iter().fold([first, first], |[mut lo, mut hi], p| {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+        [lo, hi]
+    }))
 }
 
 /// Every n-th kept point in view and out of it, for a budget of `limit`
@@ -156,6 +175,61 @@ impl OctreeNode {
         let v = (at(lo as i64).ln() * (1.0 - f) + at(lo as i64 + 1).ln() * f).exp();
         (v.round() as usize).clamp(1, n)
     }
+
+    /// Whether [`Self::kept`] keeps the point at a place of the node: whole
+    /// levels, and the rest all along the next one. Its first points would be
+    /// all on one side of the node, where a level comes by place.
+    pub fn thinned(&self, d: f64) -> impl Fn(usize) -> bool {
+        let kept = self.kept(d);
+        let levels = self.levels.saturating_sub(1).min(32) as usize;
+        let ends = self.cells[..levels].iter().map(|cells| *cells as usize);
+        let whole = ends.clone().filter(|end| *end <= kept).max().unwrap_or(0);
+        let next = ends.filter(|end| *end > kept).min();
+        let next = next.unwrap_or(self.range.len());
+        let (some, all) = (kept - whole, next - whole);
+        move |place| {
+            let share = |along: usize| along * some / all;
+            place < whole || place < next && share(place - whole + 1) > share(place - whole)
+        }
+    }
+}
+
+impl CloudPoints {
+    /// The cloud from above, no larger than `most`: the width of the picture,
+    /// its height and its RGBA. A place has its highest point, in the colour
+    /// of the file, else in the grey of its intensity or its height, and a
+    /// place without points is clear. A cloud with few points for that size
+    /// gets a smaller picture, not one full of holes.
+    pub fn from_above(&self, most: [u32; 2]) -> Option<(u32, u32, Vec<u8>)> {
+        let [lo, hi] = self.bounds?;
+        let sides = [0, 1].map(|k| (hi[k] - lo[k]).max(1e-6));
+        let every = self.positions.len().div_ceil(2_000_000).max(1);
+        // Four points a pixel leave it empty once in fifty times.
+        let pixels = (self.positions.len() / every) as f64 / 4.0;
+        let scale = (f64::from(most[0]) / sides[0])
+            .min(f64::from(most[1]) / sides[1])
+            .min((pixels / (sides[0] * sides[1])).sqrt());
+        let [width, height] = sides.map(|side| (side * scale).round().max(1.0) as usize);
+        let mut top = vec![f64::NEG_INFINITY; width * height];
+        let mut rgba = vec![0; width * height * 4];
+        for k in (0..self.positions.len()).step_by(every) {
+            let [x, y, z] = self.positions[k];
+            let column = (((x - lo[0]) * scale) as usize).min(width - 1);
+            let row = (((hi[1] - y) * scale) as usize).min(height - 1);
+            let at = row * width + column;
+            if z <= top[at] {
+                continue;
+            }
+            top[at] = z;
+            let [r, g, b] = self.colors.get(k).copied().unwrap_or_else(|| {
+                let up = (z - lo[2]) / (hi[2] - lo[2]).max(1e-6);
+                let grey = (up * 191.0 + 64.0) as u8;
+                [self.intensity.get(k).copied().unwrap_or(grey); 3]
+            });
+            rgba[at * 4..][..4].copy_from_slice(&[r, g, b, 255]);
+        }
+        Some((width as u32, height as u32, rgba))
+    }
 }
 
 /// Short: a message that carries a cloud prints its size, not its points.
@@ -193,6 +267,7 @@ fn cloud_cost(path: &Path, cloud: &Option<Arc<CloudPoints>>) -> usize {
             + cloud.intensity.capacity()
             + cloud.normals.capacity() * std::mem::size_of::<[f32; 3]>()
             + cloud.scan_ranges.capacity() * std::mem::size_of::<ScanRange>()
+            + cloud.classes.as_ref().map_or(0, |classes| classes.values.capacity())
             + cloud
                 .preview
                 .as_ref()
@@ -267,7 +342,9 @@ pub fn load(path: &Path) -> Option<Arc<CloudPoints>> {
 
 fn decode_and_cache(path: &Path, modified: SystemTime) -> Option<Arc<CloudPoints>> {
     let started = crate::perf::enabled().then(iced::time::Instant::now);
-    let cloud = decode(path).map(Arc::new);
+    let modified_then = Some(modified);
+    let cloud = decode(path).map(|cloud| CloudPoints { modified: modified_then, ..cloud });
+    let cloud = cloud.map(Arc::new);
     crate::perf::record(format_args!(
         "[perf] point-cloud-load {:>7.1}ms points={} {}",
         crate::perf::elapsed_ms(started),
@@ -415,14 +492,92 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "the reader stopped".to_string())
 }
 
+/// Keeps a cloud read from `path` for the drawing that now shows it, so that it
+/// does not read the file again.
+pub fn hold(path: &Path, cloud: &Arc<CloudPoints>) {
+    if let Some(modified) = cloud.modified {
+        held_clouds().insert(path.to_path_buf(), (modified, Arc::clone(cloud)));
+    }
+}
+
+/// Lets go of the held cloud of `path`.
+pub fn release(path: &Path) {
+    held_clouds().remove(path);
+}
+
+/// The unit of the cloud in `path` ([`CloudPoints::unit`]), 0 while a LAS file
+/// is not read yet.
+pub fn unit(path: &Path) -> i16 {
+    if is_las(path) {
+        cached(path).map_or(0, |cloud| cloud.unit)
+    } else {
+        6
+    }
+}
+
 /// Drops the held clouds of the files for which `keep` is false: the app
 /// gives the files that its open drawings refer to.
 pub fn release_unreferenced(keep: impl Fn(&Path) -> bool) {
     held_clouds().retain(|path, _| keep(path));
 }
 
+/// Whether `path` is a LAS file, which holds its points at the coordinates of
+/// a survey.
+pub fn is_las(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("las"))
+}
+
+/// The identity of a cloud read now.
+fn next_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The cloud of a LAS file, one scan, with `most` of its points at most.
+fn surveyed(path: &Path, most: usize) -> Option<CloudPoints> {
+    let read = las::read(&mut std::fs::File::open(path).ok()?, most)?;
+    let name = path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    Some(CloudPoints {
+        id: next_id(),
+        has_rgb: !read.colors.is_empty(),
+        has_intensity: !read.intensity.is_empty(),
+        has_normals: false,
+        scans: 1,
+        scan_ranges: vec![ScanRange {
+            id: name.clone(),
+            name,
+            range: 0..read.positions.len(),
+        }],
+        preview: None,
+        bounds: Some(read.bounds),
+        chunks: chunks_of(&read.positions, &read.nodes),
+        nodes: read.nodes,
+        classes: (!read.classes.is_empty()).then(|| classes::Classes::new(read.classes)),
+        total: read.total,
+        step: read.step,
+        unit: read.crs.as_ref().and_then(|crs| crs.unit).unwrap_or(0),
+        modified: None,
+        crs: read.crs,
+        positions: read.positions,
+        colors: read.colors,
+        intensity: read.intensity,
+        normals: Vec::new(),
+    })
+}
+
+/// [`load`] of a LAS file with `most` of its points at most, for the tests of
+/// other modules.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn test_surveyed(path: &Path, most: usize) -> Option<Arc<CloudPoints>> {
+    surveyed(path, most).map(Arc::new)
+}
+
 fn decode(path: &Path) -> Option<CloudPoints> {
-    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    if is_las(path) {
+        return surveyed(path, las::MOST_POINTS);
+    }
     let bytes = std::fs::read(path).ok()?;
     let is_project = path
         .extension()
@@ -459,7 +614,7 @@ fn decode(path: &Path) -> Option<CloudPoints> {
         vec![(scan, transform, stem(path), id)]
     };
     let mut cloud = CloudPoints {
-        id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        id: next_id(),
         positions: Vec::new(),
         colors: Vec::new(),
         intensity: Vec::new(),
@@ -473,6 +628,12 @@ fn decode(path: &Path) -> Option<CloudPoints> {
         bounds: None,
         nodes: Vec::new(),
         chunks: Vec::new(),
+        classes: None,
+        total: 0,
+        step: 1,
+        crs: None,
+        unit: 6,
+        modified: None,
     };
     for (scan, [translation, rotation, scale], name, id) in scans {
         let rotate = euler(rotation.map(f64::to_radians));
@@ -526,6 +687,7 @@ fn decode(path: &Path) -> Option<CloudPoints> {
         }));
     }
     cloud.chunks = chunks_of(&cloud.positions, &cloud.nodes);
+    cloud.total = cloud.positions.len() as u64;
     Some(cloud)
 }
 
@@ -569,6 +731,8 @@ pub struct PlacedCloud {
 pub struct PointCloudSet {
     pub point_size: f32,
     pub clouds: Vec<Arc<PlacedCloud>>,
+    /// The cloud objects drawn, for their place in the draw order.
+    pub entities: Vec<Handle>,
 }
 
 /// POINTCLOUDPOINTSIZE in pixels (1–10, default 2).
@@ -629,6 +793,171 @@ pub fn shows_no_points(document: &Document, data: &PointCloudExData) -> bool {
                 .all(|s| data.hidden_scans.contains(&s.id)))
 }
 
+/// Where a cloud's file frame lands in the drawing: its origin and axes,
+/// then `transform` (a block instance).
+fn frame_of(data: &PointCloudExData, transform: Option<&Transform>) -> (Vector3, [Vector3; 3]) {
+    let mut origin = data.ucs_origin;
+    let mut axes = [
+        data.ucs_x_direction,
+        data.ucs_y_direction,
+        data.ucs_z_direction,
+    ];
+    if let Some(transform) = transform {
+        let placed = transform.apply(origin);
+        axes = axes.map(|axis| transform.apply(origin + axis) - placed);
+        origin = placed;
+    }
+    (origin, axes)
+}
+
+/// The crops a cloud is shown through: none while cropping is off, and only
+/// those with an outline.
+fn crops_of(data: &PointCloudExData) -> Vec<&PointCloudExCrop> {
+    if !data.show_cropping {
+        return Vec::new();
+    }
+    data.croppings
+        .iter()
+        .filter(|crop| match crop.crop_type {
+            1 | 2 => crop.points.len() >= 3,
+            3 => crop.points.len() >= 2,
+            _ => false,
+        })
+        .collect()
+}
+
+/// The points the `hidden` scans leave out, as index ranges: all of them
+/// when the unassigned points are hidden.
+fn skipped_of(cloud: &CloudPoints, hidden: &[String]) -> Vec<std::ops::Range<usize>> {
+    if hidden.iter().any(|h| h == UNASSIGNED_OFF) {
+        vec![0..cloud.positions.len()]
+    } else {
+        cloud
+            .scan_ranges
+            .iter()
+            .filter(|s| hidden.contains(&s.id))
+            .map(|s| s.range.clone())
+            .collect()
+    }
+}
+
+/// The colour of each point of one cloud as the drawing shows it.
+struct Painter<'a> {
+    cloud: &'a CloudPoints,
+    style: &'a Stylization,
+    found: Option<&'a classes::Classes>,
+    object_color: [u8; 3],
+    axes: [Vector3; 3],
+    /// The elevations an elevation ramp runs over, and whether they are a
+    /// fixed range (outside it, the out-of-range choice applies).
+    low: f64,
+    high: f64,
+    fixed: bool,
+}
+
+impl Painter<'_> {
+    fn scan_color(&self, i: usize) -> [u8; 3] {
+        let cloud = self.cloud;
+        if cloud.has_rgb {
+            cloud.colors[i]
+        } else if cloud.has_intensity {
+            [cloud.intensity[i]; 3]
+        } else {
+            self.object_color
+        }
+    }
+
+    /// A value outside a scheme's range takes the end colour, the scan
+    /// colour, or is hidden (`None`), as the cloud's out-of-range choice says.
+    fn along(&self, colors: &[[u8; 3]], t: f64, gradient: bool, out_of_range: i16, fixed: bool, i: usize) -> Option<[u8; 3]> {
+        if fixed && !(0.0..=1.0).contains(&t) {
+            return match out_of_range {
+                0 => Some(ramp(colors, t, gradient)),
+                2 => None,
+                _ => Some(self.scan_color(i)),
+            };
+        }
+        Some(ramp(colors, t, gradient))
+    }
+
+    /// The colour of point `i`, at world elevation `z`; `None` for a point
+    /// its colour scheme hides.
+    fn color(&self, i: usize, z: f64) -> Option<[u8; 3]> {
+        let cloud = self.cloud;
+        Some(match self.style {
+            Stylization::Object(c) => *c,
+            Stylization::Normal => match cloud.normals.get(i) {
+                Some(n) => {
+                    let axes = &self.axes;
+                    let w = axes[0] * f64::from(n[0])
+                        + axes[1] * f64::from(n[1])
+                        + axes[2] * f64::from(n[2]);
+                    let w = w / w.length().max(1e-12);
+                    [w.x, w.y, w.z].map(|v| ((v + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8)
+                }
+                None => self.object_color,
+            },
+            Stylization::Ramp {
+                colors,
+                gradient,
+                intensity: true,
+                range,
+                out_of_range,
+            } => {
+                let percent =
+                    f64::from(cloud.intensity.get(i).copied().unwrap_or(0)) * 100.0 / 255.0;
+                let (from, to) = (range.0 as f64, range.1 as f64);
+                self.along(
+                    colors,
+                    (percent - from) / (to - from).max(1e-9),
+                    *gradient,
+                    *out_of_range,
+                    true,
+                    i,
+                )?
+            }
+            Stylization::Ramp {
+                colors,
+                gradient,
+                out_of_range,
+                ..
+            } => self.along(
+                colors,
+                (z - self.low) / (self.high - self.low).max(1e-9),
+                *gradient,
+                *out_of_range,
+                self.fixed,
+                i,
+            )?,
+            Stylization::Classes(_) => match self.found {
+                Some(found) => classes::color(found.values[i]),
+                None => self.scan_color(i),
+            },
+            Stylization::Scan => self.scan_color(i),
+        })
+    }
+}
+
+/// The elevations an elevation ramp runs over: the fixed range when one is
+/// set, else the cloud's own height, placed by `world`.
+fn elevation_range(
+    data: &PointCloudExData,
+    cloud: &CloudPoints,
+    world: impl Fn(&[f64; 3]) -> Vector3,
+) -> (f64, f64) {
+    if data.elevation_apply_to_fixed_range {
+        (data.elevation_min, data.elevation_max)
+    } else {
+        cloud
+            .positions
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                let z = world(p).z;
+                (lo.min(z), hi.max(z))
+            })
+    }
+}
+
 /// The points `data` shows, placed through its origin and axes and then
 /// `transform` (a block instance), with its crops applied and the `hidden`
 /// scans left out. With a `focus`, the points in view take most of the
@@ -642,17 +971,10 @@ pub fn placed(
     hidden: &[String],
     focus: Option<&ViewFocus>,
 ) -> Option<Arc<PlacedCloud>> {
-    let cloud = cached(&resolve_source(document, data)?)?;
-    let skipped: Vec<std::ops::Range<usize>> = if hidden.iter().any(|h| h == UNASSIGNED_OFF) {
-        vec![0..cloud.positions.len()]
-    } else {
-        cloud
-            .scan_ranges
-            .iter()
-            .filter(|s| hidden.contains(&s.id))
-            .map(|s| s.range.clone())
-            .collect()
-    };
+    let source = resolve_source(document, data)?;
+    let cloud = cached(&source)?;
+    let found = classes::of(&source, &cloud);
+    let skipped = skipped_of(&cloud, hidden);
     // The points shown: POINTCLOUDDENSITY per cent of POINTCLOUDPOINTMAX,
     // in tenths by POINTCLOUDLOD, every n-th point of a larger cloud. The
     // n counts only the points the crops and scans leave, so a crop shows
@@ -662,31 +984,9 @@ pub fn placed(
         * shown("POINTCLOUDLOD")
         / 10)
         .max(1) as usize;
-    let style = Stylization::of(document, data, object_color);
-    let mut origin = data.ucs_origin;
-    let mut axes = [
-        data.ucs_x_direction,
-        data.ucs_y_direction,
-        data.ucs_z_direction,
-    ];
-    if let Some(transform) = transform {
-        let placed = transform.apply(origin);
-        axes = axes.map(|axis| transform.apply(origin + axis) - placed);
-        origin = placed;
-    }
-    let crops: Vec<&PointCloudExCrop> = if data.show_cropping {
-        data.croppings
-            .iter()
-            .filter(|crop| match crop.crop_type {
-                1 | 2 => crop.points.len() >= 3,
-                3 => crop.points.len() >= 2,
-                _ => false,
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-
+    let style = Stylization::of(document, data, object_color, found.as_ref().map(|f| f.generation));
+    let (origin, axes) = frame_of(data, transform);
+    let crops = crops_of(data);
     let world = |p: &[f64; 3]| origin + axes[0] * p[0] + axes[1] * p[1] + axes[2] * p[2];
     let kept = |i: usize, p: &[f64; 3]| {
         !skipped.iter().any(|r| r.contains(&i)) && crops.iter().all(|crop| keeps(crop, p))
@@ -767,87 +1067,16 @@ pub fn placed(
 
     let started = crate::perf::enabled().then(iced::time::Instant::now);
     // Elevation runs over the cloud's own height unless a fixed range is set.
-    let (low, high) = if data.elevation_apply_to_fixed_range {
-        (data.elevation_min, data.elevation_max)
-    } else {
-        cloud
-            .positions
-            .iter()
-            .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
-                let z = world(p).z;
-                (lo.min(z), hi.max(z))
-            })
-    };
-    let scan_color = |i: usize| {
-        if cloud.has_rgb {
-            cloud.colors[i]
-        } else if cloud.has_intensity {
-            [cloud.intensity[i]; 3]
-        } else {
-            object_color
-        }
-    };
-    // A value outside a scheme's range takes the end colour, the scan
-    // colour, or is hidden (`None`), as the cloud's out-of-range choice says.
-    let along =
-        |colors: &[[u8; 3]], t: f64, gradient: bool, out_of_range: i16, fixed: bool, i: usize| {
-            if fixed && !(0.0..=1.0).contains(&t) {
-                return match out_of_range {
-                    0 => Some(ramp(colors, t, gradient)),
-                    2 => None,
-                    _ => Some(scan_color(i)),
-                };
-            }
-            Some(ramp(colors, t, gradient))
-        };
-    let color = |i: usize, z: f64| -> Option<[u8; 4]> {
-        let [r, g, b] = match &style {
-            Stylization::Object(c) => *c,
-            Stylization::Normal => match cloud.normals.get(i) {
-                Some(n) => {
-                    let w = axes[0] * f64::from(n[0])
-                        + axes[1] * f64::from(n[1])
-                        + axes[2] * f64::from(n[2]);
-                    let w = w / w.length().max(1e-12);
-                    [w.x, w.y, w.z].map(|v| ((v + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8)
-                }
-                None => object_color,
-            },
-            Stylization::Ramp {
-                colors,
-                gradient,
-                intensity: true,
-                range,
-                out_of_range,
-            } => {
-                let percent =
-                    f64::from(cloud.intensity.get(i).copied().unwrap_or(0)) * 100.0 / 255.0;
-                let (from, to) = (range.0 as f64, range.1 as f64);
-                along(
-                    colors,
-                    (percent - from) / (to - from).max(1e-9),
-                    *gradient,
-                    *out_of_range,
-                    true,
-                    i,
-                )?
-            }
-            Stylization::Ramp {
-                colors,
-                gradient,
-                out_of_range,
-                ..
-            } => along(
-                colors,
-                (z - low) / (high - low).max(1e-9),
-                *gradient,
-                *out_of_range,
-                data.elevation_apply_to_fixed_range,
-                i,
-            )?,
-            Stylization::Scan => scan_color(i),
-        };
-        Some([r, g, b, 255])
+    let (low, high) = elevation_range(data, &cloud, world);
+    let painter = Painter {
+        cloud: &cloud,
+        style: &style,
+        found: found.as_ref(),
+        object_color,
+        axes,
+        low,
+        high,
+        fixed: data.elevation_apply_to_fixed_range,
     };
     let mut instances = Vec::with_capacity(kept_in / in_step + kept_out / out_step + 2);
     // Counted apart, so each side is an even sample of its own points.
@@ -866,9 +1095,10 @@ pub fn placed(
             continue;
         }
         let w = world(p);
-        let Some(color) = color(i, w.z) else {
+        let Some([r, g, b]) = painter.color(i, w.z) else {
             continue;
         };
+        let color = [r, g, b, 255];
         let pos = [w.x as f32, w.y as f32, w.z as f32];
         let normal = cloud.normals.get(i).map_or([0; 4], |n| {
             let v =
@@ -900,6 +1130,167 @@ pub fn placed(
     cache.retain(|_, weak| weak.strong_count() > 0);
     cache.insert(key, Arc::downgrade(&placed));
     Some(placed)
+}
+
+/// One cloud as the drawing shows it, apart from the drawing: its file, where
+/// it is placed, its crops, its hidden scans and its colours. A worker reads
+/// every point of the file through it ([`CloudView::points`]), none thinned
+/// out, by the same rules [`placed`] shows them by.
+#[derive(Debug, Clone)]
+pub struct CloudView {
+    /// The cloud's name in the drawing.
+    pub name: String,
+    /// The scan or project file.
+    pub source: PathBuf,
+    origin: Vector3,
+    axes: [Vector3; 3],
+    crops: Vec<PointCloudExCrop>,
+    hidden: Vec<String>,
+    style: Stylization,
+    object_color: [u8; 3],
+    fixed: Option<(f64, f64)>,
+}
+
+impl CloudView {
+    /// The view of the cloud `data` in `object_color`, placed then by
+    /// `transform` (a block instance), with the `hidden` scans left out.
+    /// `None` when its file is not found. Nothing is read here.
+    pub fn of(
+        document: &Document,
+        data: &PointCloudExData,
+        object_color: [u8; 3],
+        transform: Option<&Transform>,
+        hidden: &[String],
+    ) -> Option<Self> {
+        let source = resolve_source(document, data)?;
+        let (origin, axes) = frame_of(data, transform);
+        Some(Self {
+            name: data.name.clone(),
+            source,
+            origin,
+            axes,
+            crops: crops_of(data).into_iter().cloned().collect(),
+            hidden: hidden.to_vec(),
+            // By class wherever the classes are found when the points are
+            // read; scan colours without them, as the drawing does.
+            style: Stylization::of(document, data, object_color, Some(0)),
+            object_color,
+            fixed: data
+                .elevation_apply_to_fixed_range
+                .then_some((data.elevation_min, data.elevation_max)),
+        })
+    }
+
+    /// The scan `source` placed as it is, in its own colours, for the tests
+    /// of other modules.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fn test_as_is(name: &str, source: &Path) -> Self {
+        let unit = Vector3::new(1.0, 0.0, 0.0);
+        Self {
+            name: name.into(),
+            source: source.to_path_buf(),
+            origin: Vector3::new(0.0, 0.0, 0.0),
+            axes: [unit, Vector3::new(0.0, 1.0, 0.0), Vector3::new(0.0, 0.0, 1.0)],
+            crops: Vec::new(),
+            hidden: Vec::new(),
+            style: Stylization::Scan,
+            object_color: [255; 3],
+            fixed: None,
+        }
+    }
+
+    /// `p` of the file, placed in the drawing.
+    pub fn world(&self, p: &[f64; 3]) -> [f64; 3] {
+        let w = self.origin + self.axes[0] * p[0] + self.axes[1] * p[1] + self.axes[2] * p[2];
+        [w.x, w.y, w.z]
+    }
+
+    /// Every point of `cloud` the drawing shows, none thinned out, that
+    /// `pick` takes (from its place in the drawing), with its colour, in the
+    /// cloud's order. A run of the file's points whose plan box `near`
+    /// refuses (its lowest and highest corner) is passed over whole. The
+    /// runs are read in parallel; `None` once `stop` is set.
+    pub fn points<T: Send>(
+        &self,
+        cloud: &CloudPoints,
+        near: impl Fn([f64; 2], [f64; 2]) -> bool + Sync,
+        pick: impl Fn([f64; 3]) -> Option<T> + Sync,
+        stop: &std::sync::atomic::AtomicBool,
+    ) -> Option<Vec<(T, [u8; 3])>> {
+        use crate::par::prelude::*;
+        use std::sync::atomic::Ordering;
+        let found = classes::of(&self.source, cloud);
+        let skipped = skipped_of(cloud, &self.hidden);
+        let world = |p: &[f64; 3]| self.origin + self.axes[0] * p[0] + self.axes[1] * p[1] + self.axes[2] * p[2];
+        let ramp_by_elevation = matches!(self.style, Stylization::Ramp { intensity: false, .. });
+        let (low, high) = match self.fixed {
+            Some(range) => range,
+            None if ramp_by_elevation => cloud
+                .positions
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                    let z = world(p).z;
+                    (lo.min(z), hi.max(z))
+                }),
+            None => (0.0, 0.0),
+        };
+        let painter = Painter {
+            cloud,
+            style: &self.style,
+            found: found.as_ref(),
+            object_color: self.object_color,
+            axes: self.axes,
+            low,
+            high,
+            fixed: self.fixed.is_some(),
+        };
+        let crops: Vec<&PointCloudExCrop> = self.crops.iter().collect();
+        let runs: Option<Vec<Vec<(T, [u8; 3])>>> = cloud
+            .chunks
+            .par_iter()
+            .map(|chunk| {
+                if stop.load(Ordering::Relaxed) {
+                    return None;
+                }
+                let mut got = Vec::new();
+                if skipped.iter().any(|r| r.start <= chunk.range.start && chunk.range.end <= r.end) {
+                    return Some(got);
+                }
+                let [lo, hi] = chunk.bounds;
+                let mut plan = [[f64::MAX; 2], [f64::MIN; 2]];
+                for corner in 0..8 {
+                    let w = world(&[
+                        if corner & 1 == 0 { lo[0] } else { hi[0] },
+                        if corner & 2 == 0 { lo[1] } else { hi[1] },
+                        if corner & 4 == 0 { lo[2] } else { hi[2] },
+                    ]);
+                    plan = [
+                        [plan[0][0].min(w.x), plan[0][1].min(w.y)],
+                        [plan[1][0].max(w.x), plan[1][1].max(w.y)],
+                    ];
+                }
+                if !near(plan[0], plan[1]) {
+                    return Some(got);
+                }
+                for i in chunk.range.clone() {
+                    let p = &cloud.positions[i];
+                    if skipped.iter().any(|r| r.contains(&i)) || !crops.iter().all(|crop| keeps(crop, p)) {
+                        continue;
+                    }
+                    let w = world(p);
+                    let Some(taken) = pick([w.x, w.y, w.z]) else { continue };
+                    if let Some(color) = painter.color(i, w.z) {
+                        got.push((taken, color));
+                    }
+                }
+                Some(got)
+            })
+            .collect();
+        if stop.load(Ordering::Relaxed) {
+            return None;
+        }
+        Some(runs?.into_iter().flatten().collect())
+    }
 }
 
 /// The items in a stride order coprime to their count: every prefix samples
@@ -955,12 +1346,15 @@ fn keeps(crop: &PointCloudExCrop, p: &[f64; 3]) -> bool {
 }
 
 /// How a cloud's points are coloured (its stylization).
-#[derive(Hash)]
+#[derive(Debug, Clone, Hash)]
 enum Stylization {
     /// The scan's own colours (intensity as grey when it has none).
     Scan,
     /// The cloud's object colour.
     Object([u8; 3]),
+    /// Each point's class colour; the number is the classes' generation, so
+    /// a new set of classes colours the cloud again.
+    Classes(u64),
     /// Each point's world normal as a colour, (n + 1) / 2 per component.
     Normal,
     /// A colour scheme over intensity (per cent, in the range given) or
@@ -976,9 +1370,21 @@ enum Stylization {
 }
 
 impl Stylization {
-    fn of(document: &Document, data: &PointCloudExData, object_color: [u8; 3]) -> Self {
+    fn of(
+        document: &Document,
+        data: &PointCloudExData,
+        object_color: [u8; 3],
+        classes: Option<u64>,
+    ) -> Self {
         let (scheme, intensity, gradient) = match data.stylization_type {
             2 => return Self::Object(object_color),
+            6 => {
+                return match classes {
+                    Some(generation) => Self::Classes(generation),
+                    // No classes in its file, none found yet: scan colours.
+                    None => Self::Scan,
+                }
+            }
             3 => return Self::Normal,
             5 => (
                 &data.intensity_color_scheme,
@@ -990,7 +1396,6 @@ impl Stylization {
                 false,
                 data.elevation_as_gradient,
             ),
-            // Classification has no data here: scan colours.
             _ => return Self::Scan,
         };
         let colors = ramp_colors(
@@ -1337,6 +1742,54 @@ pub fn test_scan_file(tag: &str, points: u32) -> PathBuf {
     budget_scan(tag, points)
 }
 
+/// A scan file holding `points` (each within 262 m of the lowest corner,
+/// placed to the millimetre), for the tests of other modules that need to
+/// know where every point is.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn test_scan_file_of(tag: &str, points: &[[f64; 3]]) -> PathBuf {
+    const DIR: usize = 0x15D;
+    const NODE_RECORD: usize = 368;
+    let low = points.iter().fold([f64::MAX; 3], |l, p| [l[0].min(p[0]), l[1].min(p[1]), l[2].min(p[2])]);
+    let data = DIR + 8 + NODE_RECORD;
+    let n = points.len();
+    let block_size = n * 20;
+    let mut b = vec![0u8; data + block_size];
+    b[0..5].copy_from_slice(b"ADOCT");
+    let put_f64 = |b: &mut [u8], at: usize, v: f64| b[at..at + 8].copy_from_slice(&v.to_le_bytes());
+    let put_u32 = |b: &mut [u8], at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    let put_u64 = |b: &mut [u8], at: usize, v: u64| b[at..at + 8].copy_from_slice(&v.to_le_bytes());
+    for (k, v) in low.iter().enumerate() {
+        put_f64(&mut b, 0x10 + k * 8, *v);
+        put_f64(&mut b, 0x40 + k * 8, 1.0);
+        put_f64(&mut b, 0xB8 + k * 8, 262.0);
+    }
+    b[0xE2] = 1; // intensity
+    b[0xE3..0xE3 + 6].copy_from_slice(b"{test}");
+    put_u32(&mut b, 0x129, 2);
+    put_u64(&mut b, 0x12D, 2);
+    put_u64(&mut b, 0x12D + 8, DIR as u64);
+    put_u64(&mut b, 0x12D + 16, (8 + NODE_RECORD) as u64);
+    put_u64(&mut b, 0x12D + 24, 1);
+    put_u64(&mut b, 0x12D + 32, data as u64);
+    put_u64(&mut b, 0x12D + 40, block_size as u64);
+    put_u64(&mut b, DIR, 1);
+    let rec = DIR + 8;
+    put_f64(&mut b, rec + 24, 262.144);
+    put_u32(&mut b, rec + 100, n as u32);
+    put_u32(&mut b, rec + 104, block_size as u32);
+    let records = data + n * 4;
+    for (i, p) in points.iter().enumerate() {
+        let q = |k: usize| (((p[k] - low[k]) * 1000.0).round() as u64).min(0x3FFFF);
+        let v = q(0) | (q(1) << 18) | (q(2) << 36);
+        let at = records + i * 16;
+        b[at..at + 8].copy_from_slice(&v.to_le_bytes());
+        b[at + 8] = 128;
+    }
+    let path = std::env::temp_dir().join(format!("ocs-pointcloud-of-{tag}-{}.rcs", std::process::id()));
+    std::fs::write(&path, b).expect("write the scan");
+    path
+}
+
 /// Waits (up to 10 s) until no read of `path` that [`cached`] started
 /// runs, for the tests of other modules.
 #[cfg(any(test, feature = "test-hooks"))]
@@ -1441,6 +1894,117 @@ fn budget_scan(tag: &str, points: u32) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A distance keeps as many points as it says, whole levels first and the
+    /// rest all along the next one.
+    #[test]
+    fn a_distance_keeps_points_all_along_a_level() {
+        let mut cells = [64; 32];
+        cells[..3].copy_from_slice(&[1, 4, 16]);
+        let node = OctreeNode { range: 100..164, edge: 8.0, levels: 4, cells };
+        for d in [0.5, 1.0, 1.2, 1.6, 2.0, 3.0, 5.0, 40.0] {
+            let keeps = node.thinned(d);
+            let places: Vec<_> = (0..64).filter(|place| keeps(*place)).collect();
+            assert_eq!(places.len(), node.kept(d), "{d}");
+            let whole = [64, 16, 4, 1].into_iter().find(|end| *end <= places.len()).unwrap();
+            assert!((0..whole).eq(places[..whole].iter().copied()), "{d}: {places:?}");
+            // No gap is much longer than another.
+            let gaps: Vec<_> = places[whole..].windows(2).map(|p| p[1] - p[0]).collect();
+            let (least, most) = (gaps.iter().min(), gaps.iter().max());
+            assert!(most.is_none() || *most.unwrap() <= least.unwrap() + 1, "{d}: {places:?}");
+        }
+    }
+
+    /// The picture of a cloud from above has the highest point of each place,
+    /// is clear where there is none, and no larger than its points fill.
+    #[test]
+    fn a_cloud_from_above_shows_its_highest_points() {
+        let point = |x, y, z, rgb| las::TestPoint {
+            at: [x, y, z],
+            rgb,
+            intensity: 100,
+            ..Default::default()
+        };
+        let mut points = vec![point(1, 1, 9, [250, 0, 0]), point(10, 5, 1, [0, 0, 250])];
+        points.extend((0..30).map(|k| point(k % 3, k % 2, 0, [0, 250, 0])));
+        for (format, low, high) in [(2, [250, 0, 0, 255], [0, 0, 250, 255]), (0, [255; 4], [255; 4])] {
+            let mut file = las::TestFile::new(2, format, points.clone());
+            file.scale = [1.0; 3];
+            let path = file.write(&format!("above-{format}.las"));
+            let cloud = load(&path).expect("the cloud");
+            let _ = std::fs::remove_file(&path);
+            // 32 points fill 8 pixels, however many there is room for.
+            for most in [[4, 2], [400, 200]] {
+                let (width, height, rgba) = cloud.from_above(most).expect("a picture");
+                assert_eq!((width, height), (4, 2), "{format}");
+                let pixels: Vec<_> = rgba.chunks(4).collect();
+                assert_eq!((pixels[4], pixels[3]), (&low[..], &high[..]), "{format}");
+                assert!(pixels.iter().filter(|p| p[3] == 0).count() == 6, "{format}");
+            }
+        }
+    }
+
+    /// A LAS file is one scan with what the file has, at its own coordinates,
+    /// in capitals or not.
+    #[test]
+    fn a_las_file_fills_the_cloud() {
+        let point = |x, class| las::TestPoint {
+            at: [x, 2, 3],
+            rgb: [10, 20, 30],
+            intensity: 5,
+            class,
+            ..Default::default()
+        };
+        let mut file = las::TestFile::new(2, 3, vec![point(1, 2), point(4, 6)]);
+        file.scale = [1.0; 3];
+        let corners = [[1.0, 2.0, 3.0], [4.0, 2.0, 3.0]];
+        for name in ["fills.las", "FILLS.LAS"] {
+            let path = file.write(name);
+            let cloud = load(&path).expect(name);
+            let _ = std::fs::remove_file(&path);
+            assert_eq!(cloud.positions, corners);
+            assert_eq!(cloud.bounds, Some(corners));
+            assert!(cloud.has_rgb && cloud.has_intensity && !cloud.has_normals);
+            assert_eq!(cloud.colors, [[10, 20, 30]; 2]);
+            assert_eq!((cloud.scans, cloud.total, cloud.step), (1, 2, 1));
+            assert_eq!(cloud.scan_ranges[0].range, 0..2);
+            assert_eq!(cloud.chunks.len(), 1);
+            assert_eq!(*cloud.classes.as_ref().unwrap().values, [2, 6]);
+        }
+    }
+
+    /// The classes of the file show until a run finds others, and when the
+    /// file changes its new ones do.
+    #[test]
+    fn the_classes_of_a_file_give_way_to_those_found() {
+        let point = |class| las::TestPoint { class, ..Default::default() };
+        let mut file = las::TestFile::new(2, 0, vec![point(2), point(5)]);
+        let path = file.write("own-classes.las");
+        let shown = || classes::of(&path, &load(&path).unwrap()).map(|c| c.values.to_vec());
+        assert_eq!(shown(), Some(vec![2, 5]));
+        assert!(classes::set(&path, vec![6, 6]));
+        assert_eq!(shown(), Some(vec![6, 6]));
+        classes::clear(&path);
+        assert_eq!(shown(), Some(vec![2, 5]));
+        classes::set(&path, vec![6, 6]);
+        file.points[0].class = 9;
+        file.write("own-classes.las");
+        set_modified(&path, SystemTime::now() + std::time::Duration::from_secs(10));
+        assert_eq!(shown(), Some(vec![9, 5]));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_classes_of_a_file_count_in_its_cost() {
+        let cost = |class| {
+            let point = las::TestPoint { class, ..Default::default() };
+            let path = las::TestFile::new(2, 0, vec![point; 1000]).write("cost.las");
+            let cost = cloud_cost(&path, &surveyed(&path, las::MOST_POINTS).map(Arc::new));
+            let _ = std::fs::remove_file(&path);
+            cost
+        };
+        assert_eq!(cost(2), cost(1) + 1000);
+    }
 
     #[test]
     fn a_view_on_part_of_the_cloud_gets_most_of_the_budget() {

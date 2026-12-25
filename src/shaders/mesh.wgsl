@@ -193,6 +193,13 @@ fn safe_normalize(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
     return select(fallback, v * inverseSqrt(len_sq), len_sq > 1e-12);
 }
 
+fn beneath_if_backdrop(clip: vec4<f32>, instance: MeshInstance) -> vec4<f32> {
+    if (backdrop(instance.translation_low.w)) {
+        return beneath_the_drawing(clip);
+    }
+    return clip;
+}
+
 @vertex
 fn vs_main(
     v: VertexIn,
@@ -201,7 +208,7 @@ fn vs_main(
     var out: VertexOut;
     let instance = mesh_instance(i);
     let rel = relative_position(v.position, v.position_low, instance);
-    out.clip_pos  = u.view_rot * vec4<f32>(rel, 1.0);
+    out.clip_pos  = beneath_if_backdrop(u.view_rot * vec4<f32>(rel, 1.0), instance);
     out.normal    = safe_normalize(
         vec3<f32>(
             dot(instance.normal_row_0.xyz, v.normal),
@@ -229,7 +236,7 @@ fn vs_main_plain(
     var out: VertexOut;
     let instance = mesh_instance(i);
     let rel = relative_position(v.position, v.position_low, instance);
-    out.clip_pos  = u.view_rot * vec4<f32>(rel, 1.0);
+    out.clip_pos  = beneath_if_backdrop(u.view_rot * vec4<f32>(rel, 1.0), instance);
     out.normal    = safe_normalize(
         vec3<f32>(
             dot(instance.normal_row_0.xyz, v.normal),
@@ -257,7 +264,7 @@ fn vs_edge(
     var out: EdgeVertexOut;
     let instance = mesh_instance(i);
     let rel = relative_position(v.position, v.position_low, instance);
-    out.clip_pos = u.view_rot * vec4<f32>(rel, 1.0);
+    out.clip_pos = beneath_if_backdrop(u.view_rot * vec4<f32>(rel, 1.0), instance);
     out.color = v.color;
     return out;
 }
@@ -279,7 +286,7 @@ fn vs_edge_occluded(
     var out: OccludedEdgeOut;
     let instance = mesh_instance(i);
     let rel = relative_position(v.position, v.position_low, instance);
-    out.clip_pos = u.view_rot * vec4<f32>(rel, 1.0);
+    out.clip_pos = beneath_if_backdrop(u.view_rot * vec4<f32>(rel, 1.0), instance);
     out.color = v.color;
     out.here = out.clip_pos;
     out.start = out.clip_pos;
@@ -361,11 +368,16 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if (u.flat_shade > 0.5) {
         // Per-triangle face normal: derivatives of the interpolated
         // world position are constant across the primitive, so every
-        // fragment in the same triangle sees the same normal.
+        // fragment in the same triangle sees the same normal. Framebuffer
+        // y runs down, so y before x is the order that faces the viewer.
         n = safe_normalize(
-            cross(dpdx(in.world_pos), dpdy(in.world_pos)),
+            cross(dpdy(in.world_pos), dpdx(in.world_pos)),
             vec3<f32>(0.0, 0.0, 1.0),
         );
+        // The side the surface itself faces, as smooth shading lights it.
+        if (dot(n, in.normal) < 0.0) {
+            n = -n;
+        }
     } else {
         n = safe_normalize(in.normal, vec3<f32>(0.0, 0.0, 1.0));
     }

@@ -118,13 +118,30 @@ impl ExtrudeCommand {
         anchor: DVec3,
         direction: Option<DVec3>,
     ) {
-        self.handles = profiles.iter().map(|(handle, _)| *handle).collect();
-        self.preview_profiles = profiles;
+        self.take_profiles(profiles);
         self.anchor = anchor;
         self.profile_direction = direction.and_then(DVec3::try_normalize);
         if !self.handles.is_empty() {
             self.step = ExtrudeStep::Height;
         }
+    }
+
+    /// Take a selection as the profiles; one without any curve to extrude
+    /// is not taken.
+    fn take_profiles(&mut self, mut profiles: Vec<(Handle, EntityType)>) {
+        if !profiles.iter().any(|(_, entity)| {
+            crate::scene::model::sweep_model::extrusion_profile_of(entity).is_some()
+        }) {
+            profiles.clear();
+        }
+        self.handles = profiles.iter().map(|(handle, _)| *handle).collect();
+        self.preview_profiles = profiles;
+    }
+
+    fn not_a_profile() -> CmdResult {
+        CmdResult::ReportError(
+            t!("Select a supported planar curve or region cross-section.").into_owned(),
+        )
     }
 
     fn finish(&self, extent: ExtrudeExtent) -> CmdResult {
@@ -274,14 +291,19 @@ impl CadCommand for ExtrudeCommand {
         }
         match self.step {
             ExtrudeStep::Pick => {
-                if !self.handles.contains(&handle) {
-                    self.handles.push(handle);
-                    self.anchor = point;
-                    if let Some(entity) = self.injected_profile.take() {
-                        self.preview_profiles.push((handle, entity));
-                    }
-                } else {
-                    self.injected_profile = None;
+                let entity = self.injected_profile.take();
+                if self.handles.contains(&handle) {
+                    return CmdResult::NeedPoint;
+                }
+                if entity.as_ref().is_some_and(|entity| {
+                    crate::scene::model::sweep_model::extrusion_profile_of(entity).is_none()
+                }) {
+                    return Self::not_a_profile();
+                }
+                self.handles.push(handle);
+                self.anchor = point;
+                if let Some(entity) = entity {
+                    self.preview_profiles.push((handle, entity));
                 }
                 CmdResult::NeedPoint
             }
@@ -515,7 +537,10 @@ impl crate::command::SelectionGathering for ExtrudeCommand {
     fn is_selection_gathering(&self) -> bool {
         self.step == ExtrudeStep::Pick
     }
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        if !handles.is_empty() && self.handles.is_empty() {
+            return Self::not_a_profile();
+        }
         CmdResult::NeedPoint
     }
 }
@@ -539,11 +564,12 @@ impl crate::command::SelectionEntities for ExtrudeCommand {
         if self.step != ExtrudeStep::Pick {
             return;
         }
-        self.handles = entities.iter().map(|entry| entry.handle).collect();
-        self.preview_profiles = entities
-            .iter()
-            .map(|entry| (entry.handle, entry.entity.clone()))
-            .collect();
+        self.take_profiles(
+            entities
+                .iter()
+                .map(|entry| (entry.handle, entry.entity.clone()))
+                .collect(),
+        );
         if let Some(curve) = entities
             .iter()
             .find_map(|entry| crate::entities::curve::entity_curve(&entry.entity))
@@ -1614,7 +1640,7 @@ impl CadCommand for RevolveCommand {
             RevolveStep::AxisObject => {
                 let axis = self.injected_axis.take();
                 let Some((start, end)) = axis.as_ref().and_then(revolve_axis) else {
-                    return CmdResult::NeedPoint;
+                    return CmdResult::ReportError(crate::t!("Select a line, a ray or a construction line.").into_owned());
                 };
                 self.axis_start = start;
                 self.axis_end = end;
@@ -1830,7 +1856,12 @@ impl crate::command::SelectionGathering for RevolveCommand {
     fn is_selection_gathering(&self) -> bool {
         self.step == RevolveStep::Pick
     }
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        if !handles.is_empty() && self.handles.is_empty() {
+            return CmdResult::ReportError(
+                t!("Select a supported planar curve or region cross-section.").into_owned(),
+            );
+        }
         CmdResult::NeedPoint
     }
 }
@@ -2179,9 +2210,17 @@ impl CadCommand for SweepCommand {
     }
 
     fn on_entity_pick(&mut self, handle: Handle, pt: DVec3) -> CmdResult {
-        if self.step != SweepStep::PickPath || handle.is_null() || self.contains_profile(handle) {
+        if self.step != SweepStep::PickPath {
             self.injected_path = None;
             return CmdResult::NeedPoint;
+        }
+        if handle.is_null() {
+            self.injected_path = None;
+            return CmdResult::ReportError(t!("Nothing found at that point.").into_owned());
+        }
+        if self.contains_profile(handle) {
+            self.injected_path = None;
+            return CmdResult::ReportError(t!("The selected path curve is not valid.").into_owned());
         }
         let path = self.injected_path.take().or_else(|| {
             self.hover_path
@@ -2190,7 +2229,7 @@ impl CadCommand for SweepCommand {
                 .map(|(_, entity)| entity.clone())
         });
         let Some(path) = path.filter(crate::scene::model::sweep_model::is_sweep_path) else {
-            return CmdResult::NeedPoint;
+            return CmdResult::ReportError(t!("The selected path curve is not valid.").into_owned());
         };
         self.options.path_pick = pt.is_finite().then_some(pt);
         if (self.options.scale - 1.0).abs() > 1e-12 {
@@ -2212,6 +2251,9 @@ impl CadCommand for SweepCommand {
             return CmdResult::NeedPoint;
         }
         match self.step {
+            SweepStep::PickPath => {
+                return CmdResult::ReportError(t!("Nothing found at that point.").into_owned());
+            }
             SweepStep::BasePoint => {
                 self.options.base_point = Some(point);
                 self.step = SweepStep::PickPath;
@@ -2450,7 +2492,12 @@ impl crate::command::SelectionGathering for SweepCommand {
     fn is_selection_gathering(&self) -> bool {
         self.step == SweepStep::PickProfiles
     }
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        if !handles.is_empty() && self.profiles.is_empty() {
+            return CmdResult::ReportError(
+                t!("Select a supported planar curve or region cross-section.").into_owned(),
+            );
+        }
         CmdResult::NeedPoint
     }
 }
@@ -3577,6 +3624,12 @@ mod thicken_command_tests {
     }
 }
 
+#[cfg(test)]
+#[path = "extrude_pick_tests.rs"]
+mod extrude_pick_tests;
+#[cfg(test)]
+#[path = "revolve_sweep_pick_tests.rs"]
+mod revolve_sweep_pick_tests;
 #[cfg(test)]
 #[path = "solid3d_prompt_units_tests.rs"]
 mod solid3d_prompt_units_tests;

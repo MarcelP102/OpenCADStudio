@@ -494,7 +494,101 @@
 /// v85 adds `row_colors` at the end of dialog and panel definitions and
 /// appends `DialogValue::RowAccent` (tag 14). Plugins sending list row
 /// accents declare v85 so older hosts never receive the new update.
-pub const API_VERSION: u32 = 85;
+///
+/// v86 appends `PluginRequest::SetSelectionProperties` (request tag 81) with
+/// the `HostApi` default `set_selection_properties` and the types
+/// `PropertySection` and `PropertyRow`: a plugin shows rows of its own in the
+/// Properties palette for the selected objects, without storing them in the
+/// drawing. A v85 host cannot decode it, so a plugin that sends it declares
+/// v86.
+///
+/// v87 appends `PluginRequest::BeginUndoGroupJoining` (request tag 82) with
+/// the `HostApi` default `begin_undo_group_joining`: a group a plugin opens
+/// to follow up a `DocumentChangedDelta` joins the undo step of that change
+/// when it is still the newest. A v86 host cannot decode it, so a plugin
+/// that sends it declares v87.
+///
+/// v88 appends `PluginRequest::SetEditableSelectionProperties` (request tag
+/// 83) with the `HostApi` default `set_editable_selection_properties`, the
+/// types `EditablePropertySection`, `EditablePropertyRow`, `PropertyValue`
+/// and `PropertyEditor`, and `HostNotification::SelectionPropertyEdited`
+/// (tag 19): a plugin shows editable rows in the Properties palette for
+/// some of the selected objects and gets each committed edit back (#5646).
+/// A v87 host cannot decode the request and a v87 runner the notification,
+/// so a plugin that uses them declares v88.
+///
+/// v89 adds the operations `entity.graphics_set@1` and
+/// `entity.graphics_clear@1`: a plugin shows graphics with existing objects
+/// for as long as the drawing is open (#5750). They travel in the op frames of
+/// v47, so nothing is appended to the wire; an older host refuses them as
+/// unknown, and a plugin that needs them declares v89.
+///
+/// v90 adds plugins that are free of the codec types (#5337):
+/// `BuiltinPlugin::codec_free` in the library and `wire_schema = "none"` in
+/// `plugin.toml` say that a plugin exchanges none of them, and the host then
+/// loads it whatever its own wire schema is. The operations
+/// `drawing.read@1`, `drawing.layers@1` and `drawing.write@1`
+/// (`crate::drawing`) give such a plugin the drawing's objects and layers in
+/// types of the contract itself. Nothing is appended to the wire for them.
+/// A right-click on a `ListBox` row reports the action `"right_click"`, and a
+/// `ListBox` can show its rows as a tree (#5762): `list_trees` at the end of
+/// dialog and panel definitions and `DialogValue::ListTree` (tag 15). Plugins
+/// sending tree rows declare v90.
+///
+/// v91 adds to the drawing operations of v90 (#5769): `drawing.records@1`
+/// and the changes `record`, `append_record` and `erase_record` for XRecords,
+/// the shapes `hatch`, `mesh`, `face3d`, `solid`, `image` and `viewport`, the
+/// mask of an `mtext` and the transparency of an object. A panel can pin
+/// controls to its bottom edge and let a `ListBox` take the height it has left
+/// (#5767): `footer` and `fill_heights` at the end of `PanelDef`. Nothing else
+/// is appended to the wire; a plugin that uses any of it declares v91.
+///
+/// v92 appends `DialogControl::ListRow` (wire tag 32) with `RowMark` and
+/// `RowIcon`: one row of a list as a control of its own, with an optional
+/// second line, mark, note and button beside the [`ListTreeRow`] of v90. It
+/// reports `"click"`, `"toggle"`, `"change"` and `"button"`. A v91 host cannot
+/// decode it, so a plugin that sends it declares v92.
+///
+/// v93 lets the drawing operations reach the records of an object (#5783):
+/// `owner` in a record, a record query and `erase_record` names the object
+/// whose own dictionary holds the record, and `records` in a new or changed
+/// object writes some together with it. Nothing is appended to the wire; an
+/// older host refuses the fields as unknown, and a plugin that needs them
+/// declares v93.
+///
+/// v94 reports Enter in a one-line text field of a panel as the action
+/// `"submit"` of `HostNotification::PanelAction`, with the field's text. The
+/// frame is unchanged; only a plugin that declares v94 receives the action.
+/// It also adds `icon` at the end of `PanelDef`: the panel's own icon, given
+/// like a ribbon tool's. An older host ignores it.
+///
+/// It also adds `submits` at the end of `DialogDef`: the text fields of a
+/// dialog that report Enter as the `DialogEvent` action `"submit"`. An older
+/// host ignores it.
+///
+/// v95 appends `DialogControl::Map` (wire tag 33) and the values
+/// `DialogValue::Map`, `MapTiles` and `MapPoints` (tags 16 to 18): a web map
+/// in a dialog that the host drags and zooms, with an area on it; the plugin
+/// brings the tiles. A v94 host cannot decode it, so a plugin that sends it
+/// declares v95.
+///
+/// v96 adds `hidden` at the end of `DialogDef`: the controls that open hidden.
+/// An older host ignores it and shows them.
+///
+/// v97 adds `steps` at the end of `DialogDef` and `PanelDef`: the numbers the
+/// mouse wheel walks over in a text field. An older host ignores it.
+///
+/// v98 tells the owner of a panel when it comes on screen and when it leaves
+/// it: `HostNotification::PanelAction` with an empty `control_id` and the
+/// action `"shown"` or `"hidden"`. The frame is unchanged; only a plugin that
+/// declares v98 receives them.
+///
+/// v99 appends `TableOperation::UcsCreate` and `TableOperation::AppIdCreate`
+/// (`entmake` of a UCS or an APPID record), and `TableOperation::BlockEntityAdd`
+/// takes the block `*Model_Space`.
+///
+/// [`ListTreeRow`]: crate::dialog::ListTreeRow
+pub const API_VERSION: u32 = 99;
 
 /// Oldest plugin API major the current host still loads. This keeps previously
 /// compiled cdylibs usable as long as their vtable layout is a prefix of the

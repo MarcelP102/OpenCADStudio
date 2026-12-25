@@ -30,12 +30,28 @@ its automatic sizing. Declare API v84 or later when sending `Sized`.
 
 ## Registration
 
-- `HostApi::register_panel(PanelDef)` docks the panel (default right side,
-  new dock group), installs its control state, and registers BOTH its id and
-  its `command` string as dynamic command-line completions.
+- `HostApi::register_panel(PanelDef)` installs the panel's control state and
+  registers BOTH its id and its `command` string as dynamic command-line
+  completions. It leaves the edges as they are.
+- The first time a panel opens it docks in a new group on the edge with
+  Properties, or on the right while Properties is not docked. After that its
+  place is the user's: the settings keep it by panel id, whatever order the
+  panels register in.
 - Re-registration of an unchanged `PanelDef` is **idempotent** and keeps the
   panel's mid-edit values, focus, and layout (`register_panel_for_plugin`):
   safe to call at every plugin load.
+- Re-registration of a CHANGED `PanelDef` takes every value from the new
+  definition, except where that is behind the user. A plugin builds its panel
+  from the keys it has heard, so while the user types a field may come back
+  as it was some keys ago. The host knows the values the user gave the field
+  since the plugin last caught up: when the definition shows one of those,
+  the field keeps what the user typed, with its cursor and selection. Any
+  other value is the plugin's own and wins, also in the middle of typing.
+  This goes for text, number, date, path and slider fields; not for table
+  cells.
+- A click on another control, another selection and another drawing end the
+  typing: from then on the definition's value always wins, so a button can
+  empty a field. `update_panel` with a value for the field always wins.
 - `visible` starts **false**; a plugin shows a fresh panel only through
   `toggle_panel` or the user's pallet-menu pick.
 - A panel id is owned by exactly one plugin: `register_panel_for_plugin`
@@ -56,16 +72,116 @@ its automatic sizing. Declare API v84 or later when sending `Sized`.
   to every loaded plugin:
   - `change` for text/number/checkbox/choice/color/file edits (live, per
     keystroke for text);
-  - `click` for buttons **without** an `action` string;
+  - `submit` for Enter in a one-line text, number, date or path field (API
+    v94), with the field's text; every key before it has already arrived as a
+    `change`. Only plugins that declare v94 or later receive it. A text area
+    keeps Enter for a new line;
+  - `click` for buttons **without** an `action` string and for list rows;
+  - `toggle` for the triangle of a list row and `button` for its button;
   - built-in keywords (`close`/`hide`, `clear`, `reset`) are consumed by the
     host before reaching plugins.
 - `on_notification` carries **no host reference**: plugins TRACK control
   state there; any host write-back (`update_panel`, entities) happens from
   `on_load` or `dispatch`.
+- The panel itself reports with an empty `control_id` (API v98): `shown` when
+  it comes on screen and `hidden` when it leaves it (closed, behind another
+  pallet, on a folded edge, no drawing in front). Only the plugin that owns
+  the panel hears it, once per change, and only when it declares v98 or
+  later. Use it to fetch or compute nothing for a panel nobody sees.
 - `update_panel(panel_id, values: HashMap<String, DialogValue>)` rewrites
   control drafts in an open panel (or modal dialog state). Engine-side it is
   an idempotent UI draft write — records and geometry never change
   implicitly.
+
+## List row clicks
+
+A `ListBox` row reports `change` on a click, `double_click` on a second click
+and, from API v90 on, `right_click` on a right-click. `right_click` always
+carries the one row it hit as `DialogValue::Choice { index, text }`. A list
+without `multi_select` also marks that row as its value, so the user sees what
+was hit; a list with it keeps its checks. A disabled row or list reports
+nothing. The same holds in dialogs.
+
+## Lists shown as a tree (API v90)
+
+Give a `ListBox` a `ListTreeRow` for each option and it shows a tree: rows are
+indented by `depth`, and a row with `expanded: Some(..)` has a triangle.
+
+```rust
+use ocs_plugin_api::dialog::{DialogValue, ListTreeRow};
+
+let rows = vec![
+    ListTreeRow { depth: 0, expanded: Some(true) },
+    ListTreeRow { depth: 1, expanded: None },
+];
+let panel = panel.with_list_tree("objects", rows.clone());
+let dialog = dialog.list_tree("objects", rows.clone());
+
+// Later, in one update map with the new options of the list:
+let options = ("objects".to_string(), DialogValue::ChoiceOptions { options, selected_index: 0 });
+let tree = ("objects:tree".to_string(), DialogValue::ListTree(rows));
+```
+
+A click on the triangle reports `toggle` with the row as
+`DialogValue::Choice { index, text }` and changes neither the selection nor the
+value. The rest of the row reports `change`, `double_click` and `right_click`
+as before. The plugin keeps what is open: it answers a `toggle` with new
+options under the list's id and new tree rows under the id with `:tree` after
+it. The triangle of a row disabled through `list_row_id` still works; that
+of a disabled list does not. An empty `ListTree` shows the rows plain again.
+Declare API v90 or later when sending tree rows.
+
+## A list that fills the panel, and a footer (API v91)
+
+```rust
+let panel = PanelDef::new("objects", "Objects")
+    .with_control(filter)
+    .with_control(tree)                 // a ListBox with the id "tree"
+    .with_fill_height("tree", 120.0)
+    .with_footer(properties);           // a Fields group
+```
+
+`with_footer` puts a control at the bottom edge of the panel, in view whatever
+the rest is scrolled to; several stand in the order they are added. Keep the
+footer low: it takes its height first, and does not scroll.
+
+`with_fill_height(id, least)` gives a `ListBox` the height that is left above
+the footer, and never less than `least` pixels (48 to 2000). When the user
+folds a `Fields` group, the list grows by itself. Several such lists share the
+height. In a panel too low for all of it, the part above the footer scrolls.
+It holds for a list added to the panel itself; one inside a row, column, tab,
+popup, group or the footer keeps its `height`. Both work in both panel styles.
+Declare API v91 or later when using them; an older host shows the footer after
+the other controls, or refuses the plugin.
+
+## Enter in a text field of a dialog (API v94)
+
+Enter in a text field of a dialog does nothing. `DialogDef::submits(id)` lets
+the plugin hear it: `on_dialog_action` gets the action `submit` with the
+field's text, after the last `change`, as for a field of a panel. Escape first
+empties such a field, and the next one closes the dialog. Use it for a search
+field. An older host ignores it.
+
+## Controls that open hidden (API v96)
+
+`DialogDef::hidden(id)` opens a control of a dialog hidden, as `disabled(id)`
+opens it disabled: a message or a list that shows only when there is something
+in it. A `DialogValue::Visible(true)` update shows it. An older host ignores
+`hidden` and shows the control.
+
+## Numbers the wheel changes (API v97)
+
+`PanelDef::with_wheel_steps` and `DialogDef::wheel_steps` give a `Text` or
+`Number` control the numbers the mouse wheel walks over, from small to large
+and written as the field is to show them:
+
+```rust
+let panel = panel.with_wheel_steps("resolution", ["0.1", "0.25", "0.5", "1"]);
+```
+
+The wheel works while the field has the focus and the pointer is over it; the
+panel does not scroll along. A step reports what typing that text reports.
+The user can still type any number. An older host ignores the steps.
 
 ## List row accents (API v85)
 
@@ -91,10 +207,117 @@ before. Accents follow row indices, so when filtering or reordering the
 options, clear obsolete accents and set the ones for the new positions.
 Declare API v85 or later when sending accents.
 
+## List rows (API v92)
+
+A `ListRow` is one row of a list as a control of its own: with a mark, a
+second line, a note and a button, and with room for other controls between
+two rows. It is drawn as the host's own palettes draw their rows. Put rows
+under one another and they touch, so they read as one list. A list of plain
+names is shorter to write as a `ListBox`.
+
+```rust
+use ocs_plugin_api::dialog::{DialogControl, ListTreeRow, RowIcon, RowMark, TextStyle};
+
+let row = DialogControl::ListRow {
+    id: "buildings".into(),
+    title: "Buildings".into(),
+    detail: Some("City register, today".into()),
+    detail_style: TextStyle::Muted,
+    mark: Some(RowMark::Eye(true)),
+    note: Some("1,071".into()),
+    button: Some("Update".into()),
+    icon: Some(RowIcon::Again),
+    tree: ListTreeRow { depth: 0, expanded: Some(false) },
+    heads_group: false,
+};
+```
+
+Every part but the title is optional. The plugin hears a `PanelAction` with
+the row's id:
+
+| Pressed | `action` | `value` |
+|---|---|---|
+| The row | `click` | none |
+| The triangle | `toggle` | none |
+| The mark | `change` | `Bool` |
+| The button | `button` | none |
+
+- The mark is the row's value: `panel_snapshot` reports it as a `Bool`, and
+  a `Bool` update sets it.
+- `tree` is the `ListTreeRow` of a list shown as a tree. The row does not
+  fold anything itself. On a `toggle`, register the panel again with
+  `expanded: Some(true)` and the controls that belong under the row after it.
+  Rows under it get a `depth` one higher: each level moves the triangle, mark,
+  title and detail to the right, six levels at most; the note and the button
+  stay at the end. A row without a triangle keeps no room for one.
+- With an `icon` (`Add`, `ZoomTo`, `Stop`, `Again`) the button shows the
+  host's own icon for it, flat until the pointer is on it, and its caption
+  in a tooltip. Without one the button shows the caption.
+- A row that `heads_group` has a larger, bold title, for the rows a long list
+  is divided by.
+- In a panel a title without a note wraps. Otherwise a title or note without
+  room is cut with "…" and shown whole in a tooltip. The detail wraps, so it
+  can carry a message; give it `TextStyle::Success` or `TextStyle::Danger`
+  for a state.
+- A row in `disabled` is greyed and only its triangle still works.
+- Automation: `panel_action` with `click`, `toggle`, `button`, or `change` and a
+  boolean.
+
+Declare API v92 or later when sending a `ListRow`.
+
+## A web map in a dialog (API v95)
+
+A `Map` is a web map in a modal dialog. The host drags it, zooms it with the
+wheel about the cursor and draws an area on it. The plugin brings the tiles,
+so the host does no networking and knows no map service.
+
+```rust
+use ocs_plugin_api::dialog::{DialogControl, MapView};
+
+let map = DialogControl::Map {
+    id: "map".into(),
+    height: 480.0,
+    view: MapView { center: [4.66, 51.81], zoom: 15.0 },
+    area: vec![[4.65, 51.80], [4.67, 51.80], [4.67, 51.82], [4.65, 51.82]],
+    credit: "© OpenStreetMap contributors".into(),
+};
+```
+
+`on_dialog_action` hears:
+
+| What happens | `action` | `value` |
+|---|---|---|
+| The view lacks tiles | `tiles` | `MapTiles`, the middle first |
+| A click on the map | `click` | `MapPoints`, one point |
+| A side or corner of the area moves | `resize` | `MapPoints`, the four corners |
+| It is let go | `resized` | `MapPoints`, the four corners |
+
+- Answer with `UpdateValues` and a `DialogValue::Map`: pictures to add
+  (`tiles`), a place to move to (`view`), an area to draw instead (`area`).
+  Each part is optional.
+- `tiles` waits for the plugin, as every dialog action does: return what is at
+  hand and fetch the rest on another thread. Send it from there with
+  `PluginRequest::UpdatePanel`, the dialog's title as its `panel_id`.
+- A later `tiles` list replaces the earlier one: drop what is no longer in it.
+- A tile with an empty `picture` says that there is nothing at its place; the
+  map does not ask for it again.
+- Points are degrees east and north. The four corners need not lie along the
+  map; a side keeps its angle.
+- The terms of a map service ask for its credit: `credit` stands in the
+  corner for as long as the map shows.
+- The map is no form value and shows in a dialog only.
+
+Declare API v95 or later when sending a `Map`.
+
 ## Icons
 
-- `PanelId::Plugin(_)` uses a generic built-in asset (`PLUGIN_PANEL`, a
-  docked-panel outline).
+- A panel brings its own icon with `PanelDef::with_icon(IconKind::Svg(...))`
+  (API v94). It shows in the strip at the edge of the window, in the **+**
+  menu and on the title bar of a floating panel, in the one colour of the
+  icons around it. The art follows the rules below, at most 8 KiB.
+- Without an icon, with a glyph or with art the host cannot draw, a panel has
+  the built-in asset all plugin panels share (`PLUGIN_PANEL`, a docked-panel
+  outline). An older host ignores the icon.
 - Plugin-provided ribbon/QAT art (`IconKind::Svg`) must follow the OCS
   pixel grid: `width="16" height="16" viewBox="0 0 16 16"`, 1 px strokes on
   half-pixel coordinates, fills on whole pixels, OCS palette colours

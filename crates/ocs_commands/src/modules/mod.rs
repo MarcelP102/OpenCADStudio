@@ -14,8 +14,6 @@
 //      below; the folder needs no `CadModule`.
 //   4. Run `cargo test -p ocs_ui main_cui`: every command and picture must
 //      resolve. `OCS_WRITE_SNAPSHOT=1` rewrites the per-panel snapshot.
-// Only Layout, whose tools are the side toolbar, is still a `CadModule` in
-// code (`registry::all_modules()`).
 //
 // To add an **add-on plugin** (Storm Sewer, …):
 //   See `docs/plugin-architecture.md` and copy `docs/plugin-template/`.
@@ -56,7 +54,6 @@ mod prompt_default_format_tests;
 #[cfg(test)]
 pub(crate) mod prompt_units_test_support;
 
-// ── Core module registry ─────────────────────────────────────────────────
-// Hand-written `all_modules()` listing the built-in ribbon tabs.
+// ── Command tables ───────────────────────────────────────────────────────
 pub mod panel_extras;
 pub mod registry;

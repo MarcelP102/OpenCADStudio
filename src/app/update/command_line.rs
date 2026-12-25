@@ -216,6 +216,7 @@ impl OpenCADStudio {
                 let n = self.tabs[i].dyn_fields.len();
                 if n > 0 {
                     self.tabs[i].dyn_active = (self.tabs[i].dyn_active + 1) % n;
+                    self.follow_grip_dimension_focus(i);
                     // TAB locks the value just typed — reshape the rubber-band
                     // to the constrained point now (#356).
                     self.refresh_active_cmd_preview(i);
@@ -242,6 +243,12 @@ impl OpenCADStudio {
             }
             CommandLineMsg::Claim => {
                 self.command_line.claimed = true;
+                self.command_line.claim_used = false;
+                // Between commands the field takes the click itself, and the
+                // caret goes where it was clicked.
+                if self.tabs[self.active_tab].active_cmd.is_none() {
+                    return Task::none();
+                }
                 self.focus_cmd_input()
             }
             CommandLineMsg::ToolsToggle => {

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::{Message, OpenCADStudio};
-use crate::ui::command_line::CommandHistoryMsg;
+use crate::ui::command_line::{CommandHistoryMsg, HistoryObject};
 use crate::ui::messages::DocTabMsg;
 use crate::ui::messages::LayoutMsg;
 use crate::ui::messages::PanelsMsg;
@@ -30,12 +30,6 @@ impl OpenCADStudio {
             }
             PanelsMsg::ToggleLayers => {
                 if self.panels_shown.show_layers {
-                    // In a window of its own it may be behind the main one,
-                    // the only place this can be pressed from: bring it up.
-                    if let Some(raise) = self.raise_pallet_window(crate::ui::dock::PanelId::Layers)
-                    {
-                        return raise;
-                    }
                     return self.on_dock(crate::ui::dock::DockMsg::Close(
                         crate::ui::dock::PanelId::Layers,
                     ));
@@ -66,6 +60,23 @@ impl OpenCADStudio {
                 if self.dock_panel_visible(id) && !self.dock_panel_on_screen(id) {
                     self.dock_reveal(id);
                     return Task::none();
+                }
+                // Shown in an edge: tuck it away into its icon, which stays
+                // in the strip, as a press on Layers, Blocks or External
+                // References leaves theirs (#5530). The next press brings it
+                // back through the reveal above.
+                if self.dock_panel_visible(id) && !self.clean_screen_saved.clean_screen {
+                    if let Some((side, _)) = self.dock_ui.dock.location(id) {
+                        self.tabs[self.active_tab].properties.open_block_picker = None;
+                        self.tabs[self.active_tab].properties.open_choice = None;
+                        self.dock_unpeek(id);
+                        if !self.dock_ui.dock.edge_auto_hide(side)
+                            && self.dock_ui.dock.set_folded(side, true)
+                        {
+                            self.save_config();
+                        }
+                        return Task::none();
+                    }
                 }
                 let open = !self.dock_panel_visible(id);
                 // Hiding the panel takes its lists with it; a flag left behind
@@ -863,6 +874,7 @@ impl OpenCADStudio {
             }
             CommandHistoryMsg::Toggle => {
                 self.command_line.toggle_history();
+                self.light_history_object(None);
                 if !self.command_line.history_open {
                     self.command_line_ui.command_history_resizing = false;
                     self.command_line_ui.command_history_drag_last = None;
@@ -881,8 +893,9 @@ impl OpenCADStudio {
                 if self.command_line_ui.command_history_resizing {
                     if let Some(last) = self.command_line_ui.command_history_drag_last {
                         let dy = point.y - last.y;
-                        let max_height =
-                            crate::ui::command_line::history_max_height(self.win_size.1);
+                        let max_height = crate::ui::command_line::history_max_height(
+                            self.active_command_line_host_height(),
+                        );
                         self.command_line.history_height = (self.command_line.history_height - dy)
                             .clamp(crate::ui::command_line::HISTORY_HEIGHT_MIN, max_height);
                     }
@@ -939,7 +952,13 @@ impl OpenCADStudio {
                 }
                 Task::none()
             }
+            CommandHistoryMsg::LightObject(object) => {
+                self.light_history_object(object);
+                Task::none()
+            }
+            CommandHistoryMsg::ShowObject(object) => self.show_history_object(object),
             CommandHistoryMsg::Clear => {
+                self.light_history_object(None);
                 self.command_line.clear_history();
                 self.command_line_ui.history_content = iced::widget::text_editor::Content::new();
                 Task::none()
@@ -958,13 +977,85 @@ impl OpenCADStudio {
                         },
                     )
                 } else {
+                    // Enter goes to the object of the LIST result at the caret,
+                    // which is lit while the caret stands in it.
+                    use iced::widget::text_editor::{Action, Edit};
+                    let go = matches!(action, Action::Edit(Edit::Enter));
                     if !action.is_edit() {
                         self.command_line_ui.history_content.perform(action);
                     }
-                    Task::none()
+                    let line = self.command_line_ui.history_content.cursor().position.line;
+                    let object = self.command_line.object_at_line(line).cloned();
+                    match object {
+                        Some(object) if go => self.show_history_object(object),
+                        object => {
+                            self.light_history_object(object);
+                            Task::none()
+                        }
+                    }
                 }
             }
         }
+    }
+
+    /// The tab whose document still holds `object`.
+    fn history_object_tab(&self, object: &HistoryObject) -> Option<usize> {
+        self.tabs.iter().position(|tab| {
+            tab.id == object.tab
+                && tab.document_generation == object.generation
+                && tab.scene.session.document.get_entity(object.handle).is_some()
+        })
+    }
+
+    /// Light the object of a LIST result while it is in the space shown, and
+    /// put out the one lit before.
+    fn light_history_object(&mut self, object: Option<HistoryObject>) {
+        let i = self.active_tab;
+        if let Some(old) = self.command_line_ui.lit_history_object.take() {
+            let scene = &mut self.tabs[i].scene;
+            if scene.highlights.hover_highlight == Some(old) {
+                scene.set_hover_highlight(None);
+            }
+        }
+        let Some(object) = object.filter(|o| self.history_object_tab(o) == Some(i)) else {
+            return;
+        };
+        let scene = &mut self.tabs[i].scene;
+        if scene.entity_belongs_to_current_layout(object.handle) {
+            scene.set_hover_highlight(Some(object.handle));
+            self.command_line_ui.lit_history_object = Some(object.handle);
+        }
+    }
+
+    /// Zoom to the object of a LIST result, in the drawing and layout it was
+    /// listed in.
+    fn show_history_object(&mut self, object: HistoryObject) -> Task<Message> {
+        self.light_history_object(None);
+        let Some(i) = self.history_object_tab(&object) else {
+            self.command_line
+                .push_error(crate::t!("The selected object is no longer available.").as_ref());
+            return Task::none();
+        };
+        let mut task = Task::none();
+        if i != self.active_tab {
+            task = self.update(Message::Tab(TabMsg::Switch(i)));
+        }
+        if self.active_tab == i && self.tabs[i].scene.session.current_layout != object.layout {
+            let layout = LayoutMsg::Switch(object.layout.clone());
+            task = task.chain(self.update(Message::Layout(layout)));
+        }
+        if self.active_tab != i || !self.tabs[i].scene.entity_belongs_to_current_layout(object.handle) {
+            self.command_line
+                .push_error(crate::t!("The selected object is no longer available.").as_ref());
+            return task;
+        }
+        self.tabs[i].scene.remember_current_view();
+        if !self.tabs[i].scene.zoom_to_entities(&[object.handle]) {
+            self.command_line
+                .push_error(crate::t!("ZOOM: selected objects have no visible bounds.").as_ref());
+        }
+        self.light_history_object(Some(object));
+        task
     }
 }
 
@@ -1691,6 +1782,11 @@ impl OpenCADStudio {
             }
             RibbonMsg::WheelTabsChanged(on) => {
                 self.ribbon.set_wheel_switches_tabs(on);
+                self.save_config();
+                Task::none()
+            }
+            RibbonMsg::AnimatedTipsChanged(on) => {
+                self.ribbon.set_animated_tips(on);
                 self.save_config();
                 Task::none()
             }

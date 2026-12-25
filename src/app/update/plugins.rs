@@ -121,7 +121,12 @@ impl OpenCADStudio {
                 self.pump_plugin_grips()
             }
             PluginMsg::FrameDrawn => {
+                self.plugins.plugin_frame_stalled = false;
                 self.on_plugin_frame_drawn();
+                Task::none()
+            }
+            PluginMsg::FrameTimeout => {
+                self.on_plugin_frame_timeout();
                 Task::none()
             }
             PluginMsg::FrameResume => self.resume_plugin_frame(),
@@ -690,6 +695,30 @@ impl OpenCADStudio {
                 }
                 Task::none()
             }
+            PluginDialogMsg::ListToggle(id, idx) => {
+                let Some(state) = &self.plugins.plugin_dialog_state else {
+                    return Task::none();
+                };
+                let text = state.choice_option_text(&id, idx);
+                let value = ocs_plugin_api::dialog::DialogValue::Choice { index: idx, text };
+                self.dispatch_plugin_dialog_action(id, "toggle".to_string(), Some(value))
+            }
+            // The row alone, whatever a multi-select list has checked.
+            PluginDialogMsg::ListRightClick(id, idx) => {
+                let row = ocs_plugin_api::dialog::list_row_id(&id, idx);
+                let Some(state) = &mut self.plugins.plugin_dialog_state else {
+                    return Task::none();
+                };
+                if state.disabled_controls.contains(&row) {
+                    return Task::none();
+                }
+                if !state.is_listbox_multi(&id) {
+                    state.choice_values.insert(id.clone(), idx);
+                }
+                let text = state.choice_option_text(&id, idx);
+                let value = ocs_plugin_api::dialog::DialogValue::Choice { index: idx, text };
+                self.dispatch_plugin_dialog_action(id, "right_click".to_string(), Some(value))
+            }
             PluginDialogMsg::FilePick(id) => {
                 use crate::ui::window::plugin_dialog::{pick_path, pick_target, PickTarget};
                 let (target, start) = match &self.plugins.plugin_dialog_state {
@@ -705,6 +734,7 @@ impl OpenCADStudio {
                 };
                 let target = target.unwrap_or(PickTarget::File {
                     save: false,
+                    filter_name: String::new(),
                     extensions: Vec::new(),
                 });
                 let id_clone = id.clone();
@@ -948,6 +978,14 @@ impl OpenCADStudio {
 impl OpenCADStudio {
     pub(super) fn update_plugin_panel(&mut self, msg: PluginPanelMsg) -> Task<Message> {
         let msg = match crate::ui::window::plugin_panel::edit_panels(&mut self.plugin_panels, msg) {
+            Ok(Some(event)) if event.action == crate::ui::window::plugin_panel::SUBMIT => {
+                crate::plugin::v4_support::publish_panel_submit(
+                    event.panel,
+                    event.control,
+                    event.value,
+                );
+                return Task::none();
+            }
             Ok(Some(event)) => {
                 crate::plugin::v4_support::publish_panel_action(
                     event.panel,
@@ -1096,22 +1134,50 @@ impl OpenCADStudio {
                 );
                 Task::none()
             }
+            // The plugin keeps what is open; the list's value stays.
+            PluginPanelMsg::ListToggle(panel_id, control_id, idx) => {
+                if let Some(panel) = self.plugin_panels.get(&panel_id) {
+                    let text = panel.choice_option_text(&control_id, idx);
+                    crate::plugin::v4_support::publish_panel_action(
+                        panel_id,
+                        control_id,
+                        "toggle".to_string(),
+                        Some(ocs_plugin_api::dialog::DialogValue::Choice { index: idx, text }),
+                    );
+                }
+                Task::none()
+            }
+            PluginPanelMsg::ListRightClick(panel_id, control_id, idx) => {
+                let row = ocs_plugin_api::dialog::list_row_id(&control_id, idx);
+                let Some(panel) = self.plugin_panels.get_mut(&panel_id) else {
+                    return Task::none();
+                };
+                if panel.disabled_controls.contains(&row) {
+                    return Task::none();
+                }
+                if !panel.is_listbox_multi(&control_id) {
+                    panel.choice_values.insert(control_id.clone(), idx);
+                }
+                let text = panel.choice_option_text(&control_id, idx);
+                let value = ocs_plugin_api::dialog::DialogValue::Choice { index: idx, text };
+                crate::plugin::v4_support::publish_panel_action(
+                    panel_id,
+                    control_id,
+                    "right_click".to_string(),
+                    Some(value),
+                );
+                Task::none()
+            }
             PluginPanelMsg::FilePick(panel_id, control_id) => {
                 use crate::ui::window::plugin_dialog::{pick_path, pick_target, PickTarget};
-                // A panel's file field opens files without a filter, as
-                // before; its folder field the folder dialog.
                 let panel = self.plugin_panels.get(&panel_id);
-                let folder = panel.is_some_and(|p| {
-                    pick_target(&p.def.controls, &control_id) == Some(PickTarget::Folder)
-                });
-                let target = if folder {
-                    PickTarget::Folder
-                } else {
-                    PickTarget::File {
+                let target = panel
+                    .and_then(|p| pick_target(&p.def.controls, &control_id))
+                    .unwrap_or(PickTarget::File {
                         save: false,
+                        filter_name: String::new(),
                         extensions: Vec::new(),
-                    }
-                };
+                    });
                 let start = panel
                     .and_then(|p| p.file_values.get(&control_id))
                     .map(std::path::PathBuf::from);

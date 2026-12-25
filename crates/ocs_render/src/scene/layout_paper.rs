@@ -47,6 +47,29 @@ impl Scene {
             .collect()
     }
 
+    /// The names of the layouts that hold anything besides the viewport of
+    /// their own sheet.
+    pub fn layouts_with_content(&self) -> std::collections::HashSet<String> {
+        let document = &self.session.document;
+        let sheets = self.sheet_viewport_handles();
+        let filled: std::collections::HashSet<Handle> = document
+            .entities()
+            .filter(|entity| {
+                !matches!(entity, EntityType::Block(_) | EntityType::BlockEnd(_))
+                    && !sheets.contains(&entity.common().handle)
+            })
+            .map(|entity| entity.common().owner_handle)
+            .collect();
+        document
+            .objects
+            .values()
+            .filter_map(|object| match object {
+                ObjectType::Layout(layout) if filled.contains(&layout.block_record) => Some(layout.name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The handles an edit command may act on: layout sheet viewports are
     /// not user-editable. Model space has no sheet viewport.
     pub fn without_sheet_viewports(&self, handles: &[Handle]) -> Vec<Handle> {
@@ -319,7 +342,7 @@ impl Scene {
             original_block_edit: Option<Handle>,
             original_camera: Camera,
             original_camera_generation: u64,
-            original_wire_cache: Option<((u64, u64), u64, Arc<Vec<WireModel>>)>,
+            original_wire_cache: Option<((u64, u64), u64, WireSet)>,
             original_last_model_wire_gen: u64,
             original_prune_floor: usize,
             original_ps_linetype_scaling: bool,
@@ -717,6 +740,11 @@ impl Scene {
         layout.raw_plot_settings_codes = None;
         if name != "Model" {
             Self::place_centred_window_sheet(layout);
+        }
+        let layout = layout.handle;
+        if !ps.handle.is_null() {
+            let transparency = ocs_session::plot_transparency(&self.session.document, ps.handle);
+            self.session.set_plot_transparency(layout, transparency);
         }
         // The sheet bounds derive from the paper size, scale and units just
         // written; drop the layout's cached copy so the next draw or plot

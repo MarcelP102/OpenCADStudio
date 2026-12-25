@@ -874,6 +874,11 @@ impl OpenCADStudio {
             })
         };
 
+        let probe = match action.as_str() {
+            // Its copies stand where each is put.
+            "array" => EntityTransform::Translate(glam::DVec3::ZERO),
+            _ => transform(req)?,
+        };
         // Report what the transform paths leave alone instead of counting
         // it as affected.
         let scene = &self.tabs[i].scene;
@@ -882,7 +887,7 @@ impl OpenCADStudio {
             .filter_map(|&h| {
                 let reason = if scene.is_layer_locked(h) {
                     "locked"
-                } else if scene.session.is_fixed_in_place(h) {
+                } else if scene.session.stays_put(h, &probe) {
                     "civil_object_not_transformable"
                 } else {
                     return None;

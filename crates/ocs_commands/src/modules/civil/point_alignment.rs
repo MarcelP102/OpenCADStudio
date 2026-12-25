@@ -374,7 +374,7 @@ pub fn alignment_profiles(document: &document::Document, alignment: u64) -> Vec<
         .entities()
         .filter_map(|e| match e {
             EntityType::Extended(x) => match &x.data {
-                ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_PROFILE" && a.decode().handles.contains(&alignment) => Some(a),
+                ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_PROFILE" && a.decode().handles.contains(&alignment) => Some(a),
                 _ => None,
             },
             _ => None,
@@ -420,10 +420,10 @@ pub fn profile_elevation(pvis: &[(f64, f64, f64)], station: f64) -> Option<f64> 
 /// The profiles of the alignment `handle`, and whether a profile view
 /// shows it.
 fn profiles_of(document: &document::Document, handle: u64) -> (Vec<Profile>, bool) {
-    fn arch(e: &EntityType) -> Option<&document::classes::arch::ArchEntityData> {
+    fn arch(e: &EntityType) -> Option<&document::classes::ToolsetEntity> {
         match e {
             EntityType::Extended(x) => match &x.data {
-                ExtendedEntityData::Arch(a) => Some(a),
+                ExtendedEntityData::Civil(a) => Some(a),
                 _ => None,
             },
             _ => None,
@@ -1177,7 +1177,7 @@ impl Alignment {
     fn of(e: &EntityType) -> Option<Alignment> {
         let curve = crate::modules::civil::point_intersect::alignment_curve(e)?;
         let EntityType::Extended(x) = e else { return None };
-        let ExtendedEntityData::Arch(data) = &x.data else { return None };
+        let ExtendedEntityData::Civil(data) = &x.data else { return None };
         let Curve::Polyline(pl) = &curve else { return None };
         let mut lw = LwPolyline::new();
         lw.vertices = pl.vertices.iter().map(|v| LwVertex::with_bulge(Vector2::new(v.position[0], v.position[1]), v.bulge)).collect();
@@ -1200,6 +1200,116 @@ impl Alignment {
 pub fn station_offset_reader(e: &EntityType) -> Option<impl Fn(f64, f64) -> Option<(f64, f64)>> {
     let alignment = Alignment::of(e)?;
     Some(move |x: f64, y: f64| alignment.station_offset(DVec2::new(x, y)).map(|(raw, offset)| (alignment.station(raw), offset)))
+}
+
+/// An alignment as a reader of raw stations (before its station equations),
+/// as its profiles keep them.
+pub struct StationReader(Alignment);
+
+impl StationReader {
+    pub fn of(e: &EntityType) -> Option<Self> {
+        Alignment::of(e).map(Self)
+    }
+
+    /// The station the alignment starts at.
+    pub fn start(&self) -> f64 {
+        self.0.start
+    }
+
+    pub fn length(&self) -> f64 {
+        self.0.length()
+    }
+
+    /// The station of the point of the alignment nearest to a point.
+    pub fn at(&self, x: f64, y: f64) -> f64 {
+        self.0.station_of(DVec2::new(x, y))
+    }
+}
+
+/// What an alignment's report reads of it: its start station, its station
+/// equations (raw station, station ahead, +1 or -1 after it) and its solved
+/// pieces, each with the curvature a curve was solved with.
+pub struct AlignmentParts {
+    pub start: f64,
+    pub equations: Vec<(f64, f64, f64)>,
+    pub pieces: Vec<(document::classes::civil::AlignmentPiece, f64, Vec<DVec2>)>,
+}
+
+/// Alignment `e`'s parts, read as every alignment command here reads them.
+pub fn alignment_parts(e: &EntityType) -> Option<AlignmentParts> {
+    Alignment::of(e).map(|a| AlignmentParts { start: a.start, equations: a.equations, pieces: a.pieces })
+}
+
+/// An alignment as the line a cut/fill map's labels are placed along. Its
+/// chainages are the distance along it from its start station;
+/// [`RoadLine::shown`] gives the station after the station equations.
+pub struct RoadLine(Alignment);
+
+impl RoadLine {
+    pub fn of(e: &EntityType) -> Option<RoadLine> {
+        Alignment::of(e).map(RoadLine)
+    }
+
+    pub fn shown(&self, chainage: f64) -> f64 {
+        self.0.station(chainage)
+    }
+
+    /// The chainage of a station as read on the alignment (before
+    /// [`RoadLine::shown`]); none outside it or in an equation's gap.
+    pub fn chainage_of(&self, shown: f64) -> Option<f64> {
+        self.0.raw_of(shown)
+    }
+
+    /// The chainages where the station shown is a whole number of
+    /// `interval`s, rising: within each run between station equations, so a
+    /// station ahead of an equation starts its own count.
+    pub fn round_chainages(&self, interval: f64) -> Vec<f64> {
+        let mut out = Vec::new();
+        if !(interval.is_finite() && interval > 0.0) {
+            return out;
+        }
+        for (r0, r1, s0, dir) in self.0.regions() {
+            let s1 = s0 + dir * (r1 - r0);
+            let (lo, hi) = (s0.min(s1), s0.max(s1));
+            let mut k = (lo / interval - 1e-9).ceil();
+            while k * interval <= hi + 1e-9 {
+                out.push(r0 + (k * interval - s0) * dir);
+                k += 1.0;
+            }
+        }
+        out.sort_by(f64::total_cmp);
+        out
+    }
+
+    /// The chainages where the alignment's pieces meet (the ends of its
+    /// lines, arcs and spirals), its start and end among them.
+    pub fn key_chainages(&self) -> Vec<f64> {
+        // Each piece's first point measured on the alignment itself: the
+        // pieces' points are chords of an arc, shorter than the arc.
+        let mut out: Vec<f64> = self.0.pieces.iter().skip(1).filter_map(|(_, _, points)| points.first()).map(|p| self.0.station_of(*p)).collect();
+        out.insert(0, self.0.start);
+        out.push(self.0.end());
+        out
+    }
+}
+
+impl crate::modules::civil::cutfill::alignment::Alignment for RoadLine {
+    fn start(&self) -> f64 {
+        self.0.start
+    }
+
+    fn end(&self) -> f64 {
+        self.0.end()
+    }
+
+    fn at(&self, chainage: f64) -> Option<crate::modules::civil::cutfill::alignment::RoadPoint> {
+        if chainage < self.0.start || chainage > self.0.end() {
+            return None;
+        }
+        let p = self.0.at(chainage, 0.0);
+        let t = self.0.tangent(chainage - self.0.start);
+        Some(crate::modules::civil::cutfill::alignment::RoadPoint { east: p.x, north: p.y, direction: [t.x, t.y] })
+    }
 }
 
 impl crate::command::ScenePlacement for AlignmentPointCommand {
@@ -1262,7 +1372,7 @@ mod tests {
 fn plan_of(e: &EntityType) -> Option<(Curve, f64, f64)> {
     let curve = crate::modules::civil::point_intersect::alignment_curve(e)?;
     let EntityType::Extended(x) = e else { return None };
-    let ExtendedEntityData::Arch(data) = &x.data else { return None };
+    let ExtendedEntityData::Civil(data) = &x.data else { return None };
     let Curve::Polyline(pl) = &curve else { return None };
     let mut lw = LwPolyline::new();
     lw.vertices = pl.vertices.iter().map(|v| LwVertex::with_bulge(Vector2::new(v.position[0], v.position[1]), v.bulge)).collect();

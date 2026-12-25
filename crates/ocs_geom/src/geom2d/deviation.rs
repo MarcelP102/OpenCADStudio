@@ -71,11 +71,18 @@ impl Curve {
             Self::Ray(_) | Self::XLine(_) => vec![self.point_at(0.0), self.point_at(1.0)],
             Self::Circle(_) => sample_uniformly(self, angular_steps(TAU, max_angle)),
             Self::Arc(arc) => sample_uniformly(self, angular_steps(arc.sweep(), max_angle)),
-            Self::Ellipse(_) => angular_curve(self, &[0.0, 1.0], max_angle, 0),
+            Self::Ellipse(_) => angular_curve(self, &[0.0, 1.0], max_angle, None, 0),
             Self::Polyline(_) => self.polyline_angle(max_angle),
             Self::Nurbs(curve) => {
                 let wrapped = Self::Nurbs(curve.clone());
-                angular_curve(&wrapped, &span_boundaries(curve), max_angle, 2)
+                let deviation = crate::tessellation::spline_deviation(curve.control_points());
+                angular_curve(
+                    &wrapped,
+                    &span_boundaries(curve),
+                    max_angle,
+                    Some(deviation),
+                    2,
+                )
             }
         }
     }
@@ -194,15 +201,24 @@ fn angular_curve(
     curve: &Curve,
     boundaries: &[f64],
     max_angle: f64,
+    deviation: Option<f64>,
     minimum_depth: u32,
 ) -> Vec<[f64; 2]> {
     let Some(first) = boundaries.first().copied() else {
         return Vec::new();
     };
     let mut out = vec![curve.point_at(first)];
-    let widths = || boundaries.windows(2).map(|pair| pair[1] - pair[0]);
+    let widest = crate::tessellation::widest_span(boundaries);
     for pair in boundaries.windows(2) {
-        if crate::tessellation::sliver_span(pair[1] - pair[0], widths()) {
+        if deviation.is_some_and(|limit| {
+            crate::tessellation::crossed_by_chord(
+                |at| curve.point_at(at),
+                pair[0],
+                pair[1],
+                widest,
+                limit,
+            )
+        }) {
             out.push(curve.point_at(pair[1]));
             continue;
         }
@@ -211,6 +227,7 @@ fn angular_curve(
             pair[0],
             pair[1],
             max_angle,
+            deviation,
             minimum_depth,
             0,
             &mut out,
@@ -224,6 +241,7 @@ fn subdivide_angle(
     from: f64,
     to: f64,
     max_angle: f64,
+    deviation: Option<f64>,
     minimum_depth: u32,
     depth: u32,
     out: &mut Vec<[f64; 2]>,
@@ -231,7 +249,10 @@ fn subdivide_angle(
     let directions = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
         .map(|unit| curve.tangent_at(from + (to - from) * unit));
     let split = depth < minimum_depth
-        || crate::tessellation::max_direction_angle(&directions) > max_angle;
+        || crate::tessellation::max_direction_angle(&directions) > max_angle
+        || deviation.is_some_and(|limit| {
+            crate::tessellation::leaves_chord(|at| curve.point_at(at), from, to, limit)
+        });
     if split && depth < MAX_DEPTH {
         let middle = 0.5 * (from + to);
         subdivide_angle(
@@ -239,6 +260,7 @@ fn subdivide_angle(
             from,
             middle,
             max_angle,
+            deviation,
             minimum_depth,
             depth + 1,
             out,
@@ -248,6 +270,7 @@ fn subdivide_angle(
             middle,
             to,
             max_angle,
+            deviation,
             minimum_depth,
             depth + 1,
             out,
@@ -352,9 +375,15 @@ fn nurbs_within(curve: &NurbsCurve, tolerance: f64) -> Vec<[f64; 2]> {
     let tolerance = if usable(tolerance) { tolerance } else { 0.0 };
     let mut out = vec![curve.point_at(0.0)];
     let spans = span_boundaries(curve);
-    let widths = || spans.windows(2).map(|pair| pair[1] - pair[0]);
+    let widest = crate::tessellation::widest_span(&spans);
     for pair in spans.windows(2) {
-        if crate::tessellation::sliver_span(pair[1] - pair[0], widths()) {
+        if crate::tessellation::crossed_by_chord(
+            |at| curve.point_at(at),
+            pair[0],
+            pair[1],
+            widest,
+            tolerance,
+        ) {
             out.push(curve.point_at(pair[1]));
             continue;
         }
@@ -762,5 +791,93 @@ mod tests {
             "two stationary spans manufactured {} points",
             points.len()
         );
+    }
+
+    /// How far the curve gets from the chords drawn for it, every knot span
+    /// looked at on its own whatever its width.
+    fn farthest_from_chords(curve: &NurbsCurve, points: &[[f64; 2]]) -> f64 {
+        span_boundaries(curve)
+            .windows(2)
+            .flat_map(|pair| {
+                (0..=64).map(move |i| pair[0] + (pair[1] - pair[0]) * f64::from(i) / 64.0)
+            })
+            .map(|t| {
+                let on_curve = Vec2::from(curve.point_at(t));
+                points
+                    .windows(2)
+                    .map(|chord| {
+                        on_curve.distance_to_segment(Vec2::from(chord[0]), Vec2::from(chord[1]))
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn a_narrow_knot_span_that_bends_is_not_cut_short() {
+        // What JOIN makes of a spline through fit points, its knots a chord
+        // length apart, and one drawn by control vertices, its knots 0 and 1.
+        let curve = NurbsCurve::new(
+            3,
+            vec![
+                [0.0, 0.0],
+                [800.0, 600.0],
+                [1_700.0, 1_350.0],
+                [3_300.0, 1_350.0],
+                [4_200.0, 600.0],
+                [5_000.0, 0.0],
+                [5_500.0, -300.0],
+                [5_600.0, -900.0],
+                [5_000.0, -1_200.0],
+            ],
+            vec![
+                0.0, 0.0, 0.0, 0.0, 1_771.0, 3_543.0, 5_314.0, 5_314.0, 5_314.0, 5_315.0, 5_315.0,
+                5_315.0, 5_315.0,
+            ],
+            None,
+        )
+        .expect("a valid joined spline");
+        let deviation = crate::tessellation::spline_deviation(curve.control_points());
+        let whole = Curve::Nurbs(curve.clone());
+
+        let drawn = whole.tessellate_angle(crate::tessellation::DEFAULT_ANGLE);
+        let away = farthest_from_chords(&curve, &drawn);
+        assert!(away < 2.0 * deviation, "{away} off the curve by angle");
+
+        let drawn = whole.tessellate_within(0.5);
+        let away = farthest_from_chords(&curve, &drawn);
+        assert!(away < 1.0, "{away} off the curve by tolerance");
+    }
+
+    #[test]
+    fn a_narrow_closing_span_that_runs_out_and_back_draws_no_spike() {
+        // The last span is a ten-thousandth of the first and ends where it
+        // starts, 45 units out along the tangent in between (#3221).
+        let curve = Curve::Nurbs(
+            NurbsCurve::new(
+                3,
+                vec![
+                    [0.0, 0.0],
+                    [0.0, 10.0],
+                    [10.0, 20.0],
+                    [20.0, 20.0],
+                    [80.0, 20.0],
+                    [80.0, 20.0],
+                    [20.0, 20.0001],
+                ],
+                vec![
+                    0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0001, 1.0001, 1.0001, 1.0001,
+                ],
+                None,
+            )
+            .expect("a valid closing span"),
+        );
+        for points in [
+            curve.tessellate_angle(crate::tessellation::DEFAULT_ANGLE),
+            curve.tessellate_within(0.01),
+        ] {
+            assert!(points.iter().all(|point| point[0] <= 20.0 + 1e-9));
+            assert_eq!(points.last(), Some(&[20.0, 20.0001]));
+        }
     }
 }

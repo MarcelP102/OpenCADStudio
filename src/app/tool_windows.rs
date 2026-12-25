@@ -895,11 +895,13 @@ impl OpenCADStudio {
                 layers.push(dialog.map(|msg| Message::ToolWindow(ModalKind::Cui, Box::new(msg))));
             }
         }
-        // A dialog bound for a window of its own is laid out once off screen,
-        // so its window opens at the size it needs.
+        // Measure off screen before opening a detached tool. Keep measuring
+        // Save As as the selected format, translations and review change.
+        // Its own window would constrain the measurement to its old height.
         #[cfg(not(target_arch = "wasm32"))]
         for tool in self.tool_ui.tool_windows.iter().filter(|tool| {
-            tool.wants_window && tool.window.is_none() && tool.content_size.is_none()
+            tool.wants_window && (tool.kind == ModalKind::SaveDialog
+                || (tool.window.is_none() && tool.content_size.is_none()))
         }) {
             let kind = tool.kind;
             let Some(content) = self.modal_content_for(kind, Vector::ZERO) else {
@@ -954,9 +956,8 @@ impl OpenCADStudio {
                     .into(),
             );
         }
-        if layers.len() == 1 {
-            return layers.pop().expect("the base layer");
-        }
+        // Also a stack without any dialog, so one that opens or closes leaves
+        // the scroll positions of the window under it alone.
         iced::widget::Stack::with_children(layers)
             .width(Fill)
             .height(Fill)
@@ -1289,6 +1290,24 @@ impl OpenCADStudio {
             }
             self.remember_placement(window_content(&self.windows.os_windows, id), placement);
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn resize_save_dialog(&mut self, measured: Size) -> Task<Message> {
+        let kind = ModalKind::SaveDialog;
+        let Some(window) = self.windows.os_windows.iter_mut()
+            .find(|window| window.content == Detached::Tool(kind)) else {
+            return Task::none();
+        };
+        let height = (measured.height.ceil() + window_frame(kind)).max(160.0);
+        if (window.placement.h - height).abs() < 0.75 {
+            return Task::none();
+        }
+        window.placement.h = height;
+        let min = Size::new(measured.width.ceil() + window_frame(kind), height);
+        // Windows retains the original minimum even after a format change.
+        iced::window::set_min_size(window.id, Some(min))
+            .chain(iced::window::resize(window.id, Size::new(window.placement.w.max(min.width), height)))
     }
 
     pub(crate) fn os_window_moved(&mut self, id: iced::window::Id, at: Point) {
@@ -2605,7 +2624,60 @@ impl OpenCADStudio {
         if idx == self.active_tab {
             return Task::none();
         }
+        self.clear_command_line_drag_state();
         self.update(Message::Tab(crate::ui::messages::TabMsg::Switch(idx)))
+    }
+}
+
+impl OpenCADStudio {
+    /// True when the main window owns the command line overlay (either because
+    /// the option to follow detached tabs is off, or because `active_tab` is
+    /// hosted in the main window).
+    pub(crate) fn main_window_hosts_command_line(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            !self.prefs.command_line_follow_active_tab
+                || !self.is_tab_detached_idx(self.active_tab)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            true
+        }
+    }
+
+    /// Tab index of the viewport that currently displays the command line.
+    pub(crate) fn command_line_host_tab_index(&self) -> usize {
+        if self.main_window_hosts_command_line() {
+            self.main_window_tab_index()
+        } else {
+            self.active_tab
+        }
+    }
+
+    /// Logical height of the window currently hosting the command line.
+    pub(crate) fn active_command_line_host_height(&self) -> f32 {
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.main_window_hosts_command_line() {
+            if let Some(tab) = self.tabs.get(self.active_tab) {
+                if let Some(win) = self
+                    .windows
+                    .os_windows
+                    .iter()
+                    .find(|w| w.content == Detached::Document(tab.id))
+                {
+                    return win.placement.h.max(240.0);
+                }
+            }
+        }
+        self.win_size.1
+    }
+
+    /// Cancels any in-progress command-line move or resize drag.
+    pub(crate) fn clear_command_line_drag_state(&mut self) {
+        self.command_line_ui.command_line_moving = false;
+        self.command_line_ui.command_line_width_resizing = false;
+        self.command_line_ui.command_history_resizing = false;
+        self.command_line_ui.command_history_drag_last = None;
     }
 }
 

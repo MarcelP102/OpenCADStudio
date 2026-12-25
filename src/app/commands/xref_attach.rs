@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::io::xref_model::Pathtype;
-use crate::modules::insert::xattach::IMAGE_EXTENSIONS;
+use crate::modules::insert::xattach::{IMAGE_EXTENSIONS, POINT_CLOUD_EXTENSIONS};
 use crate::modules::insert::xattach::{
     existing_reference, path_to_block_name, stored_path, XAttachCommand, XrefAttachRequest,
     XrefPlacement,
@@ -21,7 +21,7 @@ const ATTACH_FILTERS: &[(&str, &[&str])] = &[
     ("MicroStation DGN (*.dgn)", &["dgn"]),
     ("All DGN Files (*.*)", &["*"]),
     ("PDF files (*.pdf)", &["pdf"]),
-    ("Point Cloud (*.rcp; *.rcs)", &["rcp", "rcs"]),
+    ("Point Cloud (*.rcp; *.rcs; *.las)", POINT_CLOUD_EXTENSIONS),
     ("Drawing", &["dwg", "dxf", "ifccad", "ifcx", "cbor"]),
     ("All files (*.*)", &["*"]),
     ("IFC (*.ifc)", &["ifc"]),
@@ -90,8 +90,9 @@ impl OpenCADStudio {
             Some((verb, rest)) => (verb.to_ascii_uppercase(), rest.trim()),
             None => (upper.clone(), ""),
         };
-        // FILEDIA 0 sends the picking commands to their command-line forms.
-        let dialog = crate::sys::file_dia();
+        // FILEDIA 0, or no window, sends the picking commands to their
+        // command-line forms.
+        let dialog = crate::sys::file_dia() && !self.lifecycle.headless;
         match (verb.as_str(), rest.is_empty()) {
             ("ATTACH", true) if dialog => Some(Task::done(Message::AttachFile(AttachFileMsg::AttachPick))),
             ("ATTACH", true) | ("-ATTACH", _) => {
@@ -152,7 +153,17 @@ impl OpenCADStudio {
                 std::path::PathBuf::from(rest.trim_matches('"')),
             ))))),
             ("XATTACH", false) => {
-                Some(self.open_xref_attach_dialog(std::path::PathBuf::from(rest.trim_matches('"'))))
+                let path = rest.trim_matches('"');
+                if self.refuse_missing_file(path) {
+                    return Some(self.finish_dispatch(cmd));
+                }
+                let path = std::path::PathBuf::from(path);
+                // A point cloud is no drawing: it has a window of its own.
+                let extension = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+                if extension.is_some_and(|e| POINT_CLOUD_EXTENSIONS.contains(&e.as_str())) {
+                    return Some(self.read_point_cloud_for_attach(path));
+                }
+                Some(self.open_xref_attach_dialog(path))
             }
             // XREF opens the External References palette; -XREF asks on the
             // command line. Both keep their argument forms for scripts.
@@ -184,6 +195,21 @@ impl OpenCADStudio {
             }
             _ => None,
         }
+    }
+
+    /// Says that the file typed after a command is not there. Asking for it
+    /// also permits a server the user named.
+    pub(in crate::app) fn refuse_missing_file(&mut self, path: &str) -> bool {
+        crate::servers::allow_chosen(std::path::Path::new(path));
+        let there = crate::scene::model::pdf_raster::registered_source_bytes(path).is_some()
+            || std::path::Path::new(path).is_file();
+        if !there {
+            self.command_line.push_error(&format!(
+                "{} not found.",
+                crate::entities::underlay::display_path(path)
+            ));
+        }
+        !there
     }
 
     /// Saved paths by reference name, for -XREF.
@@ -286,6 +312,11 @@ impl OpenCADStudio {
             self.command_line
                 .push_output(&format!("Xref \"{}\" has already been defined.", existing));
             self.command_line.push_output("Using existing definition.");
+            crate::modules::insert::xattach::load_empty_reference(
+                &mut self.tabs[i].scene,
+                existing,
+                host.as_deref(),
+            );
         } else {
             let verb = if request.overlay {
                 format!("Overlay Xref \"{}\": {}", name, display_path(&full))
@@ -817,8 +848,10 @@ impl OpenCADStudio {
                 async {
                     let handle = crate::sys::file_dialog()
                         .set_title(crate::t!("Select Point Cloud File").as_ref())
+                        .add_filter(crate::t!("Point Cloud (*.rcp; *.rcs; *.las)").as_ref(), POINT_CLOUD_EXTENSIONS)
                         .add_filter(crate::t!("Point Cloud Project").as_ref(), &["rcp"])
                         .add_filter(crate::t!("Point Cloud Scan").as_ref(), &["rcs"])
+                        .add_filter(crate::t!("LAS Point Cloud").as_ref(), &["las"])
                         .pick_file()
                         .await;
                     match handle {
@@ -877,12 +910,12 @@ impl OpenCADStudio {
                     .unwrap_or_default();
                 // Any file picked under "All DGN Files" is a DGN.
                 let known = [
-                    "dwg", "dxf", "ifccad", "ifcx", "cbor", "pdf", "dwf", "dwfx", "dgn", "rcp",
-                    "rcs", "ifc",
+                    "dwg", "dxf", "ifccad", "ifcx", "cbor", "pdf", "dwf", "dwfx", "dgn", "ifc",
                 ];
                 if self.prefs.attach_filter == ALL_DGN_FILTER
                     && !known.contains(&ext.as_str())
                     && !IMAGE_EXTENSIONS.contains(&ext.as_str())
+                    && !POINT_CLOUD_EXTENSIONS.contains(&ext.as_str())
                 {
                     ext = "dgn".to_string();
                 }
@@ -899,7 +932,9 @@ impl OpenCADStudio {
                     }
                     // A point cloud is read off the UI thread, then goes on
                     // to the Attach Point Cloud dialog.
-                    "rcp" | "rcs" => self.read_point_cloud_for_attach(path),
+                    e if POINT_CLOUD_EXTENSIONS.contains(&e) => {
+                        self.read_point_cloud_for_attach(path)
+                    }
                     e if IMAGE_EXTENSIONS.contains(&e) => self.read_image_for_attach(path),
                     _ => self.open_xref_attach_dialog(path),
                 }
@@ -1561,6 +1596,28 @@ mod xref_attach_read_tests {
         let _ = app.commit_xref_attach_with(i, request, entity, |_, _| panic!("no read"));
         assert_eq!(references(&app, i), 1);
         assert_eq!(inserts(&app, i), 2, "the second INSERT is placed at once");
+    }
+
+    /// A reference that opening the drawing left out (it is placed nowhere)
+    /// gets its content when it is attached again.
+    #[test]
+    fn an_empty_reference_is_loaded_when_it_is_attached_again() {
+        let (mut app, path) = source_and_host("deferred");
+        let i = app.active_tab;
+        app.tabs[i].current_path = Some(std::path::Path::new(&path).with_file_name("host.dwg"));
+        let (request, entity) = attach(&path);
+        let mut deferred = document::tables::BlockRecord::new(&path_to_block_name(&path));
+        let doc = &mut app.tabs[i].scene.session.document;
+        deferred.handle = doc.allocate_handle();
+        deferred.flags.is_xref = true;
+        deferred.xref_path = path.clone();
+        let key = deferred.handle;
+        doc.block_records.add(deferred).unwrap();
+        let _ = app.commit_xref_attach(i, request, entity);
+        let doc = &app.tabs[i].scene.session.document;
+        assert!(doc
+            .entities()
+            .any(|e| matches!(e, document::EntityType::Line(l) if l.common.owner_handle == key)));
     }
 
     /// The request of an attach of `path` that asks for its insertion point.

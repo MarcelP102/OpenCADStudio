@@ -51,7 +51,7 @@ These are the default shortcuts. Change them under `CUI` › **Keyboard Shortcut
 | Ctrl+H, Ctrl+Shift+A | Group selection on/off |
 | Ctrl+K | Hyperlink |
 | Ctrl+W | Selection cycling on/off |
-| Tab, Shift+Tab | With selection cycling on, highlight the next or previous of the objects that overlap under the cursor |
+| Tab, Shift+Tab | With selection cycling on, highlight the next or previous of the objects that overlap under the cursor, then of the vertices near it |
 
 ## Window
 
@@ -89,8 +89,8 @@ These keys work after a click in the palette. A click in the drawing, or typing 
 |---|---|
 | Tab, Shift+Tab | Next and previous control (text field, check box, option button, switch, button or drop-down list), in the order of the layout. After the last control, Tab goes to the first. Controls that you cannot use and fields that you cannot edit are passed over. |
 | Space | Select or clear the check box, option button or switch that has the focus, push the button that has the focus, or open the drop-down list that has the focus |
-| Enter | Push the button that has the focus, or open the drop-down list that has the focus |
-| Esc | Close the dialog |
+| Enter | Push the button that has the focus, or open the drop-down list that has the focus. Otherwise push the highlighted button of the dialog, such as OK. |
+| Esc | Close the question or short form open in the dialog, as its Cancel does. Otherwise close the dialog. |
 
 A ring shows the control that has the focus. A click anywhere removes the ring.
 

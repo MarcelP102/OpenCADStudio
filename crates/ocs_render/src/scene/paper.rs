@@ -1,5 +1,14 @@
 // Auto-split from scene/mod.rs. Pure text-move; behaviour unchanged.
+use super::point_table::PointTable;
 use super::*;
+
+/// A visible part of a model viewport, measured on the physical display.
+/// A non-plan camera can size underlays but has no rectangular image crop.
+pub(super) struct SheetRasterView {
+    pub handle: Handle,
+    pub world_per_pixel: f32,
+    pub bounds: Option<[f64; 4]>,
+}
 
 impl Scene {
     pub fn paper_viewport_handles(&self) -> (Handle, Handle, Arc<Vec<Handle>>) {
@@ -294,14 +303,16 @@ impl Scene {
         let wires = self.paper_sheet_wires_arc();
         let (hatches, wipeouts, images) = self.paper_sheet_render_models_for_view(tint_selected);
         let sources = key
-            ^ (Arc::as_ptr(&wires) as usize as u64).rotate_left(11)
+            ^ (Arc::as_ptr(&wires.wires) as usize as u64).rotate_left(11)
+            ^ wires.points.content_gen().rotate_left(17)
             ^ (Arc::as_ptr(&hatches) as usize as u64).rotate_left(23)
             ^ (Arc::as_ptr(&wipeouts) as usize as u64).rotate_left(37)
             ^ (Arc::as_ptr(&images) as usize as u64).rotate_left(51);
         let known = self.caches.paper_sheet_split_cache.borrow().any_over.filter(|(k, _)| *k == sources);
         let any_over = known.map(|(_, any)| any).unwrap_or_else(|| {
             let entity_over = |e: &Option<Handle>| e.is_some_and(|h| split.is_over(h.value()));
-            let any = wires.iter().any(|w| split.is_over_name(&w.name))
+            let any = wires.wires.iter().any(|w| split.is_over_name(&w.name))
+                || wires.points.rows().any(|row| split.is_over(row.handle.value()))
                 || hatches.iter().any(|h| entity_over(&h.entity))
                 || wipeouts.iter().any(|h| entity_over(&h.entity))
                 || images.iter().any(|i| entity_over(&i.entity));
@@ -643,20 +654,21 @@ impl Scene {
             frozen.as_ref(),
             self.session.paper_annotation_scale_handle(),
             self.annotation_all_visible(),
-            false,
+            None,
         ))
     }
 
     /// Plot-only hatch set for a specific block. Paper PDF generation uses this
     /// for the model block behind each floating viewport; unlike
     /// `paper_canvas_hatches`, it must not include the active paper block.
+    /// The fills take the layer overrides of `viewport`, as its lines do.
     pub(super) fn plot_hatches_for_block(
         &self,
         block: Handle,
         frozen: Option<&rustc_hash::FxHashSet<Handle>>,
         annotation_scale_handle: Option<Handle>,
         all_visible: bool,
-        include_solids: bool,
+        viewport: Option<Handle>,
     ) -> Vec<HatchModel> {
         // The walked space hides its outside-set layers in sheet fills too;
         // foreign blocks / plot passes resolve to `None` and stay complete.
@@ -689,7 +701,8 @@ impl Scene {
                 annotation_scale_handle,
             );
             let entity = contextual.as_ref();
-            if !include_solids && matches!(entity, EntityType::Solid(_)) {
+            // A SOLID is filled by its wire.
+            if matches!(entity, EntityType::Solid(_)) {
                 continue;
             }
             let common = entity.common();
@@ -727,7 +740,7 @@ impl Scene {
             // Resolve against the sheet, like the block-child fills below, not
             // the screen: in Model the screen is dark, so colour 7 / ByBlock
             // fills stayed white and vanished on the white page.
-            let mut style = view::render::render_style_for(&self.session.document, entity);
+            let mut style = view::render::render_style_for_viewport(&self.session.document, entity, viewport);
             style.0 = view::render::adapt_to_bg(style.0, self.view_state.paper_bg_color);
             if matches!(
                 hatch.pattern,
@@ -743,7 +756,7 @@ impl Scene {
             if let EntityType::Hatch(dxf) = entity {
                 // The background fill plots under the pattern, as on screen.
                 let fill_style = (style.0, style.4);
-                if let Some(mut backdrop) = self.hatch_backdrop(dxf, &hatch, fill_style, None) {
+                if let Some(mut backdrop) = self.hatch_backdrop(dxf, &hatch, fill_style, viewport) {
                     backdrop.color = view::render::adapt_to_bg(backdrop.color, self.view_state.paper_bg_color);
                     backdrop.name = hatch.name.clone();
                     backdrop.entity = Some(handle);
@@ -764,7 +777,7 @@ impl Scene {
             frozen,
             annotation_scale_handle,
             all_visible,
-            None,
+            viewport,
         ));
         models
     }
@@ -851,7 +864,7 @@ impl Scene {
         // the drawing and a view height under 12.6 showed nothing, although
         // a view straight down sees the drawing wherever the target is.
         if let Some((min, max)) = self.model_space_extents() {
-            camera.fit_depth_to_bounds_f64(min.as_dvec3(), max.as_dvec3());
+            camera.fit_depth_to_bounds_f64(min, max);
         }
         // DVIEW Clip: the planes sit at their distance from the target,
         // positive toward the eye. A front plane "at eye" clips at the eye.
@@ -873,30 +886,24 @@ impl Scene {
         Some(camera)
     }
 
-    /// How the model is seen through the viewports of the sheet in view: the
-    /// scale of the one that shows it largest (model units per pixel) and
-    /// the plan rectangle of the model that those in sight show, each for
-    /// the part of it that is in sight. No rectangle when one of them does
-    /// not look straight down; `None` when none is in sight.
-    ///
-    /// A raster has one part drawn again at the scale of the view, of
-    /// `REGION_SIDE` pixels at most. When what the viewports show together
-    /// is longer than that at the scale of the one that shows the model
-    /// largest, say a whole plan beside a detail of it, the rectangle is that
-    /// one's alone: the detail is drawn at its scale, and the plan is left
-    /// to the whole raster.
-    pub(super) fn sheet_model_view(&self) -> Option<(f32, Option<[f64; 4]>)> {
-        let sheet_per_pixel = f64::from(self.layout_world_per_pixel()?);
+    /// Compute the visible crop separately for each content viewport. The
+    /// sheet camera supplies physical pixel density, even inside a viewport.
+    pub(super) fn sheet_raster_views(&self) -> Vec<SheetRasterView> {
+        let mut views = Vec::new();
+        let Some(sheet_per_pixel) = self.layout_world_per_pixel() else {
+            return views;
+        };
         let in_sight = self.layout_plan_view_rect();
-        let mut finest: Option<f64> = None;
-        let mut finest_shows: Option<[f64; 4]> = None;
-        let mut shown: Option<[f64; 4]> = None;
-        let mut all_plan = true;
         for &handle in self.layout_content_viewports().iter() {
             let Some(EntityType::Viewport(vp)) = self.session.document.get_entity(handle) else {
                 continue;
             };
-            if !vp.is_on() || vp.width <= 0.0 || vp.height <= 0.0 {
+            if !vp.is_on()
+                || vp.width <= 0.0
+                || vp.height <= 0.0
+                || (self.entity_temporarily_hidden(handle)
+                    && !self.previews.preview_hidden.contains(&handle))
+            {
                 continue;
             }
             // The viewport on the sheet, and the part of it in sight.
@@ -928,61 +935,75 @@ impl Scene {
             if !(model_per_sheet.is_finite() && model_per_sheet > 0.0) {
                 continue;
             }
-            let per_pixel = sheet_per_pixel * model_per_sheet;
-            let leads = finest.is_none_or(|finest| per_pixel < finest);
-            if leads {
-                finest = Some(per_pixel);
-                finest_shows = None;
-            }
-            let Some(model) = Self::plan_rect_of(&camera, vp.width / vp.height) else {
-                all_plan = false;
+            let world_per_pixel = (f64::from(sheet_per_pixel) * model_per_sheet) as f32;
+            if !world_per_pixel.is_finite() || world_per_pixel <= 0.0 {
                 continue;
-            };
-            // A view that is not turned shows the model in step with the
-            // sheet, so the part in sight is the same part of its rectangle;
-            // a turned one is taken whole.
-            let straight = (camera.rotation * glam::Vec3::X).x > 0.9999;
-            let model = if straight {
-                let along = |at: f64, from: f64, to: f64, low: f64, high: f64| {
-                    low + (at - from) / (to - from) * (high - low)
-                };
-                [
-                    along(part[0], frame[0], frame[2], model[0], model[2]),
-                    along(part[1], frame[1], frame[3], model[1], model[3]),
-                    along(part[2], frame[0], frame[2], model[0], model[2]),
-                    along(part[3], frame[1], frame[3], model[1], model[3]),
-                ]
-            } else {
-                model
-            };
-            if leads {
-                finest_shows = Some(model);
             }
-            shown = Some(match shown {
-                Some(have) => [
-                    have[0].min(model[0]),
-                    have[1].min(model[1]),
-                    have[2].max(model[2]),
-                    have[3].max(model[3]),
-                ],
-                None => model,
+            // Crop in the viewport's axes first. Cropping its world bounding
+            // box instead would miss visible pixels in a twisted viewport.
+            let bounds = Self::plan_rect_of(&camera, vp.width / vp.height).map(|full| {
+                if part == frame {
+                    return full;
+                }
+                let right = (camera.rotation * glam::Vec3::X).as_dvec3() * model_per_sheet;
+                let up = (camera.rotation * glam::Vec3::Y).as_dvec3() * model_per_sheet;
+                let center = camera.target
+                    + right * ((part[0] + part[2]) * 0.5 - vp.center.x)
+                    + up * ((part[1] + part[3]) * 0.5 - vp.center.y);
+                let half = right.abs() * ((part[2] - part[0]) * 0.5)
+                    + up.abs() * ((part[3] - part[1]) * 0.5);
+                [
+                    center.x - half.x,
+                    center.y - half.y,
+                    center.x + half.x,
+                    center.y + half.y,
+                ]
+            });
+            views.push(SheetRasterView {
+                handle,
+                world_per_pixel,
+                bounds,
             });
         }
-        let finest = finest?;
-        if !(finest.is_finite() && finest > 0.0) {
-            return None;
+        views
+    }
+
+    /// How the model is seen through the viewports of the sheet in view: the
+    /// scale of the one that shows it largest (model units per pixel) and
+    /// the plan rectangle of the model that those in sight show, each for
+    /// the part of it that is in sight. No rectangle when one of them does
+    /// not look straight down; `None` when none is in sight.
+    ///
+    /// A raster has one part drawn again at the scale of the view, of
+    /// `REGION_SIDE` pixels at most. When what the viewports show together
+    /// is longer than that at the scale of the one that shows the model
+    /// largest, say a whole plan beside a detail of it, the rectangle is that
+    /// one's alone: the detail is drawn at its scale, and the plan is left
+    /// to the whole raster.
+    pub(super) fn sheet_model_view(&self) -> Option<(f32, Option<[f64; 4]>)> {
+        let views = self.sheet_raster_views();
+        let finest = views
+            .iter()
+            .min_by(|a, b| a.world_per_pixel.total_cmp(&b.world_per_pixel))?;
+        let mut together = finest.bounds;
+        for view in &views {
+            together = together.zip(view.bounds).map(|(a, b)| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            });
         }
-        let together = shown.filter(|_| all_plan);
         let too_long = together.is_some_and(|all| {
-            (all[2] - all[0]).max(all[3] - all[1]) / finest
+            (all[2] - all[0]).max(all[3] - all[1]) / f64::from(finest.world_per_pixel)
                 > crate::scene::model::pdf_raster::REGION_SIDE
         });
-        let rect = if too_long {
-            finest_shows.or(together)
-        } else {
-            together
-        };
-        Some((finest as f32, rect))
+        Some((
+            finest.world_per_pixel,
+            if too_long { finest.bounds } else { together },
+        ))
     }
 
     /// The camera a floating viewport's view (or its auto-fit) aims, before
@@ -1042,7 +1063,7 @@ impl Scene {
         // the library. Fall back to the cluster box when no extents are known.
         let full_bounds = self
             .model_space_extents()
-            .map(|(mn, mx)| (mn.x as f64, mn.y as f64, mx.x as f64, mx.y as f64));
+            .map(|(mn, mx)| (mn.x, mn.y, mx.x, mx.y));
         // Absolute drawing centre. Geometry now reaches the scene at absolute
         // (UTM) coordinates — the old code centred the overlap test and the
         // auto-fit on the origin, which was right only while world_offset
@@ -1059,7 +1080,7 @@ impl Scene {
             (self.display_settings.local_center[0], self.display_settings.local_center[1])
         } else {
             self.model_space_extents()
-                .map(|(mn, mx)| (((mn.x + mx.x) * 0.5) as f64, ((mn.y + mx.y) * 0.5) as f64))
+                .map(|(mn, mx)| ((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5))
                 .unwrap_or((0.0, 0.0))
         };
 
@@ -1161,7 +1182,7 @@ impl Scene {
         &self,
         vp_handle: Handle,
         _screen_height_px: f32,
-    ) -> Arc<Vec<WireModel>> {
+    ) -> WireSet {
         use rustc_hash::FxHashSet as HSet;
 
         // The viewport's live zoom is camera magnification, not CANNOSCALE:
@@ -1180,7 +1201,7 @@ impl Scene {
         let scale_handle = self.viewport_scale_handle(vp_handle);
         self.tessellation.viewport_complex_lt
             .set(self.viewport_complex_lt(vp_handle, false));
-        let wires = self.resident_wires_for(&self.view_spec(
+        let WireSet { wires, points } = self.resident_wires_for(&self.view_spec(
             self.model_space_block_handle(),
             Some(self.viewport_annotation_multiplier(vp_handle)),
             scale_handle,
@@ -1201,7 +1222,63 @@ impl Scene {
             // leaves layers out must not be taken for one that shows them.
             self.tessellation.last_model_wire_gen.set(frozen_content_id(gen, sig));
         }
-        shown
+        WireSet::new(shown, self.without_viewport_frozen_points(points, &frozen, sig))
+    }
+
+    /// `points` without the ones the viewport hides, by handle or with the
+    /// layer they are on. The same tables are asked for on every frame, and
+    /// viewports that hide the same share the answer.
+    fn without_viewport_frozen_points(
+        &self,
+        points: Arc<PointTable>,
+        frozen: &rustc_hash::FxHashSet<Handle>,
+        signature: u64,
+    ) -> Arc<PointTable> {
+        if frozen.is_empty() || points.is_empty() {
+            return points;
+        }
+        self.derived_points(points, ("frozen", signature), |points| {
+            let layers = &self.session.document.layers;
+            let on_frozen: Vec<bool> = points
+                .styles()
+                .iter()
+                .map(|style| {
+                    layers.get(style.layer()).is_some_and(|layer| frozen.contains(&layer.handle))
+                })
+                .collect();
+            points.without(|row| on_frozen[row.style as usize] || frozen.contains(&row.handle))
+        })
+    }
+
+    /// The table `change` makes of `points`, kept under `name`: the same ones
+    /// are asked for on every frame, and views that ask for the same share it.
+    pub(super) fn derived_points(
+        &self,
+        points: Arc<PointTable>,
+        name: impl std::hash::Hash,
+        change: impl FnOnce(&PointTable) -> PointTable,
+    ) -> Arc<PointTable> {
+        use std::hash::Hasher;
+        let mut hasher = rustc_hash::FxHasher::default();
+        name.hash(&mut hasher);
+        let key = (points.content_gen(), hasher.finish());
+        let mut cache = self.caches.derived_points.borrow_mut();
+        if let Some(at) = cache.iter().position(|(known, _)| *known == key) {
+            let entry = cache.remove(at);
+            let shown = entry.1.clone();
+            cache.push(entry);
+            return shown.unwrap_or(points);
+        }
+        let made = change(&points);
+        let shown = (made.content_gen() != points.content_gen()).then(|| Arc::new(made));
+        // What one frame asks for, frozen and recoloured, before and after an
+        // edit.
+        let kept = 4 * self.frame_wire_set_count() + 4;
+        while cache.len() >= kept {
+            cache.remove(0);
+        }
+        cache.push((key, shown.clone()));
+        shown.unwrap_or(points)
     }
 
     /// The edit that led the viewport's source set to `gen`, made fit for its
@@ -1621,7 +1698,7 @@ impl Scene {
         &self,
         vp_handle: Handle,
         screen_height_px: f32,
-    ) -> Arc<Vec<WireModel>> {
+    ) -> WireSet {
         self.model_wires_for_viewport(vp_handle, screen_height_px)
     }
 }

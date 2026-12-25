@@ -365,8 +365,7 @@ mod tests {
     fn tabs_that_do_not_show_are_passed_over() {
         let mut ribbon = ribbon();
         let shown = ribbon.shown_tabs();
-        // Neither the Layout module nor a contextual tab out of context has
-        // a tab on the row.
+        // A contextual tab out of context has no tab on the row.
         for id in [
             "layout",
             "block_editor",

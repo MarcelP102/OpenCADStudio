@@ -9,15 +9,42 @@ pub const DISPLAY_ANGLE: f64 = PI / 9.0;
 /// Finest display angle: 5 degrees.
 pub const FINE_ANGLE: f64 = PI / 36.0;
 
-/// Whether a knot span is a sliver of the widest span, `widths` being every
-/// span's parameter width. A sliver is crossed with one chord to its end
-/// instead of being sampled: a span a thousandth of its neighbours' width
-/// with far-off control points (a closing span some exporters append) would
-/// otherwise draw a long spike that the curve's sampling by parameter never
-/// shows (#3221).
-pub fn sliver_span(width: f64, widths: impl IntoIterator<Item = f64>) -> bool {
-    let widest = widths.into_iter().fold(0.0_f64, f64::max);
-    width < 1e-3 * widest
+/// Whether the knot span `from..to` is crossed with one chord to its end
+/// instead of being sampled, `widest` being the parameter width of the widest
+/// span.
+///
+/// Only a span under a thousandth of the widest one can be, and only when the
+/// chord stands for it: the curve stays within `deviation` of it, or runs
+/// farther off it than it is long. The second is the closing span some
+/// exporters append, with far-off control points, which would otherwise draw
+/// a long spike that the curve's sampling by parameter never shows (#3221).
+/// Any other narrow span is a piece of the drawing. A joined spline keeps the
+/// parameters of its parts, so a corner one wide can follow a long part
+/// thousands wide.
+pub fn crossed_by_chord<const N: usize>(
+    point_at: impl Fn(f64) -> [f64; N],
+    from: f64,
+    to: f64,
+    widest: f64,
+    deviation: f64,
+) -> bool {
+    if to - from >= 1e-3 * widest {
+        return false;
+    }
+    let (start, end) = (point_at(from), point_at(to));
+    let length = (0..N)
+        .map(|axis| (end[axis] - start[axis]).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    !leaves_chord(&point_at, from, to, deviation) || leaves_chord(&point_at, from, to, length)
+}
+
+/// The parameter width of the widest span between `boundaries`.
+pub fn widest_span(boundaries: &[f64]) -> f64 {
+    boundaries
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .fold(0.0, f64::max)
 }
 
 /// Returns a finite angular threshold in radians.
@@ -79,11 +106,61 @@ pub fn max_direction_angle<const N: usize>(directions: &[[f64; N]]) -> f64 {
     smallest.acos()
 }
 
-/// Samples a parametric space curve by tangent rotation.
+/// How far a sampled spline may leave the curve, as a share of its extent:
+/// 0.02 mm on a spline drawn 200 mm long.
+const SPLINE_DEVIATION: f64 = 1e-4;
+
+/// The deviation allowed a spline spanning `points` (its control or fit
+/// points). The angle alone is not enough: a long span near an inflection
+/// turns very little and still lies well off its chord.
+pub fn spline_deviation<const N: usize>(points: &[[f64; N]]) -> f64 {
+    let mut square = 0.0;
+    for axis in 0..N {
+        let values = points.iter().map(|point| point[axis]);
+        let least = values.clone().fold(f64::INFINITY, f64::min);
+        let most = values.fold(f64::NEG_INFINITY, f64::max);
+        square += (most - least) * (most - least);
+    }
+    square.sqrt() * SPLINE_DEVIATION
+}
+
+/// Whether the curve between `from` and `to` lies farther than `limit` from
+/// the chord joining its ends.
+pub fn leaves_chord<const N: usize>(
+    point_at: impl Fn(f64) -> [f64; N],
+    from: f64,
+    to: f64,
+    limit: f64,
+) -> bool {
+    let start = point_at(from);
+    let end = point_at(to);
+    let chord: [f64; N] = std::array::from_fn(|axis| end[axis] - start[axis]);
+    let length = chord.iter().map(|value| value * value).sum::<f64>();
+    // Quarter points too: an S lies on its chord at the middle.
+    [0.25, 0.5, 0.75].into_iter().any(|unit| {
+        let point = point_at(from + (to - from) * unit);
+        let along = if length > 0.0 {
+            let dot = (0..N)
+                .map(|axis| (point[axis] - start[axis]) * chord[axis])
+                .sum::<f64>();
+            (dot / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let away = (0..N)
+            .map(|axis| (point[axis] - start[axis] - chord[axis] * along).powi(2))
+            .sum::<f64>();
+        away > limit * limit
+    })
+}
+
+/// Samples a parametric space curve by tangent rotation, no chord farther
+/// from it than `deviation`.
 pub fn sample_curve3_angle<P, T>(
     point_at: P,
     tangent_at: T,
     max_angle: f64,
+    deviation: f64,
 ) -> Vec<[f64; 3]>
 where
     P: Fn(f64) -> [f64; 3],
@@ -95,6 +172,7 @@ where
         from: f64,
         to: f64,
         max_angle: f64,
+        deviation: f64,
         depth: u32,
         out: &mut Vec<[f64; 3]>,
     ) where
@@ -104,7 +182,9 @@ where
         const MAX_DEPTH: u32 = 16;
         let directions = [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
             .map(|unit| tangent_at(from + (to - from) * unit));
-        let split = depth < 2 || max_direction_angle(&directions) > max_angle;
+        let split = depth < 2
+            || max_direction_angle(&directions) > max_angle
+            || leaves_chord(point_at, from, to, deviation);
         if split && depth < MAX_DEPTH {
             let middle = 0.5 * (from + to);
             refine(
@@ -113,6 +193,7 @@ where
                 from,
                 middle,
                 max_angle,
+                deviation,
                 depth + 1,
                 out,
             );
@@ -122,6 +203,7 @@ where
                 middle,
                 to,
                 max_angle,
+                deviation,
                 depth + 1,
                 out,
             );
@@ -138,6 +220,7 @@ where
         0.0,
         1.0,
         max_angle,
+        deviation,
         0,
         &mut out,
     );

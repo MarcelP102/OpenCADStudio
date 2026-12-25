@@ -540,6 +540,10 @@ impl OpenCADStudio {
                 }
                 let first_measurement = self.modal_frame.modal_content_size.replace(size).is_none();
                 self.mark_startup_modal_shown();
+                #[cfg(not(target_arch = "wasm32"))]
+                if self.active_modal == Some(crate::app::ModalKind::SaveDialog) {
+                    return self.resize_save_dialog(size);
+                }
                 if first_measurement {
                     let initial_width = self.mtext_editor.as_ref().and_then(|editor| {
                         (editor.editing.is_none() && !editor.keep_width).then(|| {
@@ -716,6 +720,15 @@ impl OpenCADStudio {
                     return Task::none();
                 };
                 self.set_update_notice(info);
+                // Opted in, and nothing to wait for: put it in place now; it
+                // starts with the next launch (#5582).
+                if self.prefs.install_updates_automatically
+                    && !self.lifecycle.update_notice_wait
+                    && self.lifecycle.update_notice_asset.is_some()
+                    && crate::io::update_check::installs_in_place()
+                {
+                    return self.update_app_update(UpdateMsg::NoticeInstall);
+                }
                 self.pending.pending_startup_modals
                     .push_back(super::super::ModalKind::UpdateNotice);
                 Task::none()
@@ -951,6 +964,7 @@ impl OpenCADStudio {
             // user-generated message. Desktop only.
             #[cfg(not(target_arch = "wasm32"))]
             PlatformMsg::DrainPluginRequests => {
+                let turn = std::time::Instant::now();
                 // The active tab first: a request without a tab id is served
                 // by the first session, and it means the drawing in front
                 // (the one `DrawingOpen` just moved to, #4106).
@@ -960,11 +974,20 @@ impl OpenCADStudio {
                     .take(self.tabs.len())
                     .collect::<Vec<_>>();
                 for tab in order {
+                    let mut started = Vec::new();
                     let mut host = crate::app::plugin_host::HostSession::new(self, tab);
                     crate::plugin::external::with_manager(|mgr| {
-                        mgr.drain_requests(&mut host, &mut |_| {});
+                        mgr.drain_requests(&mut host, &mut |process, id| {
+                            started.push((std::sync::Arc::clone(process), id));
+                        });
                     });
+                    for (process, id) in started {
+                        self.start_requested_command(tab, &process, id);
+                    }
                 }
+                crate::plugin::external::with_manager(|mgr| {
+                    mgr.refuse_closed_tabs(&|id| self.tabs.iter().any(|tab| tab.id == id));
+                });
                 // API v13: process queued ChannelReady attach acks on the
                 // main thread — the manager lock is free here (the reader
                 // thread only enqueues), boot-window broadcasts flush.
@@ -995,6 +1018,7 @@ impl OpenCADStudio {
                 // A language change waits here for open plugin commands and
                 // dialogs to finish.
                 self.restart_plugins_when_idle();
+                crate::app::plugin_work::turn_ended(turn.elapsed());
                 Task::none()
             }
             // Web: fetch every script queued by startup language selection or
@@ -1366,11 +1390,13 @@ impl OpenCADStudio {
                 if let Ok(bytes) = &result {
                     crate::sys::download_bytes(&filename, bytes);
                 }
-                self.update(Message::Wblock(WblockMsg::WriteFinished(
-                    block_name,
-                    path,
-                    result.map(|_| ()),
-                )))
+                self.update(Message::Wblock(
+                    crate::ui::window::wblock::WblockMsg::WriteFinished(
+                        block_name,
+                        path,
+                        result.map(|_| ()),
+                    ),
+                ))
             }
             #[cfg(target_arch = "wasm32")]
             WebMsg::SaveScreenshot {
@@ -1480,6 +1506,7 @@ impl OpenCADStudio {
             | BackgroundMsg::OleEditRendered(..)
             | BackgroundMsg::XrefNotifyPoll => Task::none(),
             BackgroundMsg::InteractionIndexReady {
+                request,
                 document_generation,
                 model_space,
                 tab_id,
@@ -1489,8 +1516,14 @@ impl OpenCADStudio {
                 index,
                 build_ms,
             } => {
-                if self.interaction_index.active_interaction_index == Some((tab_id, epoch, source)) {
+                if self.interaction_index.active_interaction_index
+                    == Some((tab_id, request.0, request.1))
+                {
                     self.interaction_index.active_interaction_index = None;
+                    self.interaction_index.layer_pick = None;
+                    // A layer switch can invalidate the result. Resume the
+                    // pending pick even then so it asks for the new geometry.
+                    self.interaction_index.waiting_hover_since = None;
                 }
                 let installed = self
                     .tabs
@@ -1546,7 +1579,7 @@ impl OpenCADStudio {
             BackgroundMsg::JobsPulse => {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.pump_deferred_meshes();
-                Task::none()
+                self.pump_drawing_views()
             }
             BackgroundMsg::BackgroundTaskFailed { context, detail } => {
                 self.command_line

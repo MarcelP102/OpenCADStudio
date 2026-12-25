@@ -10,7 +10,7 @@ use iced::Element;
 pub use iced::widget::tooltip::Position as TipPosition;
 
 /// How long the pointer rests before a tooltip shows, as on the ribbon.
-const TIP_DELAY_MS: u64 = 400;
+pub const TIP_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// `content` with `tip` shown beside it at `position`.
 pub fn tooltip<'a>(
@@ -29,7 +29,14 @@ pub fn tooltip_after<'a>(
     position: TipPosition,
     delay_ms: u64,
 ) -> Element<'a, Message> {
-    build(content, tip, position, km::TOOL_GAP, delay_ms)
+    build(
+        content,
+        tip,
+        None,
+        position,
+        km::TOOL_GAP,
+        std::time::Duration::from_millis(delay_ms),
+    )
 }
 
 /// [`tooltip`] `gap` away from its content (the ribbon's tips sit
@@ -40,25 +47,40 @@ pub fn tooltip_gap<'a>(
     position: TipPosition,
     gap: f32,
 ) -> Element<'a, Message> {
-    build(content, tip, position, gap, TIP_DELAY_MS)
+    build(content, tip, None, position, gap, TIP_DELAY)
+}
+
+/// [`tooltip_gap`] with a `picture` under the text.
+pub fn tooltip_with<'a>(
+    content: impl Into<Element<'a, Message>>,
+    tip: impl Into<String>,
+    picture: Option<Element<'a, Message>>,
+    position: TipPosition,
+    gap: f32,
+) -> Element<'a, Message> {
+    build(content, tip, picture, position, gap, TIP_DELAY)
 }
 
 fn build<'a>(
     content: impl Into<Element<'a, Message>>,
     tip: impl Into<String>,
+    picture: Option<Element<'a, Message>>,
     position: TipPosition,
     gap: f32,
-    delay_ms: u64,
+    delay: std::time::Duration,
 ) -> Element<'a, Message> {
-    iced_tooltip(
-        content,
-        container(label(tip.into()).size(text::UI).line_height(text::line())).padding(km::TIP_PAD),
-        position,
-    )
-    .gap(gap)
-    .delay(std::time::Duration::from_millis(delay_ms))
-    .style(tooltip_style)
-    .into()
+    let words = label(tip.into()).size(text::UI).line_height(text::line());
+    let inside: Element<'a, Message> = match picture {
+        Some(picture) => iced::widget::column![words, picture]
+            .spacing(km::TIP_PAD[1])
+            .into(),
+        None => words.into(),
+    };
+    iced_tooltip(content, container(inside).padding(km::TIP_PAD), position)
+        .gap(gap)
+        .delay(delay)
+        .style(tooltip_style)
+        .into()
 }
 
 /// A tooltip's panel: the panel colour inside a 1 px border.

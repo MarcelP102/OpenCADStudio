@@ -341,8 +341,22 @@ pub enum ModalKind {
     SurfaceElevations,
     /// SURFACEOFFSET: a surface offset inside boundaries.
     SurfaceOffset,
+    /// CUTFILLMAP: the cut/fill map of two surfaces.
+    CutFillMap,
+    /// CHANGEELEVATION: levels from a surface, to a level, or up and down.
+    ChangeElevation,
+    /// EDITCORRIDORPROPERTIES: a corridor's regions, frequencies and targets.
+    CorridorProperties,
+    /// VIEWEDITCORRIDORSECTION: a corridor's section at a station.
+    CorridorSection,
+    /// SECTIONVOLUMES: cross sections, end-area volumes and the mass table.
+    SectionVolumes,
     /// CONFORMSTRING: the string conformance report's settings.
     ConformString,
+    /// EXTENDGRADE: carry an edge on at its grade.
+    ExtendGrade,
+    /// ALIGNMENTREPORT: an alignment's geometry report and set-out table.
+    AlignmentReport,
     /// CONFORMDRAINAGE: the drainage conformance report's settings.
     ConformDrainage,
     /// MCEXPORT: the machine-control export's settings.
@@ -452,6 +466,8 @@ pub struct SaveOutcome {
 pub enum SavePurpose {
     Manual,
     SaveAs,
+    /// Interactive selection travels with the save through prompts and retries.
+    SaveAsIfccad(document::ifccad::IfccadStorage),
     /// Control Save As without permission to replace an existing destination.
     SaveAsNew,
     Autosave,
@@ -1304,6 +1320,10 @@ pub enum SaveMsg {
     As,
     // ── Custom Save-As dialog ─────────────────────────────────────────────
     DialogFormatChanged(String),
+    DialogPreviewReady(u64, Result<Vec<String>, String>),
+    DialogToggleWarnings,
+    DialogIfccadCbor(bool),
+    DialogIfccadCompression(bool),
     DialogFilenameChanged(String),
     DialogConfirm,
     DialogCancel,
@@ -1438,9 +1458,12 @@ pub enum PluginMsg {
         command: String,
         path: Option<std::path::PathBuf>,
     },
-    /// The window drew while a plugin command waited for it (or the wait
-    /// timed out): the command may run (#3650).
+    /// The window drew while a plugin command waited for it, or for the
+    /// first time since it drew none in time: a command may run (#3650).
     FrameDrawn,
+    /// The window drew nothing while a plugin command waited for it: the
+    /// command runs, and the next ones do not wait.
+    FrameTimeout,
     /// Run the plugin command that waited for a frame.
     FrameResume,
     /// The plugin of the command running beside the window sent something,
@@ -2447,6 +2470,10 @@ pub enum FileImportMsg {
     /// was started for, that document's generation, the file, and its
     /// survey points and surfaces or why it cannot be read.
     LandXmlImportFinished(u64, u64, String, Result<LandXmlData, String>),
+    /// Web LANDXMLIMPORT: the file picked in the browser for the tab and
+    /// document generation it was started for, as (name, text); `None` when
+    /// the pick was cancelled.
+    LandXmlPicked(u64, u64, Option<(String, String)>),
     // ── Picture import (WMF/SVG) ──────────────────────────────────────────
     /// Completion of a WMF or SVG import read off the UI thread: the tab it
     /// was started for, that document's generation, the file (none for SVG
@@ -2480,13 +2507,15 @@ pub enum BackgroundMsg {
     ),
     /// Large projected interaction index finished preparing off the UI thread.
     InteractionIndexReady {
+        /// Original request, even if a layer switch replaced the source.
+        request: (u64, usize),
         document_generation: u64,
         model_space: Option<u64>,
         tab_id: u64,
         epoch: u64,
         source: usize,
         wires: std::sync::Weak<Vec<crate::scene::WireModel>>,
-        index: std::sync::Arc<crate::scene::pick::interaction_index::InteractionIndex>,
+        index: Option<std::sync::Arc<crate::scene::pick::interaction_index::InteractionIndex>>,
         build_ms: f64,
     },
     /// Completion of a PDF/preview/print job performed outside the UI thread.

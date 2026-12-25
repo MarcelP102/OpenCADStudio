@@ -195,7 +195,9 @@ pub fn view_window<'a>(
                     .padding([4, 10])
                     .style(button::danger),
                 button(text(t!("No")).size(12))
-                    .on_press(Message::Alias(AliasMsg::EditorResetDeny))
+                    .on_press(crate::ui::style::form::on_escape_first(Message::Alias(
+                        AliasMsg::EditorResetDeny
+                    )))
                     .padding([4, 10])
                     .style(button::secondary),
             ]
@@ -232,14 +234,17 @@ pub fn view_window<'a>(
         .on_press(Message::Alias(AliasMsg::EditorApply))
         .padding([4, 16])
         .style(button::primary);
-    let apply_exit = button(text(t!("Apply & Exit")).size(12))
-        .on_press(Message::Alias(AliasMsg::EditorApplyExit))
-        .padding([4, 16])
-        .style(button::primary);
-    // The reset confirmation takes over the whole action bar.
+    // The reset confirmation takes over the whole action bar, and the default
+    // button with it: Enter must not apply while the question is open.
     let apply_area = if reset_confirm {
         row![Space::new().width(Length::Fixed(0.0))]
     } else {
+        let apply_exit = button(text(t!("Apply & Exit")).size(12))
+            .on_press(crate::ui::style::form::on_enter(Message::Alias(
+                AliasMsg::EditorApplyExit,
+            )))
+            .padding([4, 16])
+            .style(button::primary);
         row![apply, apply_exit].spacing(8).align_y(iced::Center)
     };
 
@@ -321,7 +326,9 @@ pub fn view_window<'a>(
                     .padding([4, 12])
                     .style(button::danger),
                 button(text(t!("Keep editing")).size(12))
-                    .on_press(Message::Alias(AliasMsg::EditorCloseKeep))
+                    .on_press(crate::ui::style::form::on_enter(Message::Alias(
+                        AliasMsg::EditorCloseKeep
+                    )))
                     .padding([4, 12])
                     .style(button::secondary),
             ]

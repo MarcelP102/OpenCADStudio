@@ -47,8 +47,22 @@ pub enum Message {
     SurfaceElevations(crate::ui::window::surface_elevations::SurfaceElevationsMsg),
     /// The SURFACEOFFSET panel.
     SurfaceOffset(crate::ui::window::surface_offset::SurfaceOffsetMsg),
+    /// The CUTFILLMAP panel.
+    CutFillMap(crate::ui::window::cutfill_map::CutFillMsg),
+    /// The CHANGEELEVATION window.
+    ChangeElevation(crate::ui::window::change_elevation::ChangeElevationMsg),
+    /// The EDITCORRIDORPROPERTIES panel.
+    CorridorProperties(crate::ui::window::corridor_properties::CorridorPropertiesMsg),
+    /// The VIEWEDITCORRIDORSECTION panel.
+    CorridorSection(crate::ui::window::corridor_section::CorridorSectionMsg),
+    /// The SECTIONVOLUMES panel.
+    SectionVolumes(crate::ui::window::section_volumes::SectionVolumesMsg),
     /// The CONFORMSTRING dialog.
     ConformString(crate::ui::window::conform_string::ConformStringMsg),
+    /// The EXTENDGRADE panel.
+    ExtendGrade(crate::ui::window::extend_grade::ExtendGradeMsg),
+    /// The ALIGNMENTREPORT panel.
+    AlignmentReport(crate::ui::window::alignment_report::AlignmentReportMsg),
     /// The CONFORMDRAINAGE dialog.
     ConformDrainage(crate::ui::window::conform_drainage::ConformDrainageMsg),
     /// The MCEXPORT dialog.
@@ -418,6 +432,8 @@ pub enum Message {
     SurfaceExplorer(crate::ui::window::surface_explorer::SurfaceExplorerMsg),
     /// The Selection Sets palette (NAMEDSELOPEN).
     NamedSelections(crate::ui::window::named_selections::NamedSelectionsMsg),
+    /// The Keynotes palette (KEYNOTE).
+    Keynotes(crate::ui::window::keynotes::KeynotesMsg),
     /// The Visibility States palette of a BricsCAD parametric block.
     BricscadVisibility(crate::ui::window::bricscad_visibility::VisMsg),
     /// The Files palette.

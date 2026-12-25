@@ -456,7 +456,8 @@ const ROWS: &[Row] = &[
     }),
     row_then("toggle_properties", &[], "{}", Completed, |app| {
         let properties = crate::ui::dock::PanelId::Properties;
-        app.dock_panel_visible(properties) != fresh().dock_panel_visible(properties)
+        // Docked, it tucks into its edge icon rather than closing (#5530).
+        app.dock_panel_on_screen(properties) != fresh().dock_panel_on_screen(properties)
     }),
     row_then("toggle_layers", &[], "{}", Completed, |app| {
         app.panels_shown.show_layers != fresh().panels_shown.show_layers
@@ -572,13 +573,16 @@ fn run_row(row: &Row) -> Option<String> {
             row.name, row.args, row.want
         ));
     }
-    match row.then {
-        Some(then) if !then(&mut app) => Some(format!(
+    let changed = row.then.is_none_or(|then| then(&mut app));
+    // Whether key tips show is one switch for the process: left on, they take
+    // the keys a later test types.
+    app.ribbon.hide_keytips();
+    (!changed).then(|| {
+        format!(
             "{} {}: the action did not change what it should",
             row.name, row.args
-        )),
-        _ => None,
-    }
+        )
+    })
 }
 
 #[test]

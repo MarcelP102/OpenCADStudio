@@ -827,6 +827,7 @@ fn entity_transaction_validates_before_mutation_and_undoes_as_one_step() {
     );
 }
 
+mod center_objects;
 mod xrecord;
 mod host_tables;
 
@@ -898,7 +899,10 @@ fn run_mesh_lifecycle(case: &MeshCase) {
     let last_output =
         |host: &HostSession<'_>| host.app.command_line.history.last().unwrap().text.clone();
     let run_script = |host: &mut HostSession<'_>, tag: &str, body: &str| {
-        let path = std::env::temp_dir().join(format!("ocs_mesh_{tag}_{}.py", std::process::id()));
+        // A file of this test's own: several of them run in one process.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("ocs_mesh_{tag}_{}_{n}.py", std::process::id()));
         std::fs::write(&path, format!("def P(x, y, z): return {{'x': x, 'y': y, 'z': z}}\ndoc = ocs.active_document\n{body}")).unwrap();
         dispatch(host, &format!("PY_RUN {}", path.display()));
         let _ = std::fs::remove_file(&path);
@@ -1071,10 +1075,11 @@ fn run_mesh_lifecycle(case: &MeshCase) {
             .replace("LAYER0", &layer0.unwrap_or_default().to_string()),
     );
     let expected = host.document().get_entity(handle).unwrap().clone();
-    assert_eq!(
-        (case.digest)(&expected),
+    let digest = (case.digest)(&expected);
+    assert!(
+        digest_matches(&digest, case.expect_edited),
+        "edit failed: {digest} != {}: {}",
         case.expect_edited,
-        "edit failed: {}",
         last_output(&host)
     );
     assert_eq!(expected.common(), created.common());
@@ -4468,6 +4473,10 @@ fn plugin_execute_command() {
         host.app.tabs[0].render_mode,
         ocs_plugin_api::host::document::entities::ViewportRenderMode::FlatShaded
     );
+    assert_eq!(
+        host.system_variable("vscurrent"),
+        Some(HostSettingValue::Text("FLATSHADED".into()))
+    );
 
     // 12. Drafting aids toggle via drive_headless_task
     let initial_grid = host.app.panels_shown.show_grid;
@@ -5728,6 +5737,8 @@ fn bundled_lisp_plugin_discovers_spawns_and_evaluates() {
     );
 }
 
+mod panel_typing;
+
 mod plugin_panels;
 
 mod plugin_bindings;
@@ -5988,6 +5999,34 @@ fn plugin_saves_the_drawing_under_a_new_name() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `(command "_.SAVEAS" "2018" path)` in a routine writes the file, and a
+/// command a routine may not run says so (#5815).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_routine_saves_with_the_save_commands() {
+    let mut app = OpenCADStudio::new_for_test();
+    app.tabs[0].is_start = false;
+    app.tabs[0].scene.add_entity(EntityType::Line(Line::default()));
+    app.finish_pending_history(0);
+    let dir = std::env::temp_dir().join(format!("ocs lisp saveas {}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let target = dir.join("s.dwg");
+    let mut host = HostSession::new(&mut app, 0);
+    assert!(host.execute_command(&format!("_.SAVEAS 2013 \"{}\"", target.display())));
+    let format = || std::fs::read(&target).unwrap()[..6].to_vec();
+    assert_eq!(format(), b"AC1027");
+    assert!(host.execute_command("_QSAVE"));
+    assert_eq!(format(), b"AC1027", "QSAVE keeps the format of the file");
+    assert!(host.execute_command(&format!("SAVEAS DXF \"{}\" _Y", dir.join("t").display())));
+    assert!(dir.join("t.dxf").is_file());
+    assert!(!host.execute_command("SAVEAS 1066 x"));
+    assert!(!host.execute_command("_.QUIT"));
+    drop(host);
+    let said = app.command_line.last_error.clone().unwrap_or_default();
+    assert!(said.contains("QUIT"), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// API v47, S03a: `entity.describe@1` rides the same host dispatch — each
 /// item names one kind and is answered with that kind's catalog (the record
 /// schema's field walk plus the decoded civil parameters) under the catalog
@@ -6239,12 +6278,12 @@ fn op_invoke_entity_reads_serve_real_civil_data_under_their_caps() {
         &mut app,
         OP_GET,
         &get_args(
-            r#""/common/handle","/data/Arch/dxf_name","/civil/start_station","/civil/elements""#,
+            r#""/common/handle","/data/Civil/dxf_name","/civil/start_station","/civil/elements""#,
         ),
     );
     assert_eq!(values["rev"], revision);
     assert_eq!(values["values"]["/common/handle"], alignment.value());
-    assert_eq!(values["values"]["/data/Arch/dxf_name"], "AECC_ALIGNMENT");
+    assert_eq!(values["values"]["/data/Civil/dxf_name"], "AECC_ALIGNMENT");
     assert_eq!(values["values"]["/civil/start_station"], 0.0);
     let elements = values["values"]["/civil/elements"]
         .as_array()
@@ -7589,7 +7628,7 @@ fn op_invoke_entity_create_makes_a_point_and_a_group_in_one_undo_step() {
     );
     match host.document().get_entity(point_handle) {
         Some(document::EntityType::Extended(extended)) => match &extended.data {
-            document::entities::ExtendedEntityData::Arch(data) => {
+            document::entities::ExtendedEntityData::Civil(data) => {
                 assert_eq!(data.dxf_name, "AECC_COGO_POINT");
                 assert_eq!(data.cogo_point_number(), Some(points[0].number));
             }
@@ -7599,7 +7638,7 @@ fn op_invoke_entity_create_makes_a_point_and_a_group_in_one_undo_step() {
     }
     let group_handle = handle_of(&summaries[0]);
     match host.document().objects.get(&group_handle) {
-        Some(document::objects::ObjectType::Arch(object)) => {
+        Some(document::objects::ObjectType::Civil(object)) => {
             assert_eq!(object.dxf_name, "AECC_POINT_PG");
         }
         other => panic!("the created group's object, got {other:?}"),
@@ -8570,7 +8609,7 @@ fn op_invoke_entity_update_changes_a_point_and_a_group_in_one_undo_step() {
     );
     match host.document().get_entity(point) {
         Some(document::EntityType::Extended(extended)) => match &extended.data {
-            document::entities::ExtendedEntityData::Arch(data) => {
+            document::entities::ExtendedEntityData::Civil(data) => {
                 assert_eq!(data.cogo_point_number(), Some(9), "the record follows");
             }
             other => panic!("the point's arch record, got {other:?}"),
@@ -8602,7 +8641,7 @@ fn op_invoke_entity_update_changes_a_point_and_a_group_in_one_undo_step() {
     );
     let host = HostSession::new(&mut app, 0);
     let group_record = match host.document().objects.get(&group) {
-        Some(document::objects::ObjectType::Arch(record)) => record,
+        Some(document::objects::ObjectType::Civil(record)) => record,
         other => panic!("the changed group's object, got {other:?}"),
     };
     assert_eq!(group_record.dxf_name, "AECC_POINT_PG");
@@ -9237,7 +9276,7 @@ fn op_invoke_entity_update_and_delete_cross_item_claims_are_refused_per_item() {
     let host = HostSession::new(&mut app, 0);
     let names = |handle: document::Handle| {
         match host.document().objects.get(&handle) {
-            Some(document::objects::ObjectType::Arch(record)) => record.decode().strings,
+            Some(document::objects::ObjectType::Civil(record)) => record.decode().strings,
             other => panic!("the group's object, got {other:?}"),
         }
     };
@@ -9438,7 +9477,7 @@ fn op_invoke_entity_delete_serves_a_point_with_its_group_check_and_cascade() {
     assert!(host.document().get_entity(eight).is_none(), "the point is gone");
     let numbers = |handle: document::Handle| -> Vec<u32> {
         match host.document().objects.get(&handle) {
-            Some(document::objects::ObjectType::Arch(record)) => record.point_group_numbers(),
+            Some(document::objects::ObjectType::Civil(record)) => record.point_group_numbers(),
             other => panic!("the group's object, got {other:?}"),
         }
     };
@@ -9922,7 +9961,7 @@ fn op_invoke_entity_update_step_undo_and_redo_restore_every_field() {
     let point_state = |host: &HostSession<'_>, handle: document::Handle| {
         let number = match host.document().get_entity(handle) {
             Some(document::EntityType::Extended(extended)) => match &extended.data {
-                document::entities::ExtendedEntityData::Arch(data) => data.cogo_point_number(),
+                document::entities::ExtendedEntityData::Civil(data) => data.cogo_point_number(),
                 other => panic!("the point's arch record, got {other:?}"),
             },
             other => panic!("the point's entity, got {other:?}"),
@@ -9942,7 +9981,7 @@ fn op_invoke_entity_update_step_undo_and_redo_restore_every_field() {
     };
     let group_state = |host: &HostSession<'_>, handle: document::Handle| {
         match host.document().objects.get(&handle) {
-            Some(document::objects::ObjectType::Arch(record)) => {
+            Some(document::objects::ObjectType::Civil(record)) => {
                 let decoded = record.decode();
                 (
                     decoded.strings.first().cloned().unwrap_or_default(),
@@ -10141,7 +10180,7 @@ fn op_invoke_entity_delete_cascade_step_undo_and_redo_restore_the_group() {
     let group = handle_of(&created.results[0].outcome);
     let numbers = |host: &HostSession<'_>, handle: document::Handle| -> Vec<u32> {
         match host.document().objects.get(&handle) {
-            Some(document::objects::ObjectType::Arch(record)) => record.point_group_numbers(),
+            Some(document::objects::ObjectType::Civil(record)) => record.point_group_numbers(),
             other => panic!("the group's object, got {other:?}"),
         }
     };
@@ -10548,7 +10587,7 @@ fn op_invoke_entity_update_renumber_and_group_list_refused_or_applied_by_the_rul
 /// tests.
 fn group_numbers_of(host: &HostSession<'_>, handle: document::Handle) -> Vec<u32> {
     match host.document().objects.get(&handle) {
-        Some(document::objects::ObjectType::Arch(record)) => record.point_group_numbers(),
+        Some(document::objects::ObjectType::Civil(record)) => record.point_group_numbers(),
         other => panic!("the group's object, got {other:?}"),
     }
 }
@@ -10844,6 +10883,64 @@ fn op_invoke_entity_update_no_op_writes_open_no_undo_step() {
     assert!(response.undo_step.is_some(), "the change opens the step");
     drop(host);
     assert_eq!(app.tabs[0].history.undo_stack.len(), undo_before + 3);
+}
+
+#[test]
+fn undo_group_control_stays_with_the_opening_plugin() {
+    use ocs_plugin_api::host::HostApi as _;
+    use ocs_plugin_api::ipc::protocol::{PluginRequest as Request, PluginResponse as Reply};
+    use ocs_plugin_api::ipc::server::handle_plugin_request;
+
+    for joining in [false, true] {
+        let mut app = OpenCADStudio::new_for_test();
+        app.tabs[0].is_start = false;
+        let line = |x| EntityType::Line(Line::from_coords(x, 0., 0., x + 1., 0., 0.));
+        let original = {
+            let mut host = HostSession::new(&mut app, 0);
+            host.push_undo("Draw");
+            host.add_entity(line(0.))
+        };
+        app.finish_pending_history(0);
+        let _ = app.tabs[0].take_document_boundary(None, false);
+        let version = app.tabs[0].scene.epochs.geometry_epoch;
+        let mut host = HostSession::new(&mut app, 0);
+        let tab_id = host.tab_id();
+        let begin = || Request::BeginUndoGroup { label: "edit".into() };
+        let join = || Request::BeginUndoGroupJoining { label: "repair".into(), tab_id, version };
+        let send = |host: &mut HostSession<'_>, caller, request| {
+            handle_plugin_request(host, caller, request, &mut |_| {}, true)
+        };
+
+        let opening = if joining { join() } else { begin() };
+        assert!(matches!(send(&mut host, "A", opening), Reply::Ok));
+        let identity = host.op_open_group_identity().unwrap();
+        let added = host.add_entity(line(2.));
+        for request in [begin(), join(), Request::EndUndoGroup] {
+            assert!(matches!(send(&mut host, "B", request), Reply::Error(_)));
+            assert_eq!(host.op_open_group_identity(), Some(identity));
+            assert!(crate::plugin::writes::op_group_owned_by("A", &host));
+        }
+        host.close_plugin_undo_groups("B");
+        assert!(host.undo_group_open());
+        assert!(matches!(send(&mut host, "A", Request::EndUndoGroup), Reply::Ok));
+        assert!(!host.undo_group_open());
+        drop(host);
+
+        // A rejected begin must not clear the original follow-up's join target.
+        app.undo_steps(1);
+        let doc = &app.tabs[0].scene.session.document;
+        assert!(doc.get_entity(added).is_none());
+        assert_eq!(doc.get_entity(original).is_none(), joining);
+
+        // A dead plugin's group still lands as one step through the host cleanup hook.
+        let mut host = HostSession::new(&mut app, 0);
+        assert!(matches!(send(&mut host, "B", begin()), Reply::Ok));
+        let before = host.undo_stack_len();
+        host.add_entity(line(4.));
+        host.close_plugin_undo_groups("B");
+        assert!(!host.undo_group_open());
+        assert_eq!(host.undo_stack_len(), before + 1);
+    }
 }
 
 /// S05c: teardown of an open undo group, through the host's own hooks.
@@ -12440,7 +12537,7 @@ fn a_pick_on_a_registered_surface_answers_the_triangle_slot() {
     let Some(EntityType::Extended(entity)) = doc.get_entity(surface) else {
         panic!("the surface is an entity");
     };
-    let document::entities::ExtendedEntityData::Arch(data) = &entity.data else {
+    let document::entities::ExtendedEntityData::Civil(data) = &entity.data else {
         panic!("the surface keeps an arch record");
     };
     let triangulation = data.tin_surface().or_else(|| data.tin_snapshot()).expect("decoded");
@@ -12876,4 +12973,174 @@ fn drawing_file_variables_of_an_unsaved_drawing() {
         host.system_variable("PRODUCT"),
         Some(HostSettingValue::Text(name)) if name == "OpenCAD Studio"
     ));
+}
+
+/// #5445: a line the user erases, told to plugins at the boundary, and a
+/// plugin group answering that `version`. `settle` lands the erase as a step
+/// before the boundary (a command that closed its step) instead of leaving
+/// it pending (a command whose step lands at the next one); `between` makes
+/// another step after the boundary. Returns the app, the erased line, the
+/// plugin's line and the undo steps.
+fn erase_then_follow_up(
+    settle: bool,
+    between: bool,
+    version_offset: u64,
+) -> (OpenCADStudio, Handle, Handle, usize) {
+    let mut app = OpenCADStudio::new_for_test();
+    app.tabs[0].is_start = false;
+    let line = |x: f64| {
+        EntityType::Line(Line::from_coords(x, 0.0, 0.0, x + 1.0, 0.0, 0.0))
+    };
+    let erased;
+    {
+        let mut host = HostSession::new(&mut app, 0);
+        host.push_undo("Draw");
+        erased = host.add_entity(line(0.0));
+    }
+    app.finish_pending_history(0);
+    app.push_undo_snapshot(0, "Erase");
+    assert!(HostSession::new(&mut app, 0).remove_entity(erased));
+    if settle {
+        app.finish_pending_history(0);
+    }
+    let _ = app.tabs[0].take_document_boundary(None, false);
+    let version = app.tabs[0].scene.epochs.geometry_epoch + version_offset;
+    let tab_id = app.tabs[0].id;
+    if between {
+        app.finish_pending_history(0);
+        let mut host = HostSession::new(&mut app, 0);
+        host.push_undo("Other");
+        host.add_entity(line(5.0));
+        drop(host);
+        app.finish_pending_history(0);
+    }
+    let added;
+    {
+        let mut host = HostSession::new(&mut app, 0);
+        host.begin_undo_group_joining("Close gap", tab_id, version);
+        added = host.add_entity(line(10.0));
+        host.end_undo_group();
+    }
+    let steps = app.tabs[0].history.undo_stack.step_labels(None).len();
+    (app, erased, added, steps)
+}
+
+#[test]
+fn a_plugin_follow_up_joins_the_erase_it_answers() {
+    for settle in [false, true] {
+        let (mut app, erased, added, steps) = erase_then_follow_up(settle, false, 0);
+        assert_eq!(steps, 2, "draw, then erase + follow-up as one step (settle {settle})");
+        app.undo_steps(1);
+        let doc = &app.tabs[0].scene.session.document;
+        assert!(doc.get_entity(erased).is_some(), "one undo brings the line back");
+        assert!(doc.get_entity(added).is_none(), "and takes the follow-up away");
+        app.redo_steps(1);
+        let doc = &app.tabs[0].scene.session.document;
+        assert!(doc.get_entity(erased).is_none(), "one redo erases it again");
+        assert!(doc.get_entity(added).is_some(), "and repeats the follow-up");
+    }
+}
+
+#[test]
+fn a_plugin_follow_up_stays_its_own_step_after_another_change() {
+    let (_, _, _, steps) = erase_then_follow_up(false, true, 0);
+    assert_eq!(steps, 4, "draw, erase, other, follow-up");
+}
+
+#[test]
+fn a_plugin_follow_up_naming_an_unknown_version_stays_its_own_step() {
+    let (_, _, _, steps) = erase_then_follow_up(true, false, 1);
+    assert_eq!(steps, 3, "draw, erase, follow-up");
+}
+
+/// `getvar` of the variables SETVAR keeps in the settings or shows its own way
+/// (#5849): a routine saves the value, changes it and puts it back.
+#[test]
+fn a_plugin_reads_the_settings_setvar_keeps() {
+    let mut app = OpenCADStudio::new_for_test();
+    app.tabs[0].is_start = false;
+    let read = |app: &mut OpenCADStudio, name: &str| {
+        HostSession::new(app, 0).read_system_variable(name)
+    };
+    for name in [
+        "MSLTSCALE", "WIPEOUTFRAME", "IMAGEFRAME", "PDFFRAME", "DWFFRAME", "DGNFRAME",
+        "XCLIPFRAME", "FRAME", "LWDISPLAY", "LWDEFAULT", "POLARANG", "SNAPMODE", "SNAPTYPE",
+        "SNAPISOPAIR", "DIMCLRD", "DIMCLRE", "DIMCLRT", "UCSICON", "COMMANDLINEFADETIME",
+        "CROSSINGAREACOLOR", "WINDOWAREACOLOR", "DYNDIGRIP", "DYNDIVIS", "FACETRES",
+        "GRIPCOLOR", "GRIPHOT", "GRIPHOVER", "INSUNITSDEFSOURCE", "INSUNITSDEFTARGET",
+        "LOGFILEMODE", "MBUTTONPAN", "NAVVCUBEOPACITY", "PICKAUTO", "PICKDRAG", "PROJMODE",
+        "SAVETIME", "SELECTIONAREA", "SELECTIONAREAOPACITY", "SELECTIONEFFECT",
+        "SELECTIONEFFECTCOLOR", "SELECTIONPREVIEW", "STATUSBAR", "TEXTFILL", "ZOOMFACTOR",
+        "ZOOMWHEEL", "GRIDMODE", "FILEDIA", "MEASUREMENT",
+    ] {
+        let value = read(&mut app, name);
+        assert!(matches!(value, Some(HostSettingValue::Number(_))), "{name}: {value:?}");
+    }
+    for name in ["GRIDUNIT", "SNAPUNIT", "LOGFILEPATH"] {
+        let value = read(&mut app, name);
+        assert!(matches!(value, Some(HostSettingValue::Text(_))), "{name}: {value:?}");
+    }
+    assert_eq!(read(&mut app, "NOSUCHVARIABLE"), None);
+    assert!(app.pending.pending_setvar.is_none(), "reading asks nothing");
+
+    for (name, set, back) in [
+        ("MSLTSCALE", 0.0, "0"),
+        ("LWDISPLAY", 1.0, "1"),
+        ("LWDEFAULT", 50.0, "50"),
+        ("UCSICON", 1.0, "1"),
+        ("UCSICON", 2.0, "2"),
+        ("SNAPMODE", 1.0, "1"),
+        ("SNAPTYPE", 1.0, "1"),
+        ("SNAPISOPAIR", 2.0, "2"),
+        ("POLARANG", 30.0, "30"),
+        ("FACETRES", 2.5, "2.5"),
+        ("SAVETIME", 7.0, "7"),
+        ("DIMCLRD", 3.0, "3"),
+        ("IMAGEFRAME", 0.0, "0"),
+    ] {
+        let _ = app.dispatch_command(&format!("SETVAR {name} {back}"));
+        assert_eq!(read(&mut app, name), Some(HostSettingValue::Number(set)), "{name}");
+    }
+    let _ = app.dispatch_command("SETVAR SNAPUNIT 5,2.5");
+    assert_eq!(read(&mut app, "SNAPUNIT"), Some(HostSettingValue::Text("5,2.5".into())));
+    // FRAME reads 3 while the kinds differ, and takes it back.
+    assert_eq!(read(&mut app, "FRAME"), Some(HostSettingValue::Number(3.0)));
+    let _ = app.dispatch_command("SETVAR FRAME 3");
+    assert!(app.pending.pending_setvar.is_none());
+}
+
+/// The records `entmake` makes through the host (#5848), and an entity for
+/// model space while a layout is current (#5851).
+#[test]
+fn a_plugin_makes_ucs_and_appid_records_and_draws_in_model_space_from_a_layout() {
+    use ocs_plugin_api::host::TableOperation as Op;
+    let mut app = OpenCADStudio::new_for_test();
+    app.tabs[0].is_start = false;
+    let mut host = HostSession::new(&mut app, 0);
+    let ucs = |name: &str, y_axis: [f64; 3]| Op::UcsCreate {
+        name: name.into(),
+        origin: [1.0, 2.0, 3.0],
+        x_axis: [0.0, 2.0, 0.0],
+        y_axis,
+    };
+    let handle = host.table_operation(ucs("Site", [-3.0, 1.0, 0.0])).unwrap();
+    let stored = host.document().ucss.get("Site").unwrap();
+    assert_eq!(stored.handle, handle);
+    assert_eq!((stored.x_axis.y, stored.y_axis.x), (1.0, -1.0));
+    assert!(host.table_operation(ucs("SITE", [-1.0, 0.0, 0.0])).is_err(), "taken");
+    assert!(host.table_operation(ucs("Flat", [0.0, 1.0, 0.0])).is_err(), "one line");
+    let register = Op::AppIdCreate { name: "SPM_TEST".into() };
+    let handle = host.table_operation(register.clone()).unwrap();
+    assert_eq!(host.document().app_ids.get("SPM_TEST").unwrap().handle, handle);
+    assert!(host.table_operation(register).is_err());
+
+    host.table_operation(Op::LayoutSetCurrent { name: "Layout1".into() }).unwrap();
+    let on_sheet = host.add_entity(EntityType::Line(Line::new()));
+    let entity = EntityType::Line(Line::new());
+    let in_model =
+        host.table_operation(Op::BlockEntityAdd { block: "*Model_Space".into(), entity }).unwrap();
+    let owner = |handle| host.document().get_entity(handle).unwrap().common().owner_handle;
+    let model = host.document().header.model_space_block_handle;
+    assert_eq!(owner(in_model), model);
+    assert_ne!(owner(on_sheet), model);
 }

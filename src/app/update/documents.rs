@@ -133,6 +133,15 @@ impl OpenCADStudio {
                 }
             }
             FileOpenMsg::OpenPathPicked(Some((path, size_bytes))) => {
+                // A file of another type is no damaged drawing: say so, and
+                // leave the current one open. An automation client gets the
+                // reader's own refusal below.
+                if !crate::io::opens_as_drawing(&path)
+                    && !crate::app::control::controlled_open_pending(self)
+                {
+                    self.refuse_open_type(&path);
+                    return self.drain_pending_open();
+                }
                 // SDI 1: one drawing at a time, so the current one closes first.
                 let i = self.active_tab;
                 let sdi_close = if self.sdi && !self.tabs[i].is_start {
@@ -374,6 +383,13 @@ impl OpenCADStudio {
                 self.finish_landxml_import(tab_id, generation, &path, result);
                 Task::none()
             }
+            FileImportMsg::LandXmlPicked(tab_id, generation, picked) => {
+                if let Some((name, xml)) = picked {
+                    let result = crate::app::commands::display::landxml_data(&xml);
+                    self.finish_landxml_import(tab_id, generation, &name, result);
+                }
+                Task::none()
+            }
             FileImportMsg::PictureImportFinished(
                 tab_id,
                 generation,
@@ -502,15 +518,13 @@ impl OpenCADStudio {
                 if matches!(
                     ext.as_str(),
                     "png" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff" | "webp" | "gif" | "jp2"
-                ) {
+                ) || (cfg!(not(target_arch = "wasm32")) && ext == "ecw") {
                     return self.read_image_for_attach(path);
                 }
                 if !matches!(ext.as_str(), "dwg" | "dxf" | "bak" | "sv$")
                     && ocs_save::external_format(&ext).is_none()
                 {
-                    self.command_line.push_error(
-                        crate::tf!("Unsupported file type: {}", path.display()).as_ref(),
-                    );
+                    self.refuse_open_type(&path);
                     return Task::none();
                 }
                 // A load or recovery report owns the open slot; queue another
@@ -600,7 +614,13 @@ impl OpenCADStudio {
                 // If the user cancelled, the overlay was already cleared and
                 // we suppress the noise.
                 let opening = self.file_jobs.opening.take();
-                if let Some(opening) = opening.filter(|_| e.message != "Cancelled") {
+                let other_type = opening
+                    .as_ref()
+                    .and_then(|opening| opening.source_path.clone())
+                    .filter(|path| !crate::io::opens_as_drawing(path));
+                if let Some(path) = other_type {
+                    self.refuse_open_type(&path);
+                } else if let Some(opening) = opening.filter(|_| e.message != "Cancelled") {
                     self.command_line
                         .push_error(crate::tf!("Open failed: {e}").as_ref());
                     let total_ms = opening.started.elapsed().as_millis() as u32;
@@ -702,6 +722,19 @@ impl OpenCADStudio {
                 self.save_dialog.save_dialog_for_unsaved = false;
                 self.open_save_dialog_window(i)
             }
+            SaveMsg::DialogIfccadCbor(binary) => {
+                use document::ifccad::IfccadEncoding;
+                self.save_dialog.ifccad_storage.encoding = if binary {
+                    IfccadEncoding::Cbor
+                } else {
+                    IfccadEncoding::Json
+                };
+                Task::none()
+            }
+            SaveMsg::DialogIfccadCompression(enabled) => {
+                self.save_dialog.ifccad_storage.compressed = enabled;
+                Task::none()
+            }
             SaveMsg::DialogFormatChanged(fmt) => {
                 let (ext, _) = crate::io::parse_save_format(&fmt);
                 let stem = std::path::Path::new(&self.save_dialog.save_dialog_filename)
@@ -710,13 +743,31 @@ impl OpenCADStudio {
                     .unwrap_or_else(|| "drawing".to_string());
                 self.save_dialog.save_dialog_filename = format!("{stem}.{ext}");
                 self.save_dialog.save_dialog_format = fmt;
+                self.refresh_save_preview(self.active_tab)
+            }
+            SaveMsg::DialogPreviewReady(request, result) => {
+                self.finish_save_preview(request, result)
+            }
+            SaveMsg::DialogToggleWarnings => {
+                self.save_dialog.preview.expanded = !self.save_dialog.preview.expanded;
                 Task::none()
             }
             SaveMsg::DialogFilenameChanged(name) => {
                 self.save_dialog.save_dialog_filename = name;
                 Task::none()
             }
-            SaveMsg::DialogConfirm => self.on_save_dialog_confirm(),
+            SaveMsg::DialogConfirm => {
+                let i = self.active_tab;
+                let preview = &self.save_dialog.preview;
+                if preview.owner != Some(self.preview_owner(i)) {
+                    return self.refresh_save_preview(i);
+                }
+                if preview.pending || preview.error.is_some() {
+                    return Task::none();
+                }
+                self.save_dialog.preview.confirmed = true;
+                self.on_save_dialog_confirm()
+            }
             SaveMsg::DialogCancel => self.close_save_dialog_window(),
             #[cfg(not(target_arch = "wasm32"))]
             SaveMsg::DialogPathPicked(picked) => self.on_save_dialog_path_picked(picked),
@@ -1777,12 +1828,47 @@ impl OpenCADStudio {
 
 impl OpenCADStudio {
     pub(super) fn update_xref(&mut self, msg: XrefMsg) -> Task<Message> {
+        let selected = self.xref_ui.xref_manager.selected.len();
+        let filtering = matches!(msg, XrefMsg::FilterChanged(_));
         let Some(msg) = self.xref_ui.edit(msg) else {
-            return Task::none();
+            let scroll = if filtering {
+                iced::widget::operation::scroll_to(
+                    crate::ui::window::xref_manager::list_id(),
+                    iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: 0.0 },
+                )
+            } else {
+                Task::none()
+            };
+            // Folding or filtering can hide a selected row.
+            if self.xref_ui.xref_manager.selected.len() < selected {
+                self.highlight_selected_references();
+                return Task::batch([scroll, self.select_ifc_reference_details()]);
+            }
+            return scroll;
         };
         match msg {
             XrefMsg::ManagerRefresh => {
                 self.refresh_xref_manager();
+                Task::none()
+            }
+            XrefMsg::DetailCopy(value) => iced::clipboard::write(value).discard(),
+            XrefMsg::DetailOpenLocation(location) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    // Use the scanner's resolved path even for the Saved Path cell.
+                    // A stored relative path may be relative to a nested owner.
+                    let result = std::path::absolute(location)
+                        .and_then(|path| std::fs::metadata(&path).map(|_| path))
+                        .map_err(|error| error.to_string())
+                        .and_then(|path| crate::sys::reveal_in_file_manager(&path));
+                    if let Err(error) = result {
+                        self.command_line.push_error(
+                            crate::tf!("Could not open file location: {error}").as_ref(),
+                        );
+                    }
+                }
+                #[cfg(target_arch = "wasm32")]
+                let _ = location;
                 Task::none()
             }
             XrefMsg::ManagerSelect(id) => {
@@ -2056,20 +2142,26 @@ impl OpenCADStudio {
             && matches!(self.pending.pending_close, Some(crate::app::PendingClose::Quit))
     }
 
-    /// The list's lines: every open drawing, block tests and the start page left out.
+    /// The list's lines: only drawings with unsaved changes (plus any drawing
+    /// actively saving or saved during this quit flow).
     pub(in crate::app) fn quit_list_lines(&self) -> Vec<crate::ui::window::close_drawings::Line> {
         use crate::ui::window::close_drawings::{Line, State};
         let list = &self.pending.quit_list;
         self.tabs
             .iter()
-            .filter(|tab| !tab.is_start && tab.block_test.is_none())
-            .map(|tab| {
-                let save = !list.unticked.contains(&tab.id);
+            .filter_map(|tab| {
+                if tab.is_start || tab.block_test.is_some() {
+                    return None;
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 let saving = self.file_jobs.active_save_jobs.contains_key(&tab.id)
                     && !self.autosave_is_running(tab.id);
                 #[cfg(target_arch = "wasm32")]
                 let saving = false;
+                if !tab.dirty && !saving && !list.saved.contains(&tab.id) {
+                    return None;
+                }
+                let save = !list.unticked.contains(&tab.id);
                 let state = if saving {
                     State::Saving
                 } else if !tab.dirty {
@@ -2079,7 +2171,7 @@ impl OpenCADStudio {
                 } else {
                     State::Unsaved { save }
                 };
-                Line {
+                Some(Line {
                     id: tab.id,
                     name: tab.tab_display_name(),
                     folder: tab
@@ -2089,7 +2181,7 @@ impl OpenCADStudio {
                         .map(|p| p.display().to_string())
                         .unwrap_or_default(),
                     state,
-                }
+                })
             })
             .collect()
     }

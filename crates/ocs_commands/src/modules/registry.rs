@@ -1,14 +1,6 @@
-// The ribbon modules the host keeps in code: Layout, whose tools are the
-// side toolbar. The tabs that come with OCS are in the shipped customization
-// file (`assets/cui/main.cui`); external add-ons are appended on top of this
-// list at runtime by `plugin::registry`.
-use crate::modules::CadModule;
-
-/// The ribbon modules the host keeps in code (Layout). Called at startup by
-/// `Ribbon::new()`; the core tabs come from `main.cui`.
-pub fn all_modules() -> Vec<Box<dyn CadModule>> {
-    vec![Box::new(super::layout::LayoutModule)]
-}
+// The tables the program reads about its commands and system variables. The
+// ribbon tabs that come with OCS are in the shipped customization file
+// (`assets/cui/main.cui`).
 
 /// Dedicated `VAR` badge SVG for system variables and `SETVAR`.
 pub static SYSVAR_ICON: &[u8] = include_bytes!("../../../../assets/icons/sysvar.svg");

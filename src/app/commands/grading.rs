@@ -450,8 +450,8 @@ impl OpenCADStudio {
 
     /// The criteria picked in the tools is kept in the drawing (measured:
     /// written at once, the drawing is modified, and shown again when it
-    /// is opened). A drawing without the tools' settings keeps it in the
-    /// session only.
+    /// is opened). A drawing without the tools' settings gets them, as the
+    /// application makes them when the tools are first opened.
     fn grading_keep_criteria(&mut self) {
         let Some(record) = self.grading_doc().current().and_then(|c| c.record) else { return };
         let i = self.active_tab;
@@ -867,6 +867,9 @@ impl OpenCADStudio {
     /// A grading or an infill came or went: the open Volume Tools note it
     /// (measured: a "Grading Group modified" history row).
     fn grading_modified(&mut self) {
+        if let Some(notice) = grading::take_notice() {
+            self.command_line.push_info(&crate::t!(notice.as_str()));
+        }
         if self.dialogs.grading_dialogs.volume.open {
             self.grading_history(crate::t!("Grading Group modified").into_owned());
         }
@@ -1174,6 +1177,7 @@ impl OpenCADStudio {
             spec,
             grades: [0, 1, 2].map(|k| flags.get(k).copied().unwrap_or(false)),
             styles,
+            anchor: None,
         };
         if self.dialogs.grading_dialogs.transition {
             return self.grading_transition_values(link, kind, [sx, sy], [value, cut, fill, slope], &criteria);
@@ -1888,6 +1892,8 @@ impl OpenCADStudio {
                     _ => ElevationMsg::Unselect,
                 };
                 self.on_elevation_editor(m);
+                // QUICKPROFILE opened a section: its point clouds, if ticked.
+                return self.quick_profile_cut_pending(self.active_tab);
             }
             // `CRITERIA=<name>`: the criteria list's choice.
             _ if id.starts_with("CRITERIA=") => return self.on_grading_dialog(G::PickCriteria(id["CRITERIA=".len()..].into())),
@@ -2208,6 +2214,8 @@ impl OpenCADStudio {
             G::Elevation(m) => {
                 self.on_elevation_editor(m);
                 self.elevation_marks();
+                // QUICKPROFILE opened a section: its point clouds, if ticked.
+                return self.quick_profile_cut_pending(self.active_tab);
             }
             G::EditorTab(grading_editor) => self.show_grading_editor(if grading_editor { PanelId::GradingEditor } else { PanelId::GradingElevationEditor }),
             G::PickSite => self.grading_pick_start("site"),
@@ -3102,8 +3110,13 @@ impl OpenCADStudio {
     /// Floats grading pallet `id` at `rect` (x, y, w, h) when no other
     /// floating pallet shown is under it; else below them while the
     /// workspace has room, else exactly over the first it meets: no part of
-    /// one is left peeking out behind another.
+    /// one is left peeking out behind another. It stays over the drawing:
+    /// right of the pallets docked on the left and left of those on the
+    /// right, whatever place it was last left at (a place kept from a
+    /// session whose left column was narrower would cover the column).
     fn grading_float(&mut self, id: PanelId, (x, mut y, mut w, mut h): (f32, f32, f32, f32)) {
+        let right = self.dock_workspace_size().0 - crate::ui::dock::DOCK_STRIP_W - self.dock_column_width(crate::app::config::DockSide::Right) - 12.0;
+        let x = x.min(right - w).max(self.grading_float_left());
         let others: Vec<crate::ui::dock::FloatPanel> = self.dock_ui.dock.floating.iter().filter(|f| f.id != id && self.dock_panel_visible(f.id)).copied().collect();
         let meets = |x: f32, y: f32, w: f32, h: f32| others.iter().find(|f| f.x < x + w && x < f.x + f.w && f.y < y + h && y < f.y + f.h).copied();
         let mut x = x;
@@ -3149,7 +3162,16 @@ impl OpenCADStudio {
             Some(r) if self.grading_editors_both() => {
                 self.dock_ui.dock.float(crate::ui::dock::FloatPanel::new(id, r.0, r.1, r.2, r.3));
             }
-            Some(r) => self.grading_float(id, r),
+            Some(r) => {
+                let first = !self.dock_ui.dock.is_placed(id);
+                self.grading_float(id, r);
+                // The first opening takes the drawing's height down to the
+                // command line, so the rows of a usual line show whole.
+                if let (true, Some(f)) = (first, self.dock_ui.dock.float_rect(id)) {
+                    let h = (self.dock_workspace_size().1 - self.command_line_band() - 16.0 - f.y).max(f.h);
+                    self.dock_ui.dock.float(crate::ui::dock::FloatPanel::new(id, f.x, f.y, f.w, h));
+                }
+            }
             None => {
                 if let Some(f) = self.dock_ui.dock.float_rect(id) {
                     self.grading_float(id, (f.x, f.y, f.w, f.h));
@@ -3411,6 +3433,11 @@ impl OpenCADStudio {
             Err(e) => {
                 self.discard_last_undo_entry(i);
                 self.command_line.push_error(&e);
+                // A graded site's line is refused before anything changes;
+                // the editor says why its rows stay as they were.
+                if e.contains("the site is graded") {
+                    self.elevation_notice("This feature line's site is graded: changing it would rebuild its gradings, which is not supported yet. The change was not made.");
+                }
             }
         }
     }

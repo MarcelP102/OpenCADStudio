@@ -321,11 +321,17 @@ fn generated_tool_name(plugin_id: &str, command_id: &str) -> String {
 /// `layout_create` gained `viewport`; `save_verified` became a batch step; `layout` reaches `blocks`;
 /// `response_detail: summary` counts a single operation's changes (#5332, #5335).
 /// The read ops gained `cui`: the loaded customization files.
+/// `page_setup_set` gained `transparency`.
+/// `tx_begin`/`tx_commit`/`tx_rollback` and `checkpoint_save`/`checkpoint_restore`/`checkpoint_discard`
+/// joined execute; `checkpoint_list` joined read. `batch` gained `atomic` (one held undo
+/// transaction, rolled back on failure), batch-level `require`/`expect` assertions and per-step `expect`.
+/// `panel_action` presses a list row and, with `toggle` or `button`, the triangle or button of one;
+/// `submit` presses Enter in a text field.
 #[cfg(test)]
-pub(crate) const TOOL_SCHEMA_DIGEST: &str = "d5b759af682b0590efa77d382efc78a4bd458b1fb50252eb63ce05fc9ec0f39a";
+pub(crate) const TOOL_SCHEMA_DIGEST: &str = "5624cd300d26e15e3914923537b0ef2bad171fe0c7291c7ee9c11d669ddb173c";
 
 
-pub const INSTRUCTIONS: &str = "Prefer intent tools: ocs_inspect, ocs_query, ocs_run, ocs_new/open/save, ocs_render. Inspect and drive plugin panel surfaces with ocs_panels and ocs_panel_action. Use ocs_read/ocs_execute for advanced work and explicit envelopes. ocs_session_id is optional with one session. Intent calls need no request_id, but reuse one to retry a mutation; after an uncertain outcome query the operation, and never replay a mutation with a new id. Read capabilities and record_schema before unfamiliar ops; use entity_schema for creation, validate for preflight. Preserve document_id and revision from state. running/waiting_input are not completion: follow state.command.accepts, options, input_example. Let the geometry kernel do the math. Before delivery audit the target format/version, then save_verified or ocs_save_verified to an absolute path. Announce the bridge build on connection and change. For batches use response_detail: summary; bindings reuse earlier results. Read guides via cad://guides/{name} or ocs_read op: guide, parameters.name: workflow, architecture, capture, plugin-panels, batch-bindings. Read architecture before floorplan vectorization; capture before visual verification.";
+pub const INSTRUCTIONS: &str = "Prefer intent tools: ocs_inspect, ocs_query, ocs_run, ocs_new/open/save, ocs_render. Plugin panels: ocs_panels, ocs_panel_action. ocs_read/ocs_execute: advanced work, explicit envelopes. ocs_session_id is optional with one session. Intent calls need no request_id; reuse one, query uncertain outcomes, never replay a mutation with a new id. Read capabilities/record_schema before unfamiliar ops; entity_schema for creation, validate to preflight. Preserve document_id and revision from state. running/waiting_input are not completion: follow state.command.accepts, options, input_example. Let the geometry kernel do the math. Before delivery, audit target format/version, then save_verified/ocs_save_verified to an absolute path. Announce bridge build on connect/change. Batches: response_detail summary; bindings reuse results; atomic:true + require/expect is all-or-nothing (one undo step or rollback); tx_begin/tx_commit/tx_rollback and checkpoint_* give held transactions/checkpoints. Guides: cad://guides/{name} or ocs_read op guide (workflow, architecture, capture, plugin-panels, batch-bindings). Architecture guide before floorplan work; capture guide before screenshots.";
 
 
 pub(crate) const READ_OPS: &[&str] = &[
@@ -356,6 +362,7 @@ pub(crate) const READ_OPS: &[&str] = &[
     "snap",
     "grips",
     "history",
+    "checkpoint_list",
     "commands",
     "events",
     "operation",
@@ -391,6 +398,12 @@ pub(crate) const EXECUTE_OPS: &[&str] = &[
     "cancel",
     "undo",
     "redo",
+    "tx_begin",
+    "tx_commit",
+    "tx_rollback",
+    "checkpoint_save",
+    "checkpoint_restore",
+    "checkpoint_discard",
     "select",
     "property",
     "grip_drag",
@@ -766,9 +779,11 @@ mod tests {
         // accounts for the execute ops (including records_create, script_run,
         // command) and batch read-step schema without duplicating $defs.
         // The declared-command run `plugin_command` (api v47, S07) joined the
-        // execute facade, so the budget follows it.
+        // execute facade, so the budget follows it. The held-transaction and
+        // checkpoint ops plus the atomic-batch assertion params joined it
+        // next, so the budget follows them too.
         assert!(
-            json_str.len() < 58_000,
+            json_str.len() < 65_000,
             "schema size is {} bytes",
             json_str.len()
         );

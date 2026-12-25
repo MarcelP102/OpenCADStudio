@@ -21,6 +21,8 @@ pub enum Filter {
     Curves,
     /// Surfaces.
     Surfaces,
+    /// Splines and surfaces (CVREBUILD).
+    SplinesOrSurfaces,
     /// Surfaces, solids and regions.
     Bodies,
     /// Civil 3D COGO points.
@@ -31,6 +33,8 @@ pub enum Filter {
     Alignments,
     /// Civil 3D assemblies.
     Assemblies,
+    /// Civil 3D corridors; a step of them may be passed with none selected.
+    OptionalCorridors,
     /// Civil 3D sample line groups.
     SampleLineGroups,
     /// Civil 3D TIN surfaces; a step of them may be passed with none selected.
@@ -96,6 +100,7 @@ impl Filter {
                 )
             },
             Filter::Surfaces => |e| matches!(e, EntityType::Surface(_)),
+            Filter::SplinesOrSurfaces => |e| matches!(e, EntityType::Spline(_) | EntityType::Surface(_)),
             Filter::Bodies => |e| {
                 matches!(e, EntityType::Surface(_) | EntityType::Solid3D(_) | EntityType::Region(_))
             },
@@ -104,6 +109,7 @@ impl Filter {
             Filter::Alignments | Filter::OptionalAlignments => |e| civil_class(e) == Some("AECC_ALIGNMENT"),
             Filter::BaseStrings => |e| matches!(e, EntityType::Polyline3D(_)) || matches!(civil_class(e), Some("AECC_FEATURE_LINE" | "AECC_SVFIGURE")),
             Filter::Assemblies => |e| civil_class(e) == Some("AECC_ASSEMBLY"),
+            Filter::OptionalCorridors => |e| civil_class(e) == Some("AECC_CORRIDOR"),
             Filter::SampleLineGroups => |e| civil_class(e) == Some("AECC_SAMPLE_LINE_GROUP"),
             Filter::TinSurfaces => |e| civil_class(e) == Some("AECC_TIN_SURFACE"),
             Filter::FeatureLines => |e| civil_class(e) == Some("AECC_FEATURE_LINE"),
@@ -136,7 +142,7 @@ impl Filter {
             // chorded when the surface is built.
             Filter::OptionalPaths => |e| match e {
                 EntityType::Line(_) | EntityType::LwPolyline(_) | EntityType::Polyline2D(_) | EntityType::Polyline3D(_) => true,
-                EntityType::Extended(x) => matches!(&x.data, document::entities::ExtendedEntityData::Arch(a) if a.dxf_name == "AECC_FEATURE_LINE"),
+                EntityType::Extended(x) => matches!(&x.data, document::entities::ExtendedEntityData::Civil(a) if a.dxf_name == "AECC_FEATURE_LINE"),
                 _ => false,
             },
         }
@@ -294,22 +300,46 @@ impl SurfaceCommand {
         };
         if let Some(Step::Objects { filter, slot, .. }) = command.steps.first().copied() {
             let keeps = filter.keeps();
-            let kept: Vec<Handle> = preselection
+            let (kept, preselection_kinds): (Vec<Handle>, Vec<bool>) = preselection
                 .into_iter()
                 .filter(|(_, e)| keeps(e))
-                .map(|(h, _)| h)
-                .collect();
+                .map(|(h, e)| (h, matches!(e, EntityType::Spline(_))))
+                .unzip();
             if !kept.is_empty() {
                 command.request.objects[slot] = kept;
                 command.at = 1;
+                command.fit_steps_to_objects(&preselection_kinds);
             }
         }
         command
     }
 
+    /// CVREBUILD of splines alone asks a curve's count and degree instead of
+    /// a surface's; `kinds` says which of the gathered objects are splines.
+    fn fit_steps_to_objects(&mut self, kinds: &[bool]) {
+        if self.request.command != "CVREBUILD" {
+            return;
+        }
+        let splines = !kinds.is_empty() && kinds.iter().all(|spline| *spline);
+        let Some(mut steps) = super::steps("CVREBUILD") else {
+            return;
+        };
+        if splines {
+            steps.truncate(1);
+            steps.extend(super::curve_rebuild_steps());
+        }
+        self.steps = steps;
+    }
+
     /// A value set before the first step (a mode the command was started with).
     pub fn with_value(mut self, key: &'static str, value: f64) -> Self {
         self.request.values.insert(key, value);
+        self
+    }
+
+    /// Objects given to `slot` before the first step.
+    pub fn with_objects(mut self, slot: usize, objects: Vec<Handle>) -> Self {
+        self.request.objects[slot] = objects;
         self
     }
 
@@ -416,7 +446,10 @@ impl CadCommand for SurfaceCommand {
                 let current = self.current(key, default);
                 let shown = if key == "crease" && current < 0.0 {
                     crate::t!("Always").into_owned()
-                } else if matches!(key, "start" | "angle" | "level" | "crease") {
+                } else if matches!(
+                    key,
+                    "start" | "angle" | "level" | "crease" | "u_count" | "v_count" | "u_degree" | "v_degree" | "cv_count" | "degree"
+                ) {
                     // Counts and angles, not lengths.
                     format!("{current}")
                 } else {
@@ -538,7 +571,7 @@ impl CadCommand for SurfaceCommand {
             // Enter with nothing selected ends the command.
             Some(Step::Objects { slot, filter, .. })
                 if self.request.objects[slot].is_empty()
-                    && !matches!(filter, Filter::TinSurfaces | Filter::CogoPoints | Filter::SurfacePoints | Filter::OptionalPaths | Filter::Gradings | Filter::OptionalAlignments) =>
+                    && !matches!(filter, Filter::TinSurfaces | Filter::CogoPoints | Filter::SurfacePoints | Filter::OptionalPaths | Filter::Gradings | Filter::OptionalAlignments | Filter::OptionalCorridors) =>
             {
                 CmdResult::Done
             }
@@ -646,16 +679,56 @@ impl crate::command::SelectionEntities for SurfaceCommand {
     fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
         if let Some(Step::Objects { filter, slot, .. }) = self.step() {
             let keeps = filter.keeps();
-            self.request.objects[slot] = entities
+            let (kept, kinds): (Vec<Handle>, Vec<bool>) = entities
                 .into_iter()
                 .filter(|e| keeps(&e.entity))
-                .map(|e| e.handle)
-                .collect();
+                .map(|e| (e.handle, matches!(e.entity, EntityType::Spline(_))))
+                .unzip();
+            self.request.objects[slot] = kept;
+            self.fit_steps_to_objects(&kinds);
         }
     }
 }
 
+/// Why a pick step asking `prompt` cannot use `entity`: what the command would
+/// only say after its last prompt.
+fn pick_refusal(prompt: &str, entity: &EntityType) -> Option<String> {
+    use crate::modules::draw::inquiry::divide::points_along;
+    let body = || matches!(entity, EntityType::Surface(_) | EntityType::Solid3D(_) | EntityType::Region(_) | EntityType::Body(_));
+    let curve = || points_along(entity, 1).is_some();
+    let open = || points_along(entity, 1).is_some_and(|(_, closed)| !closed);
+    let (fits, reason) = match prompt {
+        "Select first surface edge to blend:" | "Select second surface edge to blend:" | "Select surface edges to extend:" => {
+            (body(), crate::t!("Select a 3D solid or surface edge."))
+        }
+        "Select first surface to fillet:"
+        | "Select second surface to fillet:"
+        | "Select surface to un-trim:"
+        | "Select point on surface:"
+        | "Select point on a NURBS surface:"
+        | "Select face:"
+        | "Select a surface or solid face to project onto:" => (body(), crate::t!("Select a surface or a 3D solid.")),
+        "Select object to revolve:" | "Select first defining curve:" | "Select second defining curve:" | "Select object for path curve:" => {
+            (curve(), crate::t!("The object is not a curve that can define a mesh."))
+        }
+        "Select object that defines the axis of revolution:" => (open(), crate::t!("The axis must be a line or an open polyline.")),
+        "Select object for direction vector:" => (open(), crate::t!("The direction vector must be a line or an open polyline.")),
+        "Select object 1 for surface edge:"
+        | "Select object 2 for surface edge:"
+        | "Select object 3 for surface edge:"
+        | "Select object 4 for surface edge:" => (open(), crate::t!("Each edge must be an open curve.")),
+        _ => return None,
+    };
+    (!fits).then(|| reason.into_owned())
+}
+
 impl crate::command::EntityPickOptions for SurfaceCommand {
+    fn entity_pick_refusal(&self, document: &document::Document, handle: Handle) -> Option<String> {
+        let Some(Step::Picks { prompt, .. }) = self.step() else {
+            return None;
+        };
+        pick_refusal(prompt, document.get_entity(handle)?)
+    }
     fn entity_pick_includes_fills(&self) -> bool {
         true
     }

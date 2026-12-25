@@ -1279,7 +1279,6 @@ impl MeasureGeomCommand {
         let reach = scene
             .model_space_extents()
             .map(|(lo, hi)| {
-                let (lo, hi) = (lo.as_dvec3(), hi.as_dvec3());
                 (hi - lo).length() + (cursor - (lo + hi) * 0.5).length()
             })
             .unwrap_or(0.0)

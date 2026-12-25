@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use document::entities::{
     Circle, Ellipse, Insert, Line, LwPolyline, LwVertex, MLine, Polyline2D, Polyline3D,
-    PolylineFlags, Vertex2D,
+    PolylineFlags, Ray, Vertex2D, XLine,
 };
 use document::tables::linetype::LineTypeElement;
 use document::tables::{BlockRecord, Layer, LineType};
@@ -269,21 +269,71 @@ fn a_heavy_polyline_without_plinegen_is_solid_when_its_vertices_crowd_the_patter
     }
 }
 
-#[test]
-fn a_three_d_polyline_stays_solid() {
+/// A dashed 3D polyline climbing 100 per segment, drawn with LINETYPE3DPLINE
+/// `on` and its linetype generation `continuous`.
+fn three_d_polyline_wires(on: bool, continuous: bool) -> Vec<WireModel> {
     let mut document = dashed_document();
     let mut polyline = Polyline3D::from_points(vec![
         Vector3::ZERO,
-        Vector3::new(100.0, 0.0, 0.0),
-        Vector3::new(100.0, 100.0, 0.0),
+        Vector3::new(100.0, 0.0, 100.0),
+        Vector3::new(100.0, 100.0, 200.0),
     ]);
     polyline.common.linetype = "D".to_string();
+    polyline.flags.linetype_continuous = continuous;
     let entity = EntityType::Polyline3D(polyline);
     let handle: Handle = document.add_entity(entity.clone()).unwrap();
     let entity = document.get_entity(handle).unwrap().clone();
-    assert!(tessellated(&document, entity)
+    let options = crate::scene::cache::block_cache::DisplayOptions {
+        linetype_3d_pline: on,
+        ..Default::default()
+    };
+    crate::scene::tessellate_entity(
+        &document,
+        &HashSet::default(),
+        None,
+        [0.0, 0.0, 0.0, 1.0],
+        1.0,
+        None,
+        &entity,
+        None,
+        None,
+        None,
+        None,
+        &HashSet::default(),
+        options,
+    )
+}
+
+#[test]
+fn a_three_d_polyline_stays_solid_with_linetype3dpline_off() {
+    assert!(three_d_polyline_wires(false, false)
         .iter()
         .all(|wire| wire.pattern_length() == 0.0));
+}
+
+#[test]
+fn a_three_d_polyline_draws_its_linetype_along_its_true_length() {
+    // Without linetype generation each segment is a run of its own, as long
+    // as the segment in 3D.
+    let wires = three_d_polyline_wires(true, false);
+    let wire = wires.iter().find(|wire| wire.pattern_length() > 0.0).expect("a dashed wire");
+    assert_eq!(wire.pattern_length(), 40.0);
+    let dashes = wire_distances(wire);
+    let segment = 2.0_f32.sqrt() * 100.0;
+    let finite = |i: usize| wire.points[i][0].is_finite();
+    assert!(wire.points.iter().any(|p| !p[0].is_finite()), "the runs break at the vertex");
+    for index in 0..wire.points.len() - 1 {
+        if finite(index) && finite(index + 1) {
+            assert!((dashes.run_totals[index] - segment).abs() < 1e-3);
+        }
+    }
+
+    // With it the pattern runs on through the vertex.
+    let wires = three_d_polyline_wires(true, true);
+    let wire = wires.iter().find(|wire| wire.pattern_length() > 0.0).expect("a dashed wire");
+    assert!(wire.points.iter().all(|p| p[0].is_finite()));
+    let dashes = wire_distances(wire);
+    assert!((dashes.dists.last().unwrap() - 2.0 * segment).abs() < 1e-3);
 }
 
 #[test]
@@ -293,6 +343,39 @@ fn a_run_total_survives_its_two_sixteen_bit_slots() {
         // `dash_run_total` in dash_layout.wgsl, from the sign-extended attribute.
         let bits = ((low as i32 as u32) & 0xffff) | ((high as i32 as u32) << 16);
         assert_eq!(f32::from_bits(bits), total);
+    }
+}
+
+/// A construction line's dashes start at its base point, wherever that is, and
+/// keep their length: 20 lit, 20 dark.
+#[test]
+fn a_construction_line_is_dashed_from_its_base_point() {
+    let base = Vector3::new(412_345.678, 523_456.789, 0.0);
+    let along = Vector3::new(3.0, 4.0, 0.0);
+    for (entity, backwards) in [
+        (EntityType::Ray(Ray::new(base, along)), false),
+        (EntityType::XLine(XLine::new(base, along)), true),
+    ] {
+        let wire = dashed_wire(entity);
+        let DashClosure::Polyline { start } = wire.dash_closure else {
+            panic!("{:?}", wire.dash_closure);
+        };
+        let start = start as usize;
+        assert_eq!(start > 0, backwards);
+        let low = wire.points_low.get(start).unwrap_or([0.0; 3]);
+        let at = f64::from(wire.points[start][0]) + f64::from(low[0]);
+        assert!((at - base.x).abs() < 1e-6, "{at}");
+        let dashes = wire_distances(&wire);
+        assert_eq!(dashes.dists[start], 0.0);
+        // The next point is 1 on, the one before it 1 back.
+        assert!((dashes.dists[start + 1] - 1.0).abs() < 1e-3);
+        if backwards {
+            assert!((dashes.dists[start - 1] + 1.0).abs() < 0.1);
+        }
+        let length = -dashes.run_totals[start];
+        assert!(length >= 1.0e6, "{length}");
+        let period = length / closed_dash_periods(length, 40.0);
+        assert!((period - 40.0).abs() < 1e-3, "{period}");
     }
 }
 

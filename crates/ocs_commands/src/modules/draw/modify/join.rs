@@ -276,7 +276,9 @@ pub fn join_to_source(
                     };
                     ocs_geom::space::source_join::join_cocircular_arcs(data(a), data(b), JOIN_EPS)
                         .map(|span| {
-                            if span[1] - span[0] >= std::f64::consts::TAU {
+                            // Compare the unwrapped end directly. Subtracting the
+                            // start can round a complete turn down to a partial arc.
+                            if span[1] >= span[0] + std::f64::consts::TAU {
                                 let mut circle = document::entities::Circle::new();
                                 circle.common = a.common.clone();
                                 circle.center = a.center;
@@ -540,8 +542,9 @@ fn segs_of(e: &EntityType) -> Option<Vec<Seg>> {
 /// chain, otherwise chain by chain, leaving alone what joins nothing (a
 /// closed polyline, a lone object, a branching set). Lines and arcs left
 /// over then join across gaps: collinear lines into one line, arcs on the
-/// same circle into one arc. Returns `(removed_handles, new_entities)`, or
-/// `None` when nothing joined.
+/// same circle into one arc. Returns `(joined_handles, results)`, or `None`
+/// when nothing joined. A result carries the handle of the first object of
+/// its chain, which lives on as the result; the other handles go.
 pub fn join_entities(entities: &[(Handle, &EntityType)]) -> Option<(Vec<Handle>, Vec<EntityType>)> {
     let (mut removed, mut merged) = join_touching(entities).unwrap_or_default();
     let mut rest: Vec<(Handle, &EntityType)> = entities
@@ -553,9 +556,8 @@ pub fn join_entities(entities: &[(Handle, &EntityType)]) -> Option<(Vec<Handle>,
         .collect();
     while !rest.is_empty() {
         let (handle, source) = rest.remove(0);
-        if let Some((mut joined, consumed)) = join_to_source(source, &rest) {
+        if let Some((joined, consumed)) = join_to_source(source, &rest) {
             rest.retain(|(handle, _)| !consumed.contains(handle));
-            joined.common_mut().handle = Handle::NULL;
             removed.push(handle);
             removed.extend(consumed);
             merged.push(joined);
@@ -706,7 +708,7 @@ fn join_chain(
     {
         let mut line = document::entities::Line::new();
         line.common = common;
-        line.common.handle = Handle::NULL;
+        line.common.handle = handles[0];
         line.start = v3(verts.first().unwrap().0);
         line.end = v3(verts.last().unwrap().0);
         line.normal = v3(normal);
@@ -745,7 +747,7 @@ fn join_chain(
             .collect();
         let mut pl = document::entities::LwPolyline::new();
         pl.common = common;
-        pl.common.handle = Handle::NULL;
+        pl.common.handle = handles[0];
         pl.vertices = lw_verts;
         pl.is_closed = closed;
         pl.elevation = if flipped { -z0 } else { z0 };
@@ -810,7 +812,7 @@ fn join_chain(
     }
     let mut pl = document::entities::Polyline3D::new();
     pl.common = common;
-    pl.common.handle = Handle::NULL;
+    pl.common.handle = handles[0];
     pl.vertices = verts
         .iter()
         .map(|(p, _)| document::entities::Vertex3DPolyline::new(v3(*p)))
@@ -1047,6 +1049,50 @@ mod join_tests {
         assert_eq!(result.dwg_flags1 & 1, 0);
         assert_eq!(result.dxf_flags & (32 | 1024), 0);
         assert!(result.flags.planar);
+    }
+
+    #[test]
+    fn rejoining_a_broken_survey_arc_keeps_the_open_span_in_both_pick_orders() {
+        use super::super::break_cmd::break_entity;
+
+        let mut arc = document::entities::Arc::new();
+        arc.center = Vector3::new(6_517_637.1566, 6_568_363.3497, 0.0);
+        arc.radius = 0.53;
+        arc.start_angle = 198_f64.to_radians();
+        arc.end_angle = 105_f64.to_radians();
+        let point = DVec3::new(arc.center.x + arc.radius, arc.center.y, 0.0);
+        let parts = break_entity(&EntityType::Arc(arc.clone()), point, point).unwrap();
+        assert_eq!(parts.len(), 2);
+
+        for (first, second) in [(0, 1), (1, 0)] {
+            let handle = Handle::new(42);
+            let (joined, consumed) =
+                join_to_source(&parts[first], &[(handle, &parts[second])]).unwrap();
+            assert_eq!(consumed, vec![handle]);
+            let EntityType::Arc(result) = joined else {
+                panic!("rejoining the two pieces must leave the original gap open");
+            };
+            assert_eq!(result.center, arc.center);
+            assert_eq!(result.radius, arc.radius);
+            assert!((result.start_angle - arc.start_angle).abs() < 1e-12);
+            assert!((result.end_angle - arc.end_angle).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn complementary_arcs_make_a_circle_in_either_order() {
+        let arc = |start, end| {
+            let mut a = document::entities::Arc::new();
+            a.radius = 0.4;
+            a.start_angle = start;
+            a.end_angle = end;
+            EntityType::Arc(a)
+        };
+        let (a, b) = (arc(2.1, 4.7), arc(4.7, 2.1));
+        for (source, other) in [(&a, &b), (&b, &a)] {
+            let (joined, _) = join_to_source(source, &[(Handle::new(8), other)]).unwrap();
+            assert!(matches!(joined, EntityType::Circle(c) if c.radius == 0.4));
+        }
     }
 
     #[test]

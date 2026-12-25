@@ -23,6 +23,7 @@ const MAX_PICTURE_ENTRIES: usize = 8;
 const MAX_PICTURE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_WHOLE_ENTRIES: usize = 12;
 const MAX_WHOLE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_PRINT_BYTES: usize = 128 * 1024 * 1024;
 
 fn fingerprint(bytes: &[u8]) -> Fingerprint {
     let mut h1 = FxHasher::default();
@@ -161,6 +162,44 @@ impl Picture {
         Some(whole)
     }
 
+    /// A metafile picture drawn whole for a plot, `None` for stored pixels.
+    /// Memoised, so a logo on every sheet of a set is drawn and written once.
+    pub fn render_print(&self) -> Option<WholeRaster> {
+        static CACHE: OnceLock<Mutex<WholeCache>> = OnceLock::new();
+        let (is_wmf, bytes) = match self {
+            Picture::Pixels(..) => return None,
+            Picture::Emf(bytes) => (false, bytes),
+            Picture::Wmf(bytes) => (true, bytes),
+        };
+        let key = (is_wmf, fingerprint(bytes), gdi::REGION_SIDE);
+        let cache = CACHE.get_or_init(|| Mutex::new(VecDeque::new()));
+        let hit = |cache: &WholeCache| {
+            let (_, raster) = cache.iter().find(|(k, _)| *k == key)?;
+            Some(raster.clone())
+        };
+        if let Some(raster) = hit(&cache.lock().unwrap_or_else(|e| e.into_inner())) {
+            return Some(raster);
+        }
+        let rendered = gdi::render_for_print(bytes, is_wmf)?;
+        let raster = WholeRaster {
+            pixels: Arc::new(rendered.pixels),
+            width: rendered.width,
+            height: rendered.height,
+        };
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        // Another plot may have drawn it meanwhile: both share that one.
+        if let Some(raster) = hit(&guard) {
+            return Some(raster);
+        }
+        guard.push_back((key, raster.clone()));
+        while guard.len() > 1
+            && guard.iter().map(|(_, r)| r.pixels.len()).sum::<usize>() > MAX_PRINT_BYTES
+        {
+            guard.pop_front();
+        }
+        Some(raster)
+    }
+
     /// The picture drawn at `target`. Stored pixels come as they are, whole,
     /// whatever the target asks.
     pub fn render(&self, target: gdi::Target) -> Option<gdi::Rendered> {
@@ -199,5 +238,20 @@ mod tests {
         let other = pic.render_whole(400).expect("different side");
         assert_eq!((other.width, other.height), (400, 400));
         assert!(!Arc::ptr_eq(&first.pixels, &other.pixels));
+    }
+
+    /// Plots that draw the same metafile at once share its pixels, so that it is
+    /// written to the file once.
+    #[test]
+    fn plots_at_once_share_a_metafile() {
+        let picture = Picture::Emf(gdi::test_hairline_emf(None));
+        let drawn: Vec<WholeRaster> = std::thread::scope(|scope| {
+            let plots: Vec<_> = (0..4).map(|_| scope.spawn(|| picture.render_print())).collect();
+            let drawn = plots.into_iter().map(|plot| plot.join().unwrap());
+            drawn.map(|raster| raster.expect("renders")).collect()
+        });
+        for raster in &drawn {
+            assert!(Arc::ptr_eq(&raster.pixels, &drawn[0].pixels));
+        }
     }
 }

@@ -220,6 +220,28 @@ pub(crate) fn trim_decimals(text: &str) -> String {
 /// A scale-list name for a plot scale the drawing has no name for, spelled as
 /// the ratio it is (`1:250`, `25.4:1`) so the value survives in the picker
 /// instead of collapsing to 1:1.
+/// The picker entry for a factor the scale list has no name for: its ratio,
+/// or that ratio marked custom when the list already gives the name to
+/// another factor. In a metre drawing the list's "1:200" is 5 mm a metre,
+/// and a typed 1 mm = 200 units took that name over and plotted at the
+/// list's factor, a thousand times off (#5590).
+pub(crate) fn custom_scale_entry(scales: &mut Vec<(String, f64)>, factor: f64) -> String {
+    let ratio = ratio_scale_name(factor);
+    let same = |other: f64| (other - factor).abs() <= 1e-6 * factor.abs().max(1.0);
+    let taken = scales.iter().any(|(name, other)| name == &ratio && !same(*other));
+    let name = if taken {
+        format!("{ratio} ({})", crate::t!("Custom"))
+    } else {
+        ratio
+    };
+    scales.retain(|(other_name, other)| other_name != &name || same(*other));
+    if !scales.iter().any(|(other_name, _)| other_name == &name) {
+        scales.push((name.clone(), factor));
+        scales.sort_by(|a, b| a.1.total_cmp(&b.1));
+    }
+    name
+}
+
 pub(crate) fn ratio_scale_name(factor: f64) -> String {
     if factor >= 1.0 {
         format!("{}:1", trim_decimals(&format!("{factor:.4}")))
@@ -267,6 +289,16 @@ pub(crate) fn plot_dialog_device(
             Some(name) => PlotDevice::Printer(name.clone()),
             None => PlotDevice::None,
         }
+    }
+}
+
+/// The dialog's quality for a stored shade-plot resolution level.
+fn shade_quality_name(level: document::objects::ShadePlotResolutionLevel) -> &'static str {
+    use document::objects::ShadePlotResolutionLevel as Level;
+    match level {
+        Level::Draft => "Low",
+        Level::Presentation | Level::Maximum | Level::Custom => "High",
+        Level::Preview | Level::Normal => "Normal",
     }
 }
 
@@ -546,6 +578,8 @@ pub(crate) fn plot_scene_content_with_rasters(
             entity_plot_styles,
             links: plot_links(scene),
             destination: None,
+            sheet_name: Some(scene.session.current_layout.clone()),
+            scales: plot_scale_areas(scene),
             object_data,
             object_of,
         };
@@ -626,9 +660,54 @@ pub(crate) fn plot_scene_content_with_rasters(
         entity_plot_styles,
         links: plot_links(scene),
         destination: None,
+        sheet_name: Some(scene.session.current_layout.clone()),
+        scales: plot_scale_areas(scene),
         object_data,
         object_of,
     }
+}
+
+/// What a length on the page measures: paper units on a sheet, model units
+/// on a Model plot and inside each viewport of a sheet. A perspective view
+/// has no one scale and is left out.
+fn plot_scale_areas(scene: &crate::scene::Scene) -> Vec<crate::output::plot::PlotScaleArea> {
+    use crate::output::plot::PlotScaleArea;
+    let document = &scene.session.document;
+    let model_unit = crate::entities::units::insunits_sign(document.header.insertion_units);
+    if scene.session.current_layout == "Model" {
+        return vec![PlotScaleArea { area: None, ratio: 1.0, unit: model_unit }];
+    }
+    let units_per_mm = scene.paper_space_unit_factor();
+    let unit = if (units_per_mm - 1.0).abs() < 1e-6 {
+        "mm"
+    } else if (units_per_mm * 25.4 - 1.0).abs() < 1e-4 {
+        "in"
+    } else {
+        ""
+    };
+    let mut areas = vec![PlotScaleArea { area: None, ratio: 1.0, unit }];
+    let (block, _, viewports) = scene.paper_viewport_handles();
+    for handle in viewports.iter() {
+        let Some(document::EntityType::Viewport(viewport)) = document.get_entity(*handle) else {
+            continue;
+        };
+        let ratio = viewport.view_height / viewport.height;
+        if viewport.common.owner_handle != block
+            || !viewport.is_on()
+            || viewport.status.perspective
+            || !(ratio.is_finite() && ratio > 0.0)
+        {
+            continue;
+        }
+        let (x, y) = (viewport.center.x, viewport.center.y);
+        let (w, h) = (viewport.width * 0.5, viewport.height * 0.5);
+        areas.push(PlotScaleArea {
+            area: Some([x - w, y - h, x + w, y + h]),
+            ratio,
+            unit: model_unit,
+        });
+    }
+    areas
 }
 
 /// The block references among the plotted objects that carry attributes,
@@ -724,7 +803,7 @@ pub(crate) fn plot_links(scene: &crate::scene::Scene) -> Vec<crate::output::plot
             links.push(plot_link(
                 link,
                 Some(entity.common().handle),
-                link_bounds(entity),
+                link_bounds(doc, entity),
             ));
         }
     }
@@ -752,7 +831,16 @@ pub(crate) fn plot_links(scene: &crate::scene::Scene) -> Vec<crate::output::plot
             let Some(link) = linked(entity) else {
                 continue;
             };
-            let Some([x0, y0, x1, y1]) = link_bounds(entity) else {
+            // What the viewport does not show has no link either.
+            if !viewport.frozen_layers.is_empty()
+                && doc
+                    .layers
+                    .get(&entity.common().layer)
+                    .is_some_and(|layer| viewport.frozen_layers.contains(&layer.handle))
+            {
+                continue;
+            }
+            let Some([x0, y0, x1, y1]) = link_bounds(doc, entity) else {
                 continue;
             };
             let mut area = [
@@ -828,8 +916,9 @@ pub(crate) fn link_layouts_within(
 /// stretched over a table row as the link of that row. A text between two
 /// points (fit, aligned) spans them, from below its baseline to above its
 /// height as the reference application sizes it (0.226 and 0.834 of the
-/// height); other objects their extents, a flat text given its height.
-fn link_bounds(entity: &document::EntityType) -> Option<[f64; 4]> {
+/// height); other objects their extents (a block those of its contents, a
+/// paragraph text those of its lines), a flat text given its height.
+fn link_bounds(doc: &document::Document, entity: &document::EntityType) -> Option<[f64; 4]> {
     use document::entities::TextHorizontalAlignment as Horizontal;
     let (below, above) = (0.226, 0.834);
     let corners: Vec<[f64; 2]> = match entity {
@@ -859,7 +948,7 @@ fn link_bounds(entity: &document::EntityType) -> Option<[f64; 4]> {
                 .collect()
         }
         _ => {
-            let (min, max) = crate::scene::convert::tess::entity_bounds(entity);
+            let (min, max) = crate::scene::convert::tess::entity_bounds_in(doc, entity);
             let (mut y0, mut y1) = (min[1], max[1]);
             if let document::EntityType::Text(text) = entity {
                 if y1 - y0 <= 0.0 {
@@ -1141,14 +1230,16 @@ impl OpenCADStudio {
             self.tabs[self.active_tab].scene.scale_family_unit_mm() / d.paper_units.to_mm(1.0);
         let factor = paper / drawing / conversion;
         let d = &mut self.plot_ui.plot_dialog;
-        d.scale = scale_name_for_factor(&d.scales, factor).unwrap_or_else(|| {
-            let name = ratio_scale_name(factor);
-            if !d.scales.iter().any(|(n, _)| n == &name) {
-                d.scales.push((name.clone(), factor));
-                d.scales.sort_by(|a, b| a.1.total_cmp(&b.1));
-            }
-            name
-        });
+        d.scale = scale_name_for_factor(&d.scales, factor)
+            .unwrap_or_else(|| custom_scale_entry(&mut d.scales, factor));
+    }
+
+    /// Millimetres on the page per drawing unit at the dialog's scale. Its
+    /// factor counts paper in the drawing's scale-family unit, which is an
+    /// inch for an imperial drawing.
+    fn dialog_plot_mm_per_unit(&self) -> f64 {
+        plot_dialog_scale_factor(&self.plot_ui.plot_dialog)
+            * self.tabs[self.active_tab].scene.scale_family_unit_mm()
     }
 
     pub(in crate::app) fn dialog_plot_offsets_mm(&self) -> (f64, f64) {
@@ -1301,12 +1392,16 @@ impl OpenCADStudio {
             "As displayed" => ShadePlotMode::AsDisplayed,
             _ => ShadePlotMode::Rendered,
         };
-        ps.shade_plot_resolution = match d.quality.as_str() {
-            "Low" => ShadePlotResolutionLevel::Draft,
-            "High" => ShadePlotResolutionLevel::Presentation,
-            _ => ShadePlotResolutionLevel::Normal,
-        };
-        ps.shade_plot_dpi = 300;
+        // The picker names three of the six stored levels, so a level it
+        // still describes stays, a custom resolution with it.
+        if shade_quality_name(ps.shade_plot_resolution) != d.quality {
+            ps.shade_plot_resolution = match d.quality.as_str() {
+                "Low" => ShadePlotResolutionLevel::Draft,
+                "High" => ShadePlotResolutionLevel::Presentation,
+                _ => ShadePlotResolutionLevel::Normal,
+            };
+            ps.shade_plot_dpi = 300;
+        }
         ps
     }
 
@@ -1317,11 +1412,15 @@ impl OpenCADStudio {
         let i = self.active_tab;
         let layout_name = self.tabs[i].scene.session.current_layout.clone();
         let ps = self.plot_settings_from_dialog(self.dialog_base_settings());
+        let transparency = self.plot_ui.plot_dialog.transparency;
         if layout_name == "Model" {
             // Model keeps its page setup too (#1620); it has no sheet limits.
             self.tabs[i]
                 .scene
                 .set_layout_plot_settings(&layout_name, &ps);
+            self.tabs[i]
+                .scene
+                .set_layout_plot_transparency(&layout_name, transparency);
             self.tabs[i].dirty = true;
             return;
         }
@@ -1332,6 +1431,9 @@ impl OpenCADStudio {
         self.tabs[i]
             .scene
             .set_layout_plot_settings(&layout_name, &ps);
+        self.tabs[i]
+            .scene
+            .set_layout_plot_transparency(&layout_name, transparency);
         // Layout limits are the sheet in paper-space units, which the
         // settings just written define, placed the way the commercial
         // application places it: the printable area's corner is the paper
@@ -1704,12 +1806,22 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn on_print_all_open(&mut self) -> Task<Message> {
-        self.print_all.print_all_layouts = self.tabs[self.active_tab]
-            .scene
+        let scene = &self.tabs[self.active_tab].scene;
+        let layouts: Vec<String> = scene
             .layout_names()
             .into_iter()
             .filter(|name| name != "Model")
-            .map(|name| (name, true))
+            .collect();
+        // An empty layout, such as the one every new drawing starts with,
+        // would be a blank page: it is on the list, not picked.
+        let filled = scene.layouts_with_content();
+        let any_filled = layouts.iter().any(|name| filled.contains(name));
+        self.print_all.print_all_layouts = layouts
+            .into_iter()
+            .map(|name| {
+                let picked = !any_filled || filled.contains(&name);
+                (name, picked)
+            })
             .collect();
         self.print_all.print_all_settings_override = false;
         // Each opening starts from the layouts' own page setups.
@@ -2429,9 +2541,8 @@ impl OpenCADStudio {
                 let scale_sel = if self.plot_ui.plot_dialog.fit_to_paper {
                     PlotScale::Fit
                 } else {
-                    // Millimetres per paper unit already, as in
-                    // `area_plot_job` (#3437, #3769).
-                    PlotScale::Ratio(plot_dialog_scale_factor(&self.plot_ui.plot_dialog))
+                    // As in `area_plot_job` (#3437, #3769).
+                    PlotScale::Ratio(self.dialog_plot_mm_per_unit())
                 };
                 // Fitted and centred on the printable area, as in
                 // `area_plot_job`.
@@ -2461,7 +2572,15 @@ impl OpenCADStudio {
                 let other_paper = (selected_sheet.0 - paper_w).abs() > 0.5
                     || (selected_sheet.1 - paper_h).abs() > 0.5;
                 let scale = if other_paper && !self.plot_ui.plot_dialog.fit_to_paper {
-                    plot_dialog_scale_factor(&self.plot_ui.plot_dialog) * mm_per_unit
+                    // The sheet is in paper units, so the ratio counts as
+                    // it is written: the scale's factor also converts the
+                    // model's units, a thousandfold for a metre drawing.
+                    let name = &self.plot_ui.plot_dialog.scale;
+                    let ratio = scene.scale_ratio(name).map_or_else(
+                        || plot_dialog_scale_factor(&self.plot_ui.plot_dialog),
+                        |(paper, drawing)| paper / drawing,
+                    );
+                    ratio * mm_per_unit
                 } else {
                     fitted
                 };
@@ -2555,8 +2674,8 @@ impl OpenCADStudio {
         let (page_w, page_h, offset_x, offset_y) =
             if let Some((min, max)) = scene.model_space_extents() {
                 let margin = 1.05_f64;
-                let width = ((max.x - min.x) as f64 * margin).max(1.0);
-                let height = ((max.y - min.y) as f64 * margin).max(1.0);
+                let width = ((max.x - min.x) * margin).max(1.0);
+                let height = ((max.y - min.y) * margin).max(1.0);
                 if width < MIN_MODEL_SHEET_MM || height < MIN_MODEL_SHEET_MM {
                     // Per-axis: a thin-but-long profile keeps its long
                     // dimension instead of being clipped to the sheet, and
@@ -2567,17 +2686,17 @@ impl OpenCADStudio {
                     (
                         page_w,
                         page_h,
-                        (page_w - width) * 0.5 - min.x as f64,
-                        (page_h - height) * 0.5 - min.y as f64,
+                        (page_w - width) * 0.5 - min.x,
+                        (page_h - height) * 0.5 - min.y,
                     )
                 } else {
-                    let pad_x = (width - (max.x - min.x) as f64) * 0.5;
-                    let pad_y = (height - (max.y - min.y) as f64) * 0.5;
+                    let pad_x = (width - (max.x - min.x)) * 0.5;
+                    let pad_y = (height - (max.y - min.y)) * 0.5;
                     (
                         width,
                         height,
-                        -(min.x as f64) + pad_x,
-                        -(min.y as f64) + pad_y,
+                        pad_x - min.x,
+                        pad_y - min.y,
                     )
                 }
             } else {
@@ -2813,7 +2932,8 @@ impl OpenCADStudio {
         let same_context = self
             .plot_ui.plot_prev_context
             .as_ref()
-            .is_some_and(|(tab, layout)| *tab == self.active_tab && layout == &cur);
+            .is_some_and(|(tab, layout)| *tab == self.active_tab && layout == &cur)
+            && self.plot_ui.plot_context_setup == self.stored_page_setup(&cur);
 
         let previous = self.plot_ui.plot_dialog.clone();
 
@@ -2964,6 +3084,7 @@ impl OpenCADStudio {
         }
 
         self.plot_ui.plot_prev_context = Some((self.active_tab, cur.clone()));
+        self.plot_ui.plot_context_setup = self.stored_page_setup(&cur);
         // A persisted plot window (saved with the dialog settings) restores
         // across sessions; a freshly loaded one wins so the two stay in sync.
         if self.plot_ui.plot_window.is_none() {
@@ -3450,6 +3571,13 @@ impl OpenCADStudio {
                 self.plot_ui.plot_dialog.offset_y = s;
                 Task::none()
             }
+            M::Flag(PlotFlag::OnlyCustomPapers) => {
+                let d = &mut self.plot_ui.plot_dialog;
+                d.only_custom_papers = !d.only_custom_papers;
+                // Saved at once, like the custom sheets themselves.
+                self.save_config();
+                Task::none()
+            }
             M::Flag(f) => {
                 let d = &mut self.plot_ui.plot_dialog;
                 match f {
@@ -3617,8 +3745,7 @@ impl OpenCADStudio {
                 // Create a setup from the current editor values, then start an
                 // inline rename so the user can name it.
                 let name = self.next_page_setup_name("Setup");
-                let ps = self.dialog_to_plotsettings();
-                self.tabs[self.active_tab].scene.page_setup_save(&name, ps);
+                self.save_dialog_page_setup(&name);
                 self.tabs[self.active_tab].dirty = true;
                 self.plot_ui.plot_dialog.selected_setup = name.clone();
                 self.refresh_page_setups();
@@ -3699,8 +3826,7 @@ impl OpenCADStudio {
                                 .scene
                                 .page_setup_rename(&old, &name);
                         } else {
-                            let ps = self.dialog_to_plotsettings();
-                            self.tabs[self.active_tab].scene.page_setup_save(&name, ps);
+                            self.save_dialog_page_setup(&name);
                         }
                         self.tabs[self.active_tab].dirty = true;
                         self.plot_ui.plot_dialog.selected_setup = name;
@@ -3835,13 +3961,22 @@ impl OpenCADStudio {
         self.plot_settings_from_dialog(self.dialog_base_settings())
     }
 
+    /// Store the dialog's values as the named page setup `name`.
+    pub(in crate::app) fn save_dialog_page_setup(&mut self, name: &str) {
+        let ps = self.dialog_to_plotsettings();
+        let transparency = self.plot_ui.plot_dialog.transparency;
+        let scene = &mut self.tabs[self.active_tab].scene;
+        scene.page_setup_save(name, ps);
+        scene.set_page_setup_transparency(name, transparency);
+    }
+
     /// Load a `PlotSettings` into the dialog editor fields.
     pub(in crate::app) fn load_plotsettings_into_dialog(
         &mut self,
         ps: &document::objects::PlotSettings,
     ) {
         use crate::io::paper_catalog::PaperUnits;
-        use document::objects::{PlotType, ShadePlotMode, ShadePlotResolutionLevel};
+        use document::objects::{PlotType, ShadePlotMode};
         self.plot_ui.plot_setup_template = Some(ps.clone());
         if matches!(ps.plot_type, PlotType::Window) && !ps.plot_window.is_empty() {
             self.plot_ui.plot_window = Some((
@@ -3896,7 +4031,12 @@ impl OpenCADStudio {
         }
         .to_string();
         let family_unit_mm = self.tabs[self.active_tab].scene.scale_family_unit_mm();
+        let transparency = crate::scene::plot_transparency(
+            &self.tabs[self.active_tab].scene.session.document,
+            ps.handle,
+        );
         let d = &mut self.plot_ui.plot_dialog;
+        d.transparency = transparency;
         d.paper = paper.canonical.to_string();
         d.paper_width_mm = ps.paper_width.max(1.0);
         d.paper_height_mm = ps.paper_height.max(1.0);
@@ -3975,13 +4115,9 @@ impl OpenCADStudio {
             d.scale = if d.area == "Layout" && d.scales.iter().any(|(name, _)| name == "1:1") {
                 "1:1".to_string()
             } else {
-                scale_name_for_factor(&d.scales, target_factor).unwrap_or_else(|| {
-                    // A scale the drawing has no name for stays what it is.
-                    let name = ratio_scale_name(target_factor);
-                    d.scales.push((name.clone(), target_factor));
-                    d.scales.sort_by(|a, b| a.1.total_cmp(&b.1));
-                    name
-                })
+                // A scale the drawing has no name for stays what it is.
+                scale_name_for_factor(&d.scales, target_factor)
+                    .unwrap_or_else(|| custom_scale_entry(&mut d.scales, target_factor))
             };
         } else if !d.scales.iter().any(|(name, _)| name == &d.scale) {
             // A fitted plot's stored ratio is what the fit computed, not a
@@ -4004,14 +4140,7 @@ impl OpenCADStudio {
             }
         }
         .into();
-        d.quality = match ps.shade_plot_resolution {
-            ShadePlotResolutionLevel::Draft => "Low",
-            ShadePlotResolutionLevel::Presentation
-            | ShadePlotResolutionLevel::Maximum
-            | ShadePlotResolutionLevel::Custom => "High",
-            _ => "Normal",
-        }
-        .into();
+        d.quality = shade_quality_name(ps.shade_plot_resolution).into();
         match crate::output::plot_device::PlotDevice::from_stored_name(&ps.printer_name).0 {
             crate::output::plot_device::PlotDevice::Pdf => {
                 d.to_file = true;
@@ -4068,6 +4197,24 @@ impl OpenCADStudio {
     pub(in crate::app) fn apply_dialog_to_layout(&mut self) {
         self.sync_dialog_plot_runtime();
         self.apply_plot_page_settings();
+        let layout = self.tabs[self.active_tab].scene.session.current_layout.clone();
+        self.note_page_setup_written(&layout);
+    }
+
+    fn stored_page_setup(&self, layout: &str) -> Option<document::objects::PlotSettings> {
+        self.tabs[self.active_tab].scene.session.plot_settings_for(layout)
+    }
+
+    /// The dialog wrote the page setup of `layout` itself, so what it shows is
+    /// still that layout's.
+    fn note_page_setup_written(&mut self, layout: &str) {
+        let shown = self
+            .plot_ui.plot_prev_context
+            .as_ref()
+            .is_some_and(|(tab, name)| *tab == self.active_tab && name == layout);
+        if shown {
+            self.plot_ui.plot_context_setup = self.stored_page_setup(layout);
+        }
     }
 
     /// Persist the current Plot editor into a specific layout.
@@ -4094,7 +4241,12 @@ impl OpenCADStudio {
             .scene
             .set_layout_plot_settings(layout_name, &ps)
         {
+            let transparency = self.plot_ui.plot_dialog.transparency;
+            self.tabs[i]
+                .scene
+                .set_layout_plot_transparency(layout_name, transparency);
             self.tabs[i].dirty = true;
+            self.note_page_setup_written(layout_name);
             // A page set on a never-opened layout opens it, as PAGESETUP does.
             if self.tabs[i].scene.layout_setup.unopened_layouts.remove(layout_name) {
                 self.tabs[i].scene.initialize_layout_default_viewport(layout_name);
@@ -4466,12 +4618,7 @@ impl OpenCADStudio {
                 return self.area_plot_job(self.view_frame_box((min.x, min.y, max.x, max.y)));
             }
             let (min, max) = scene.model_space_extents()?;
-            return self.area_plot_job(self.view_frame_box((
-                min.x as f64,
-                min.y as f64,
-                max.x as f64,
-                max.y as f64,
-            )));
+            return self.area_plot_job(self.view_frame_box((min.x, min.y, max.x, max.y)));
         }
         let content = plot_scene_content(
             scene,
@@ -4661,13 +4808,12 @@ impl OpenCADStudio {
         let scale_sel = if self.plot_ui.plot_dialog.fit_to_paper {
             PlotScale::Fit
         } else {
-            let factor = plot_dialog_scale_factor(&self.plot_ui.plot_dialog);
-            if factor > 0.0 {
-                // The factor is already millimetres per drawing unit in paper
-                // space too: a layout's paper unit comes from its own plot
-                // scale, so applying that again plotted a 1:200 window at
-                // 1:40000 (#3437).
-                PlotScale::Ratio(factor)
+            let mm_per_unit = self.dialog_plot_mm_per_unit();
+            if mm_per_unit > 0.0 {
+                // Millimetres per drawing unit in paper space too: a layout's
+                // paper unit comes from its own plot scale, so applying that
+                // again plotted a 1:200 window at 1:40000 (#3437).
+                PlotScale::Ratio(mm_per_unit)
             } else {
                 PlotScale::Fit
             }

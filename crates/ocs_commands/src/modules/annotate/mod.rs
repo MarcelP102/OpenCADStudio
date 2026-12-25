@@ -23,26 +23,34 @@ pub mod dimreassociate;
 pub mod dimspace;
 pub mod dimtedit;
 pub mod field_cmd;
+pub mod iso_fit;
 pub mod jogged_radius_dim;
 pub mod leader_cmd;
 pub mod linear_dim;
 pub mod mleader_cmd;
 pub mod mleader_edit;
+pub mod keynote_cmd;
 pub mod mtext;
 pub mod ordinate_dim;
 pub mod point_table_cmd;
+pub mod powerdim;
 pub mod qdim;
 pub mod radius_dim;
 pub mod review_note;
+pub mod surface_symbol;
+mod symbol_sketch;
 pub mod table_cmd;
 pub mod text;
 pub mod text_edit;
 pub mod textedit;
 pub mod tolerance_cmd;
 pub mod txt2mtxt;
+pub mod weld_symbol;
 
 #[cfg(test)]
 mod dim_angle_prompt_tests;
+#[cfg(test)]
+mod dim_pick_height_tests;
 
 /// TEXTSIZE the way the Text panel shows it: a length in the units of the
 /// drawing of `header` (LUNITS, LUPREC). The drawing on show can be another

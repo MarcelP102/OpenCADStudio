@@ -292,6 +292,8 @@ pub enum PlotFlag {
     SaveToLayout,
     /// Open the written file in the system viewer.
     OpenWhenDone,
+    /// List only the user's own sheets in the paper size picker.
+    OnlyCustomPapers,
 }
 
 /// The page setups of another drawing, offered for import (`PSETUPIN`).
@@ -301,13 +303,13 @@ pub struct PageSetupImportDraft {
     pub file: String,
     /// Each setup with whether it is ticked for import. The settings are
     /// carried along so the source file is read once.
-    pub setups: Vec<(String, document::objects::PlotSettings, bool)>,
+    pub setups: Vec<(String, ocs_session::StoredPageSetup, bool)>,
     /// Why the file gave nothing, when it did not.
     pub error: Option<String>,
 }
 
 impl PageSetupImportDraft {
-    pub fn selected(&self) -> impl Iterator<Item = (&str, &document::objects::PlotSettings)> {
+    pub fn selected(&self) -> impl Iterator<Item = (&str, &ocs_session::StoredPageSetup)> {
         self.setups
             .iter()
             .filter(|(_, _, on)| *on)
@@ -321,7 +323,7 @@ pub enum PageSetupImportMsg {
     /// Ask for the drawing to import from.
     Pick,
     /// The drawing was read (or could not be): its name and page setups.
-    Loaded(Result<(String, Vec<(String, document::objects::PlotSettings)>), String>),
+    Loaded(Result<(String, Vec<(String, ocs_session::StoredPageSetup)>), String>),
     /// Tick or untick one setup.
     Toggle(String),
     /// Tick or untick every setup.
@@ -594,6 +596,10 @@ pub struct PlotDialogState {
     /// Sheets the user defined, offered for every device and remembered
     /// across sessions.
     pub custom_papers: Vec<CustomPaper>,
+    /// The paper size picker lists only `custom_papers` (and the sheet
+    /// already chosen), not the catalogue or the printer's sheets. Without
+    /// any custom sheet the whole list shows.
+    pub only_custom_papers: bool,
     /// The inline custom-sheet editor while it is open.
     #[serde(skip)]
     pub custom_editor: Option<CustomPaperDraft>,
@@ -764,6 +770,7 @@ impl Default for PlotDialogState {
             default_printer: None,
             printer_media: None,
             custom_papers: Vec::new(),
+            only_custom_papers: false,
             custom_editor: None,
             driver_options: std::collections::BTreeMap::new(),
             printer_editor: None,
@@ -1057,7 +1064,7 @@ fn page_setup_import_chooser<'a>(
         .style(btn(true))
         .padding([4, 8]);
     if any {
-        import = import.on_press(msg(PageSetupImportMsg::Apply));
+        import = import.on_press(form::on_enter_first(msg(PageSetupImportMsg::Apply)));
     }
     column![
         text(draft.file.clone()).size(10).style(muted_style),
@@ -1070,7 +1077,7 @@ fn page_setup_import_chooser<'a>(
         row![
             import,
             button(text(t!("Cancel")).size(11))
-                .on_press(msg(PageSetupImportMsg::Cancel))
+                .on_press(form::on_escape_first(msg(PageSetupImportMsg::Cancel)))
                 .style(btn(false))
                 .padding([4, 8]),
         ]
@@ -1229,7 +1236,9 @@ fn printer_options_editor<'a>(
             .padding([4, 10]),
         Space::new().width(Length::Fill),
         button(text(t!("Cancel")).size(11))
-            .on_press(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::PrinterOptionsCancel)))
+            .on_press(form::on_escape_first(Message::Plot(PlotMsg::Dlg(
+                PlotDlgMsg::PrinterOptionsCancel
+            ))))
             .style(btn(false))
             .padding([4, 10]),
     ]
@@ -1237,7 +1246,9 @@ fn printer_options_editor<'a>(
     if draft.options.is_some() {
         buttons = buttons.push(
             button(text(t!("Apply")).size(11))
-                .on_press(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::PrinterOptionsApply)))
+                .on_press(form::on_enter_first(Message::Plot(PlotMsg::Dlg(
+                    PlotDlgMsg::PrinterOptionsApply,
+                ))))
                 .style(btn(true))
                 .padding([4, 12]),
         );
@@ -1347,11 +1358,11 @@ fn custom_paper_editor<'a>(draft: &'a CustomPaperDraft, width: Length) -> Elemen
             row![
                 Space::new().width(Length::Fill),
                 button(text(t!("Cancel")).size(11))
-                    .on_press(msg(CustomPaperMsg::Cancel))
+                    .on_press(form::on_escape_first(msg(CustomPaperMsg::Cancel)))
                     .style(btn(false))
                     .padding([4, 10]),
                 button(text(t!("Add")).size(11))
-                    .on_press(msg(CustomPaperMsg::Add))
+                    .on_press(form::on_enter_first(msg(CustomPaperMsg::Add)))
                     .style(btn(true))
                     .padding([4, 12]),
             ]
@@ -1466,11 +1477,15 @@ pub fn view_window(
             row![
                 Space::new().width(Length::Fill),
                 button(text(t!("Save")).size(11))
-                    .on_press(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::NameCommit)))
+                    .on_press(form::on_enter_first(Message::Plot(PlotMsg::Dlg(
+                        PlotDlgMsg::NameCommit
+                    ))))
                     .style(btn(true))
                     .padding([4, 8]),
                 button(crate::ui::icons::semantic(crate::ui::icons::CLOSE, 11.0))
-                    .on_press(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::NameCancel)))
+                    .on_press(form::on_escape_first(Message::Plot(PlotMsg::Dlg(
+                        PlotDlgMsg::NameCancel
+                    ))))
                     .style(btn(false))
                     .padding([4, 8]),
             ]
@@ -1595,6 +1610,7 @@ pub fn view_window(
     let selected_paper = paper_catalog::from_drawing(&s.paper, s.paper_width_mm, s.paper_height_mm);
     let printer_sheets = (!s.to_file).then_some(()).and(s.printer_media.as_deref());
     let base: Vec<PaperSize> = match printer_sheets {
+        _ if s.only_custom_papers && !s.custom_papers.is_empty() => Vec::new(),
         Some(caps) => caps.media.iter().map(|media| media.paper.clone()).collect(),
         None => paper_catalog::catalog().to_vec(),
     };
@@ -1767,7 +1783,15 @@ pub fn view_window(
     let custom_controls: Element<'_, Message> = match &s.custom_editor {
         Some(draft) => custom_paper_editor(draft, width),
         None => {
-            let mut buttons = row![Space::new().width(Length::Fill)].spacing(6);
+            let mut buttons = row![].spacing(6).align_y(iced::Center);
+            if !s.custom_papers.is_empty() {
+                buttons = buttons.push(check(
+                    t!("Only custom sizes"),
+                    s.only_custom_papers,
+                    PlotFlag::OnlyCustomPapers,
+                ));
+            }
+            buttons = buttons.push(Space::new().width(Length::Fill));
             if selected_is_custom {
                 buttons = buttons.push(
                     button(text(t!("Remove")).size(11))
@@ -2175,7 +2199,9 @@ pub fn view_window(
         .push(Space::new().width(6));
     toolbar_row = toolbar_row.push(
         button(text(action).size(11))
-            .on_press(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::Commit)))
+            .on_press(form::on_enter(Message::Plot(PlotMsg::Dlg(
+                PlotDlgMsg::Commit,
+            ))))
             .style(btn(true))
             .padding([4, 18]),
     );
@@ -2391,7 +2417,9 @@ pub fn view_preview<'a>(
         ),
         form::dialog_button_styled_opt(
             t!("Plot"),
-            Some(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::PreviewPlot))),
+            Some(form::on_enter(Message::Plot(PlotMsg::Dlg(
+                PlotDlgMsg::PreviewPlot
+            )))),
             button::primary
         ),
     ]

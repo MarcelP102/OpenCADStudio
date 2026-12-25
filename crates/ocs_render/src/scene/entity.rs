@@ -362,7 +362,13 @@ impl Scene {
     }
 
     pub fn add_entity(&mut self, entity: EntityType) -> Handle {
-        self.add_entity_internal(entity, true)
+        self.add_entity_internal(entity, true, false)
+    }
+
+    /// [`Self::add_entity`] into model space, also while a layout is current.
+    pub fn add_entity_to_model_space(&mut self, mut entity: EntityType) -> Handle {
+        entity.common_mut().owner_handle = self.model_space_block_handle();
+        self.add_entity_internal(entity, true, true)
     }
 
     /// Batch-add several entities, publishing geometry changes once at the end.
@@ -381,7 +387,7 @@ impl Scene {
             } else {
                 None
             };
-            let handle = self.add_entity_internal(entity, false);
+            let handle = self.add_entity_internal(entity, false, false);
             handles.push(handle);
             if handle.is_null() {
                 continue;
@@ -443,7 +449,12 @@ impl Scene {
         crate::entities::doc_edit::sync_attribute_flag(document, name);
     }
 
-    fn add_entity_internal(&mut self, mut entity: EntityType, bump: bool) -> Handle {
+    fn add_entity_internal(
+        &mut self,
+        mut entity: EntityType,
+        bump: bool,
+        model_space: bool,
+    ) -> Handle {
         // Only block sentinels mutate a block definition and require rebuilding
         // the block cache. A top-level INSERT merely references an existing
         // definition, so adding it can patch just that new render handle.
@@ -567,7 +578,10 @@ impl Scene {
                 super::block_visibility::admit_member(&mut self.session.document, br, handle, current);
             }
             handle
-        } else if let Some(layout_name) = self.paper_layout_for(entity.common().owner_handle) {
+        } else if let Some(layout_name) = (!model_space)
+            .then(|| self.paper_layout_for(entity.common().owner_handle))
+            .flatten()
+        {
             self.session.document
                 .add_entity_to_layout(entity, &layout_name)
                 .unwrap_or(Handle::NULL)
@@ -820,6 +834,7 @@ impl Scene {
         let mut results = Vec::with_capacity(updates.len());
         let mut changed = Vec::with_capacity(updates.len());
         let mut block_owners = Vec::new();
+        let mut leftovers = Vec::new();
         for entity in updates {
             if !allow_reference_only
                 && (self.session.is_reference_only(entity.common().handle)
@@ -828,11 +843,15 @@ impl Scene {
                 results.push(false);
                 continue;
             }
-            let ok = self.update_entity_impl(entity, &mut changed, &mut block_owners);
+            let ok =
+                self.update_entity_impl(entity, &mut changed, &mut block_owners, &mut leftovers);
             results.push(ok);
         }
         if !changed.is_empty() || !block_owners.is_empty() {
             self.publish_entity_updates(changed, block_owners);
+        }
+        for left in leftovers {
+            self.drop_constraint_leftovers(left);
         }
         results
     }
@@ -859,6 +878,7 @@ impl Scene {
         mut entity: EntityType,
         changed: &mut Vec<(Handle, ChangeKind)>,
         block_owners: &mut Vec<Handle>,
+        leftovers: &mut Vec<crate::scene::ConstraintLeftovers>,
     ) -> bool {
         let handle = entity.common().handle;
         if self.is_layer_locked(handle) {
@@ -943,6 +963,10 @@ impl Scene {
             if creates_layer || affects_blocks {
                 self.session.poison_undo_recording();
             }
+        }
+
+        if let Some(before) = self.session.document.get_entity_arc(handle) {
+            leftovers.push(self.follow_constraint_edit(&before, &entity));
         }
 
         // Write the new entity into the live slot.
@@ -1412,10 +1436,13 @@ impl Scene {
             };
         self.write_block_definition_xdata(br_handle, block_handle, &options);
 
-        let source_entities: Vec<_> = options
-            .handles
-            .iter()
-            .filter_map(|&h| self.session.document.get_entity(h).cloned().map(|e| (h, e)))
+        // The definition draws its contents in the order they are added, so
+        // they go in as they are drawn, not as they were picked.
+        let sources =
+            ocs_session::copy_entities::in_drawing_order(&self.session.document, &options.handles);
+        let source_entities: Vec<_> = sources
+            .into_iter()
+            .filter_map(|h| self.session.document.get_entity(h).cloned().map(|e| (h, e)))
             .collect();
         // No objects at all defines an empty block (the reference's
         // "Continue" / an empty selection at -BLOCK); objects that all vanished
@@ -1963,13 +1990,16 @@ impl Scene {
         // instead of the raw ACI table (#415).
         let (bg_color, bg_aci) = match bg {
             document::types::Color::ByLayer => {
-                let layer = self.session.document.layers.get(&dxf.common.layer);
-                let aci = layer
-                    .and_then(|layer| match &layer.color {
-                        document::types::Color::Index(index) => Some(*index),
-                        _ => None,
-                    })
-                    .unwrap_or(0);
+                // The index a plot style table maps, of the colour the layer
+                // has in this viewport.
+                let mut common = dxf.common.clone();
+                common.color = document::types::Color::ByLayer;
+                let aci = crate::scene::view::render::render_style_for_common_viewport(
+                    &self.session.document,
+                    &common,
+                    viewport,
+                )
+                .4;
                 (
                     crate::scene::view::render::layer_render_style_viewport(
                         &self.session.document,
@@ -2719,16 +2749,10 @@ impl Scene {
                     return;
                 }
                 let style = context.style_for(document, entity);
-                let preserve_white_mask = source_hatch.is_solid
-                    && matches!(source_hatch.common.color, document::types::Color::Index(7));
-                let color = if preserve_white_mask {
-                    style.0
-                } else {
-                    crate::scene::view::render::adapt_to_bg(style.0, hatch_bg)
-                };
+                let color = crate::scene::view::render::adapt_to_bg(style.0, hatch_bg);
 
                 let mut placed = EntityType::Hatch(source_hatch.clone());
-                placed.apply_transform(&context.transform);
+                crate::entities::transform::place_entity(&mut placed, &context.transform);
                 let EntityType::Hatch(hatch) = placed else {
                     return;
                 };
@@ -3474,6 +3498,7 @@ impl Scene {
                 kind,
                 invert,
                 shift: dxf.gradient_color.shift as f32,
+                frame: None,
             }
         } else if dxf.is_solid {
             model::hatch_model::HatchPattern::Solid
@@ -3928,26 +3953,15 @@ impl Scene {
     }
 
     /// A PDF underlay's image for a plot, drawn at print resolution, a DWF
-    /// underlay's whole, and an OLE picture's at its own size, not the
-    /// view's; `None` for anything else, which plots as it is shown.
+    /// underlay's whole, and an OLE metafile's, not as the view shows it;
+    /// `None` for anything else, which plots as it is shown.
     pub(super) fn print_underlay_image(
         &self,
         entity: &document::entities::EntityType,
     ) -> Option<ImageModel> {
         if let EntityType::Ole2Frame(ole) = entity {
-            // Only a metafile drawn for the view in sight differs from its
-            // own size; anything else plots the raster already shown.
-            let sized_to_view = self.raster_refresh.ole_scale.world_per_pixel.is_some()
-                && ole.common.owner_handle == self.current_layout_block_handle();
-            if !sized_to_view {
-                return None;
-            }
-            let picture = crate::scene::model::ole_pres::picture(&ole.encoded_payload())?;
-            if !picture.is_metafile() {
-                return None;
-            }
             let shown = self.models.images.get(&ole.common.handle)?;
-            return ImageModel::from_ole2frame(ole).map(|model| ImageModel {
+            return ImageModel::from_ole2frame_for_print(ole).map(|model| ImageModel {
                 render_instance: shown.render_instance.clone(),
                 draw_depth: shown.draw_depth,
                 ..model
@@ -3964,13 +3978,10 @@ impl Scene {
         if def.underlay_type == document::entities::UnderlayType::Dgn {
             return None;
         }
-        let owner = u.common.owner_handle;
-        let background = if owner.is_null() || owner == self.model_space_block_handle() {
-            self.view_state.bg_color
-        } else {
-            self.view_state.paper_bg_color
-        };
-        ImageModel::from_underlay_for_print(u, def, background)
+        // A plot is on white paper, whatever the background on screen is: the
+        // background adjustment would turn the page's black ink nearly white
+        // for a dark one.
+        ImageModel::from_underlay_for_print(u, def, [1.0; 4])
     }
 
     /// VSEDGESMOOTH: draw mesh edges at `degrees`; the meshes are built
@@ -4204,6 +4215,17 @@ impl Scene {
         layer: Option<&str>,
         entity_style: Option<(document::types::Color, document::types::Transparency)>,
     ) -> Handle {
+        let entity = self.hatch_entity(model, layer, entity_style);
+        self.add_entity(entity)
+    }
+
+    /// The hatch entity that draws `model`, not yet in the drawing.
+    pub fn hatch_entity(
+        &self,
+        model: HatchModel,
+        layer: Option<&str>,
+        entity_style: Option<(document::types::Color, document::types::Transparency)>,
+    ) -> EntityType {
         let mut dxf = DxfHatch::new();
         dxf.style = model.style;
         if let Some(plane) = model.fill_plane {
@@ -4362,6 +4384,7 @@ impl Scene {
             kind,
             invert,
             shift,
+            ..
         } = &model.pattern
         {
             let to_color = |c: [f32; 4]| document::types::Color::Rgb {
@@ -4420,7 +4443,7 @@ impl Scene {
             entity.common_mut().transparency = self.session.document.current_entity_transparency();
         }
 
-        self.add_entity(entity)
+        entity
     }
 
     pub fn clear(&mut self) {
@@ -4466,6 +4489,7 @@ impl Scene {
     /// standard linetypes and a compatible page setup on every paper layout.
     pub fn populate_new_drawing_defaults(&mut self) {
         self.session.document.header.fingerprint_guid = crate::scene::block_authoring::new_guid();
+        self.session.document.header.code_page = crate::sys::new_drawing_code_page();
         // Metric before the linetypes go in: they take the drawing's sizes.
         self.session.document.header.measurement = 1;
         crate::catalog::linetypes::populate_document(&mut self.session.document);
@@ -4507,6 +4531,11 @@ impl Scene {
                 document::objects::ObjectType::Layout(l) if l.name != "Model" => {
                     crate::scene::apply_default_page_setup(l, "");
                     self.layout_setup.unopened_layouts.insert(l.name.clone());
+                }
+                // The Model tab plots shaded views at normal quality too.
+                document::objects::ObjectType::Layout(l) => {
+                    l.shade_plot_resolution =
+                        document::objects::ShadePlotResolutionLevel::Normal.to_code();
                 }
                 // The codec's Standard multileader style is sized in inches;
                 // the metric template's is in millimetres. Left as-is, a new

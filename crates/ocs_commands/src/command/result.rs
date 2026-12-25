@@ -175,6 +175,9 @@ pub enum HostRequest {
         /// Existing-entity edits leave this as `None` and load the document
         /// entity instead.
         template: Option<Box<document::MText>>,
+        /// The text is complete (-MTEXT): save it at once, without showing
+        /// the editor.
+        commit: bool,
     },
     /// Collect rich text without creating an MText entity.
     SuspendForMTextInput {
@@ -406,6 +409,8 @@ pub enum DocumentEdit {
     CommitEntities(Vec<document::EntityType>),
     /// Commit several entities in one undo step and end the command.
     CommitEntitiesAndExit(Vec<document::EntityType>),
+    /// `CommitEntitiesAndExit`, then print the message.
+    CommitEntitiesAndReport(Vec<document::EntityType>, String),
     /// Commit a document entity to the document and end the command.
     CommitAndExit(document::EntityType),
     /// `CommitAndExit`, then print the message.

@@ -190,8 +190,8 @@ impl OpenCADStudio {
                         let pad_x = (aabb[2] - aabb[0]) * 0.1;
                         let pad_y = (aabb[3] - aabb[1]) * 0.1;
                         scene.zoom_to_window(
-                            glam::Vec3::new((aabb[0] - pad_x) as f32, (aabb[1] - pad_y) as f32, 0.0),
-                            glam::Vec3::new((aabb[2] + pad_x) as f32, (aabb[3] + pad_y) as f32, 0.0),
+                            glam::DVec3::new(aabb[0] - pad_x, aabb[1] - pad_y, 0.0),
+                            glam::DVec3::new(aabb[2] + pad_x, aabb[3] + pad_y, 0.0),
                         );
                     }
                 }
@@ -280,6 +280,7 @@ impl OpenCADStudio {
             .collect();
         self.multiplot.available_plot_styles = crate::io::plot_style::available_table_names();
         self.multiplot.custom_papers = self.plot_ui.plot_dialog.custom_papers.clone();
+        self.multiplot.only_custom_papers = self.plot_ui.plot_dialog.only_custom_papers;
     }
 
     fn on_multiplot_open(&mut self) -> Task<Message> {
@@ -1003,6 +1004,8 @@ fn slice_plot_content(base: &PlotContent, wcs_aabb: [f64; 4]) -> PlotContent {
         entity_plot_styles,
         links,
         destination: None,
+        sheet_name: None,
+        scales: base.scales.clone(),
         object_data: base.object_data.clone(),
         object_of: base
             .object_of

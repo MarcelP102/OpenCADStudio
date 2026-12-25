@@ -1,13 +1,13 @@
 //! Read-only civil query ops: station-offset points on alignments and TIN
 //! surface statistics.
 //!
-//! Both ops answer from the already-decoded civil records (`ArchEntityData`)
+//! Both ops answer from the already-decoded civil records (`ToolsetEntity`)
 //! without touching the document: a station-offset read solves the alignment's
 //! stored design elements into a point the way Civil 3D's `GetPointAtStation`
 //! does, and a surface read tallies the triangulation the record keeps. No op
 //! here writes, selects, or rebuilds anything.
 
-use document::classes::arch::ArchEntityData;
+use document::classes::ToolsetEntity;
 use document::classes::civil::{AlignmentPiece, StationEquation, TinSurface};
 use document::entities::{EntityType, ExtendedEntityData};
 use document::types::Vector2;
@@ -44,11 +44,11 @@ fn arch_named<'a>(
     document: &'a document::Document,
     handle: Handle,
     dxf_name: &str,
-) -> Option<&'a ArchEntityData> {
+) -> Option<&'a ToolsetEntity> {
     let EntityType::Extended(entity) = document.get_entity(handle)? else {
         return None;
     };
-    let ExtendedEntityData::Arch(data) = &entity.data else {
+    let ExtendedEntityData::Civil(data) = &entity.data else {
         return None;
     };
     (data.dxf_name == dxf_name).then_some(data)
@@ -242,7 +242,7 @@ pub(crate) fn civil_surface_stats(document: &document::Document, req: &Value) ->
     let Some(handle) = super::automation::request_handle(&req["handle"]) else {
         return err("civil_surface_stats: missing or invalid \"handle\"");
     };
-    let Some(data) = arch_named(document, handle, "AECC_TIN_SURFACE") else {
+    if arch_named(document, handle, "AECC_TIN_SURFACE").is_none() {
         return err(format!(
             "civil_surface_stats: handle {:?} is not an AECC_TIN_SURFACE",
             req["handle"].as_str().unwrap_or_default()
@@ -250,7 +250,7 @@ pub(crate) fn civil_surface_stats(document: &document::Document, req: &Value) ->
     };
     // The built triangulation, falling back to the stored snapshot a surface
     // keeps from its last build.
-    let surface = data.tin_surface().or_else(|| data.tin_snapshot());
+    let surface = crate::entities::civil::current_tin(document, handle);
     let Some(surface) = surface else {
         return err(format!(
             "civil_surface_stats: handle {:X} keeps no readable triangulation",
@@ -281,13 +281,13 @@ pub(crate) fn civil_surface_mesh(document: &document::Document, req: &Value) -> 
     let Some(handle) = super::automation::request_handle(&req["handle"]) else {
         return err("civil_surface_mesh: missing or invalid \"handle\"");
     };
-    let Some(data) = arch_named(document, handle, "AECC_TIN_SURFACE") else {
+    if arch_named(document, handle, "AECC_TIN_SURFACE").is_none() {
         return err(format!(
             "civil_surface_mesh: handle {:?} is not an AECC_TIN_SURFACE",
             req["handle"].as_str().unwrap_or_default()
         ));
     };
-    let surface = data.tin_surface().or_else(|| data.tin_snapshot());
+    let surface = crate::entities::civil::current_tin(document, handle);
     let Some(surface) = surface else {
         return err(format!(
             "civil_surface_mesh: handle {:X} keeps no readable triangulation",

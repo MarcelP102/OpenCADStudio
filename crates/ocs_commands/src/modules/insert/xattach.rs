@@ -133,7 +133,12 @@ const NONZERO: &str = "Value must be nonzero.";
 /// Raster image files ATTACH places as images.
 pub const IMAGE_EXTENSIONS: &[&str] = &[
     "bmp", "gif", "jpg", "jpeg", "png", "tif", "tiff", "webp", "jp2",
+    #[cfg(not(target_arch = "wasm32"))]
+    "ecw",
 ];
+
+/// Point cloud files: a project of scans, a scan, a survey.
+pub const POINT_CLOUD_EXTENSIONS: &[&str] = &["rcp", "rcs", "las"];
 
 /// Whether `path`, the file of a reference, may go to the program that the
 /// system has for it. A drawing can name any file as its image, also a program,
@@ -148,7 +153,8 @@ pub fn is_reference_document(path: &std::path::Path) -> bool {
             .is_some_and(|ext| {
                 let ext = ext.to_ascii_lowercase();
                 IMAGE_EXTENSIONS.contains(&ext.as_str())
-                    || ["pdf", "dwf", "dwfx", "dgn", "rcp", "rcs", "ifc"].contains(&ext.as_str())
+                    || POINT_CLOUD_EXTENSIONS.contains(&ext.as_str())
+                    || ["pdf", "dwf", "dwfx", "dgn", "ifc"].contains(&ext.as_str())
             })
     };
     known(path) && std::fs::canonicalize(path).is_ok_and(|target| known(&target))
@@ -640,6 +646,25 @@ pub fn existing_reference(scene: &Scene, name: &str) -> Option<String> {
         .map(|br| br.name.clone())
 }
 
+/// Opening a drawing leaves out an unplaced reference that a nested one already
+/// loaded (`XrefStatus::Deferred`). Before `name` is placed it needs its content.
+pub fn load_empty_reference(scene: &mut Scene, name: &str, host_file: Option<&std::path::Path>) {
+    let Some(base_dir) = host_file.and_then(std::path::Path::parent) else {
+        return;
+    };
+    let doc = &mut scene.session.document;
+    let Some(key) = doc
+        .block_records
+        .get(name)
+        .filter(|br| br.entity_handles.is_empty() && !br.flags.is_xref_unloaded)
+        .map(|br| br.handle)
+    else {
+        return;
+    };
+    let _ = crate::io::xref::resolve_xrefs_for_keys(doc, base_dir, &[key].into_iter().collect());
+    scene.bump_geometry();
+}
+
 /// The path to store for `request`: full, relative to the saved host, or
 /// the file name alone. A relative path needs a saved host; until then the
 /// full path is kept, as the reference does.
@@ -722,6 +747,7 @@ pub fn prepare_named_xref_definition_with(
 ) -> String {
     let stem = stem.to_string();
     if let Some(existing) = existing_reference(scene, &stem) {
+        load_empty_reference(scene, &existing, host_file);
         return existing;
     }
     prepare_new_xref_definition(&mut scene.session.document, request, host_file, &stem, read)

@@ -754,12 +754,8 @@ impl Scene {
     /// Resolve cached block copies before consumers transform or count their
     /// points, just like the handle-based edit preview snapshots.
     pub fn wires_for_entities(&self, entities: &[document::EntityType]) -> Vec<WireModel> {
-        let context = std::cell::OnceCell::new();
-        let wires = entities
-            .iter()
-            .flat_map(|e| self.tessellate_one_in(&context, e))
-            .collect();
-        transform_preview_wires(wires)
+        let entities: Vec<&EntityType> = entities.iter().collect();
+        transform_preview_wires(self.tessellate_all(&entities))
     }
 
     /// Shows `wires` as temporary graphics (kept across commands; REGEN
@@ -796,18 +792,13 @@ impl Scene {
         let Some(br) = self.session.document.block_records.get(name) else {
             return vec![];
         };
-        let mut out = Vec::new();
-        let context = std::cell::OnceCell::new();
-        for &eh in &br.entity_handles {
-            let Some(e) = self.session.document.get_entity(eh) else {
-                continue;
-            };
-            if matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_)) || e.common().invisible {
-                continue;
-            }
-            out.extend(self.tessellate_one_in(&context, e));
-        }
-        transform_preview_wires(out)
+        let shown: Vec<&EntityType> = br
+            .entity_handles
+            .iter()
+            .filter_map(|&handle| self.session.document.get_entity(handle))
+            .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_)) && !e.common().invisible)
+            .collect();
+        transform_preview_wires(self.tessellate_all(&shown))
     }
 }
 
@@ -859,6 +850,30 @@ mod tests {
         let before = crate::scene::TESSELLATION_CONTEXTS.with(|count| count.get());
         pass();
         crate::scene::TESSELLATION_CONTEXTS.with(|count| count.get()) - before
+    }
+
+    #[test]
+    fn a_long_list_gives_the_wires_of_its_objects_in_order() {
+        let mut s = Scene::new();
+        let entities: Vec<_> = (0..600).map(|i| line(i as f64)).collect();
+        s.define_block_from_owned_entities(entities, "Many", glam::DVec3::ZERO).unwrap();
+        let record = s.session.document.block_records.get("Many").unwrap();
+        let context = std::cell::OnceCell::new();
+        let one_by_one: Vec<_> = record
+            .entity_handles
+            .iter()
+            .filter_map(|&handle| s.session.document.get_entity(handle))
+            .filter(|e| matches!(e, EntityType::Line(_)))
+            .flat_map(|e| s.tessellate_one_in(&context, e))
+            .map(|wire| (wire.name.clone(), wire.points.to_vec(), wire.color))
+            .collect();
+        assert_eq!(one_by_one.len(), 600);
+        let mut together = Vec::new();
+        let resolved = contexts_resolved(|| together = s.block_preview_wires("Many"));
+        assert_eq!(resolved, 1);
+        let together: Vec<_> =
+            together.iter().map(|wire| (wire.name.clone(), wire.points.to_vec(), wire.color)).collect();
+        assert_eq!(together, one_by_one);
     }
 
     #[test]
@@ -914,7 +929,7 @@ mod tests {
         let wires = scene.whole_hit_test_wires();
         let changes = scene.replay_interaction_changes_since(base_epoch).unwrap();
         let resolved = contexts_resolved(|| {
-            let overlay = scene.interaction_overlay_changed_index(base_epoch, &changes, Some(&wires));
+            let overlay = scene.interaction_overlay_changed_index(base_epoch, &changes, Some(&wires.wires));
             assert_eq!(overlay.wires.len(), 1);
         });
         assert_eq!(resolved, 0, "current resident geometry needs no new tessellation context");
@@ -927,11 +942,11 @@ mod tests {
         let wires = scene.whole_hit_test_wires();
         let epoch = scene.epochs.geometry_epoch;
         let space = scene.interaction_space_key();
-        let source = Arc::as_ptr(&wires) as usize;
-        let index = Arc::new(InteractionIndex::build(&wires));
+        let source = Arc::as_ptr(&wires.wires) as usize;
+        let index = Arc::new(InteractionIndex::build(&wires.wires));
         let added = scene.add_entity(line(100.0));
         assert!(scene.install_prepared_interaction_index_for_space(
-            epoch, source, Arc::downgrade(&wires), index, Some(space),
+            epoch, source, Arc::downgrade(&wires.wires), index, Some(space),
         ));
         let (base_epoch, _, changes) = scene.interaction_overlay_base().unwrap();
         assert_eq!(base_epoch, epoch);
@@ -1231,23 +1246,50 @@ impl Scene {
     fn indicator_text(
         indicator: &crate::entities::table::TableIndicator,
     ) -> Vec<crate::scene::pipeline::text_gpu::TextVertex> {
-        use crate::entities::text_support::{layout_mtext, MTextRenderOpts, MTextVAnchor};
+        let labels = indicator.labels.iter().map(|(text, center)| {
+            (
+                text.as_str(),
+                [center.x as f64, center.y as f64, center.z as f64],
+            )
+        });
+        Self::overlay_text(
+            labels,
+            indicator.text_height,
+            indicator.rotation,
+            &indicator.style,
+            (0.5, crate::entities::text_support::MTextVAnchor::Middle),
+            INDICATOR_TEXT,
+        )
+    }
+
+    /// Screen-only text for an overlay: each label at its point, at
+    /// `height` in drawing units, placed by `anchor` (horizontal fraction,
+    /// vertical anchor), in `color`.
+    pub(super) fn overlay_text<'a>(
+        labels: impl IntoIterator<Item = (&'a str, [f64; 3])>,
+        height: f32,
+        rotation: f32,
+        style: &crate::entities::text_support::ResolvedTextStyle,
+        anchor: (f32, crate::entities::text_support::MTextVAnchor),
+        color: [f32; 4],
+    ) -> Vec<crate::scene::pipeline::text_gpu::TextVertex> {
+        use crate::entities::text_support::{layout_mtext, MTextRenderOpts};
         let mut verts = Vec::new();
         let Ok(mut atlas) = crate::scene::text::sdf_atlas::text_atlas().lock() else {
             return verts;
         };
-        for (text, center) in &indicator.labels {
+        for (text, at) in labels {
             let layout = layout_mtext(&MTextRenderOpts {
                 layer_color: None,
                 columns: Default::default(),
                 value: text,
-                insertion: [center.x as f64, center.y as f64, center.z as f64],
-                height: indicator.text_height,
+                insertion: at,
+                height,
                 rect_w: 0.0,
-                rotation: indicator.rotation,
-                style: &indicator.style,
-                attach_h_anchor: 0.5,
-                v_anchor: MTextVAnchor::Middle,
+                rotation,
+                style,
+                attach_h_anchor: anchor.0,
+                v_anchor: anchor.1,
                 line_spacing_factor: 1.0,
                 exact_line_spacing: false,
                 rectangle_height: 0.0,
@@ -1271,9 +1313,9 @@ impl Scene {
                 crate::scene::pipeline::text_gpu::push_glyph_vertices(
                     &mut verts,
                     &quads,
-                    [stroke.origin[0], stroke.origin[1], center.z as f64],
+                    [stroke.origin[0], stroke.origin[1], at[2]],
                     1.0,
-                    INDICATOR_TEXT,
+                    color,
                     0.0,
                 );
             }

@@ -18,6 +18,7 @@
 //     Dimension   → Lines (extension + dimension + arrows) + Text
 //     MText       → Text lines
 //     Region      → Lines, Arcs, Circles, Ellipses, Splines (from ACIS B-Rep loops or wires)
+//     Mesh, polygon mesh, polyface mesh → 3D faces, one per face it draws
 //     Hatch       → Lines of its pattern, clipped to the boundary (not solid/gradient)
 //     Proxy / application / civil object → what it draws: polylines, SOLIDs, Text
 //
@@ -35,6 +36,7 @@ use document::tables::BlockRecord;
 use document::types::Vector3;
 use document::{Document, EntityType, Handle};
 
+use crate::entities::attribute::insertion_is_derived;
 use crate::entities::transform::WorkingPlane;
 use crate::entities::curve::lwpolyline_world_xy;
 use glam::DVec3;
@@ -175,7 +177,7 @@ fn explode_entity_in_context(
         EntityType::Insert(ins) => {
             let pieces = ins
                 .block_entities_from_document(document)
-                .map(|entities| ins.explode(&entities))
+                .map(|entities| crate::entities::transform::explode_insert(document, ins, entities))
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|entity| {
@@ -214,9 +216,137 @@ fn explode_entity_in_context(
         }
         EntityType::MText(t) => crate::entities::mtext::explode_mtext(t, document),
         EntityType::Region(region) => explode_region(region),
-        EntityType::Unknown(_) | EntityType::Extended(_) => explode_proxy(entity, document),
+        EntityType::Mesh(_) | EntityType::PolygonMesh(_) | EntityType::PolyfaceMesh(_) => {
+            explode_mesh(entity)
+        }
+        EntityType::Unknown(_) | EntityType::Extended(_) => {
+            match crate::entities::arch::plan_block(entity, document) {
+                Some(insert) => explode_entity_in_context(
+                    &EntityType::Insert(insert),
+                    document,
+                    annotation_scale_handle,
+                ),
+                None => explode_proxy(entity, document),
+            }
+        }
         _ => vec![],
     }
+}
+
+// ── Mesh explode ───────────────────────────────────────────────────────────
+
+/// The faces a mesh draws, as 3D faces: a smoothed mesh gives those of its
+/// smoothed shape. A polyface mesh keeps its face colours and hidden edges,
+/// and its faces of one or two vertices become points and lines.
+fn explode_mesh(entity: &EntityType) -> Vec<EntityType> {
+    use crate::entities::mesh::{display_mesh, mesh_polygons};
+    use document::entities::Point;
+
+    let mut common = entity.common().clone();
+    common.handle = Handle::NULL;
+    common.reactors.clear();
+    common.xdictionary_handle = None;
+    common.graphic_data = None;
+
+    if let EntityType::PolyfaceMesh(mesh) = entity {
+        return mesh
+            .faces
+            .iter()
+            .filter_map(|face| {
+                let indices = [face.index1, face.index2, face.index3, face.index4];
+                let corners: Vec<(Vector3, bool)> = indices
+                    .into_iter()
+                    .filter(|&index| index != 0)
+                    .map(|index| {
+                        let vertex = mesh.vertices.get(index.unsigned_abs() as usize - 1)?;
+                        Some((vertex.location, index < 0))
+                    })
+                    .collect::<Option<_>>()?;
+                let mut common = common.clone();
+                if let Some(color) = face.color {
+                    common.color = color;
+                }
+                match corners.as_slice() {
+                    [] => None,
+                    [(at, _)] => Some(EntityType::Point(Point {
+                        common,
+                        location: *at,
+                        ..Point::new()
+                    })),
+                    [(start, _), (end, _)] => Some(EntityType::Line(LineEnt {
+                        common,
+                        start: *start,
+                        end: *end,
+                        ..LineEnt::new()
+                    })),
+                    _ => {
+                        let points: Vec<Vector3> = corners.iter().map(|corner| corner.0).collect();
+                        let hidden: Vec<bool> = corners.iter().map(|corner| corner.1).collect();
+                        Some(face_3d(&common, &points, &hidden))
+                    }
+                }
+            })
+            .collect();
+    }
+
+    let polygons = match entity {
+        EntityType::Mesh(mesh) => {
+            let drawn = display_mesh(mesh);
+            Some((drawn.vertices, drawn.faces))
+        }
+        _ => mesh_polygons(entity),
+    };
+    let Some((vertices, faces)) = polygons else {
+        return vec![];
+    };
+    let mut pieces = Vec::with_capacity(faces.len());
+    for face in &faces {
+        let Some(corners) = face
+            .iter()
+            .map(|&index| vertices.get(index).copied())
+            .collect::<Option<Vec<[f64; 3]>>>()
+        else {
+            continue;
+        };
+        let point = |k: usize| Vector3::new(corners[k][0], corners[k][1], corners[k][2]);
+        match corners.len() {
+            0..=2 => {}
+            3 | 4 => {
+                let points: Vec<Vector3> = (0..corners.len()).map(point).collect();
+                pieces.push(face_3d(&common, &points, &[false; 4]));
+            }
+            // More corners than a 3D face has: triangles, with the edges the
+            // mesh does not have hidden.
+            n => {
+                for triangle in crate::entities::mesh::triangulate_planar_indices(&corners) {
+                    let hidden = [0, 1, 2].map(|k| {
+                        let (a, b) = (triangle[k], triangle[(k + 1) % 3]);
+                        (a + 1) % n != b && (b + 1) % n != a
+                    });
+                    pieces.push(face_3d(&common, &triangle.map(point), &hidden));
+                }
+            }
+        }
+    }
+    pieces
+}
+
+/// A 3D face of three or four corners; `hidden[k]` is the edge that leaves
+/// corner `k`.
+fn face_3d(common: &EntityCommon, corners: &[Vector3], hidden: &[bool]) -> EntityType {
+    use document::entities::{Face3D, InvisibleEdgeFlags};
+    let triangle = corners.len() == 3;
+    let fourth = if triangle { corners[2] } else { corners[3] };
+    let mut face = Face3D::new(corners[0], corners[1], corners[2], fourth);
+    face.common = common.clone();
+    // The third edge of a triangle has no length; the one back to the first
+    // corner is the fourth.
+    let edges = if triangle { [0, 1, 3, 3] } else { [0, 1, 2, 3] };
+    let bits = (0..corners.len())
+        .filter(|&k| hidden[k])
+        .fold(0u8, |bits, k| bits | 1 << edges[k]);
+    face.invisible_edges = InvisibleEdgeFlags::from_bits(bits);
+    EntityType::Face3D(face)
 }
 
 // ── Proxy / application object explode ─────────────────────────────────────
@@ -487,12 +617,18 @@ fn attribute_definition_as_text(
     text.common = definition.common.clone();
     finish_attribute_common(insert, &mut text.common);
     text.value = definition.default_value.clone();
-    text.insertion_point = definition.insertion_point;
-    text.alignment_point = justified_alignment(
+    // A justified definition starts where its tag does; saving works out the
+    // start of the value.
+    let (h, v) = (
         definition.horizontal_alignment,
         definition.vertical_alignment,
-        definition.alignment_point,
     );
+    text.insertion_point = if insertion_is_derived(h, v, false) {
+        definition.alignment_point
+    } else {
+        definition.insertion_point
+    };
+    text.alignment_point = justified_alignment(h, v, definition.alignment_point);
     text.height = definition.height;
     text.rotation = definition.rotation;
     text.width_factor = definition.width_factor;
@@ -2108,6 +2244,11 @@ pub fn explode_dimension(dim: &Dimension, doc: &Document) -> Vec<EntityType> {
         // The live-render text entity carries the dimension's dictionary;
         // the baked copy must not share it (see above).
         tent.common_mut().xdictionary_handle = None;
+        // Nor its handle: EXPLODE erases the dimension, and a new object under
+        // an erased handle is a second member of its block, which DXF writes
+        // twice.
+        tent.common_mut().handle = Handle::NULL;
+        tent.common_mut().reactors.clear();
         result.push(tent);
     }
 
@@ -2412,6 +2553,33 @@ mod tests {
         insert.row_count = u16::MAX;
         insert.column_count = u16::MAX;
         assert!(explode_entity(&EntityType::Insert(insert), &doc).is_empty());
+    }
+
+    /// BURST makes a text of a constant attribute. The definition starts where
+    /// its tag does; the value, where saving works out.
+    #[test]
+    fn a_burst_constant_attribute_does_not_start_where_its_tag_did() {
+        use document::entities::attribute_definition::HorizontalAlignment;
+        let mut doc = Document::new();
+        let at = Vector3::new(5.0, 5.0, 0.0);
+        let mut number = AttributeDefinition::new("NUMBER".into(), String::new(), "7".into());
+        number.flags.constant = true;
+        number.horizontal_alignment = HorizontalAlignment::Center;
+        number.alignment_point = at;
+        number.insertion_point = Vector3::new(1.0, 5.0, 0.0);
+        crate::entities::doc_edit::define_block_raw_doc(
+            &mut doc,
+            "BUBBLE",
+            Vector3::ZERO,
+            &[EntityType::AttributeDefinition(number)],
+        );
+        let insert = EntityType::Insert(document::entities::Insert::new("BUBBLE", Vector3::ZERO));
+        let burst = plan_burst(&[(Handle::new(1), &insert)], &doc);
+        let [EntityType::Text(text)] = burst[0].1.as_slice() else {
+            panic!("one text: {burst:?}");
+        };
+        assert_eq!(text.value, "7");
+        assert_eq!((text.alignment_point, text.insertion_point), (Some(at), at));
     }
 
     /// A pattern hatch explodes into its pattern lines on the hatch plane,
@@ -3021,6 +3189,46 @@ mod tests {
         );
     }
 
+    /// The deviations of DIMTOL are in the saved picture, as they are on
+    /// screen, from the style and from an override (#5854).
+    #[test]
+    fn a_tolerance_is_baked_beside_the_measurement() {
+        use document::xdata::XDataValue::{Integer16, Real};
+        for overridden in [false, true] {
+            let mut doc = Document::new();
+            let mut dim = document::entities::DimensionLinear::new(
+                Vector3::ZERO,
+                Vector3::new(40.0, 0.0, 0.0),
+            );
+            dim.definition_point = Vector3::new(40.0, 10.0, 0.0);
+            dim.base.text_middle_point = Vector3::new(20.0, 10.0, 0.0);
+            dim.base.actual_measurement = 40.0;
+            if overridden {
+                for (code, value) in [(71, Integer16(1)), (47, Real(0.0)), (48, Real(0.03))] {
+                    crate::entities::dim_override::set_on_common(
+                        &mut dim.base.common,
+                        code,
+                        Some(value),
+                    );
+                }
+            } else {
+                let name = dim.base.style_name.clone();
+                let style = doc.dim_styles.get_mut(&name).expect("the dimension's style");
+                (style.dimtol, style.dimtp, style.dimtm) = (true, 0.0, 0.03);
+            }
+            let texts: Vec<String> = explode_dimension(&Dimension::Linear(dim), &doc)
+                .into_iter()
+                .filter_map(|entity| match entity {
+                    EntityType::Text(text) => Some(text.value),
+                    EntityType::MText(text) => Some(text.value.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts.len(), 2, "{texts:?}");
+            assert!(texts[0].starts_with("40") && texts[1].contains("03"), "{texts:?}");
+        }
+    }
+
     // An angular dimension must bake its swept ARC (not just two rays), else a
     // saved+reloaded angular dim collapses to a V. The block should carry the
     // two extension lines plus many arc chords.
@@ -3546,6 +3754,114 @@ mod tests {
                 other => panic!("unexpected piece type: {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn a_mesh_explodes_into_the_faces_it_draws() {
+        use document::entities::{Face3D, Mesh, MeshFace, PolygonMeshEntity, PolygonMeshVertex};
+
+        let doc = Document::new();
+        let faces = |entity: EntityType| -> Vec<Face3D> {
+            explode_entity(&entity, &doc)
+                .into_iter()
+                .map(|piece| match piece {
+                    EntityType::Face3D(face) => face,
+                    other => panic!("unexpected piece type: {other:?}"),
+                })
+                .collect()
+        };
+        let at = |x: f64, y: f64| Vector3::new(x, y, 1.0);
+
+        // A square beside an L of six corners.
+        let mut mesh = Mesh::new();
+        mesh.common.layer = "Roof".into();
+        mesh.common.handle = Handle::new(0x99);
+        mesh.vertices = vec![
+            at(0.0, 0.0),
+            at(4.0, 0.0),
+            at(4.0, 4.0),
+            at(0.0, 4.0),
+            at(8.0, 0.0),
+            at(8.0, 2.0),
+            at(6.0, 2.0),
+            at(6.0, 4.0),
+        ];
+        mesh.faces = vec![
+            MeshFace::quad(0, 1, 2, 3),
+            MeshFace::new(vec![1, 4, 5, 6, 7, 2]),
+        ];
+        let pieces = faces(EntityType::Mesh(mesh.clone()));
+        assert_eq!(pieces.len(), 5, "one quad and the four triangles of the L");
+        assert!(pieces
+            .iter()
+            .all(|face| face.common.layer == "Roof" && face.common.handle.is_null()));
+        assert_eq!(pieces[0].third_corner, at(4.0, 4.0));
+        assert_eq!(pieces[0].invisible_edges.bits(), 0);
+        // Three inner edges, each hidden on the two triangles beside it.
+        let hidden: u32 = pieces[1..]
+            .iter()
+            .map(|face| face.invisible_edges.bits().count_ones())
+            .sum();
+        assert_eq!(hidden, 6);
+        let area: f64 = pieces[1..]
+            .iter()
+            .map(|face| {
+                let (a, b, c) = (face.first_corner, face.second_corner, face.third_corner);
+                ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).abs() / 2.0
+            })
+            .sum();
+        assert!((area - 12.0).abs() < 1e-9, "{area}");
+
+        // Smoothed once, every face splits into one quad per corner.
+        mesh.subdivision_level = 1;
+        assert_eq!(faces(EntityType::Mesh(mesh)).len(), 10);
+
+        let mut grid = PolygonMeshEntity::new();
+        (grid.m_vertex_count, grid.n_vertex_count) = (3, 2);
+        grid.vertices = (0..6)
+            .map(|k| PolygonMeshVertex {
+                location: at((k / 2) as f64, (k % 2) as f64),
+                ..PolygonMeshVertex::new()
+            })
+            .collect();
+        assert_eq!(faces(EntityType::PolygonMesh(grid)).len(), 2);
+    }
+
+    #[test]
+    fn a_polyface_mesh_keeps_its_colours_and_hidden_edges_when_exploded() {
+        use document::entities::{PolyfaceFace, PolyfaceMesh, PolyfaceVertex};
+        use document::types::Color;
+
+        let mut mesh = PolyfaceMesh::new();
+        mesh.vertices = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]
+            .map(|(x, y)| PolyfaceVertex::new(Vector3::new(x, y, 0.0)))
+            .to_vec();
+        let face = |indices: [i16; 4]| {
+            let mut face = PolyfaceFace::triangle(0, 0, 0);
+            [face.index1, face.index2, face.index3, face.index4] = indices;
+            face
+        };
+        mesh.faces = vec![
+            face([1, 2, -3, 0]),
+            face([-1, 2, 3, 4]),
+            face([1, 3, 0, 0]),
+            face([4, 0, 0, 0]),
+        ];
+        mesh.faces[0].color = Some(Color::Index(3));
+        let pieces = explode_entity(&EntityType::PolyfaceMesh(mesh), &Document::new());
+        let [EntityType::Face3D(triangle), EntityType::Face3D(quad), EntityType::Line(line), EntityType::Point(point)] =
+            pieces.as_slice()
+        else {
+            panic!("{pieces:?}");
+        };
+        assert_eq!(triangle.common.color, Color::Index(3));
+        assert_eq!(quad.common.color, Color::ByLayer);
+        // The edge from the third corner back to the first.
+        assert!(triangle.invisible_edges.is_fourth_invisible());
+        assert!(quad.invisible_edges.is_first_invisible());
+        assert_eq!(quad.invisible_edges.bits().count_ones(), 1);
+        assert_eq!(line.end, Vector3::new(4.0, 4.0, 0.0));
+        assert_eq!(point.location, Vector3::new(0.0, 4.0, 0.0));
     }
 
     #[test]

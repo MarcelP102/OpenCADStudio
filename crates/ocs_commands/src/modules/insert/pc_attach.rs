@@ -1,5 +1,5 @@
-// -POINTCLOUDATTACH — attach a point cloud: a scan (.rcs) or a project of
-// scans (.rcp).
+// -POINTCLOUDATTACH — attach a point cloud: a scan (.rcs), a project of scans
+// (.rcp) or a LAS file (.las).
 //
 //   Path to point cloud file to attach:
 //   Specify insertion point <0,0>:      Current insertion point: X = 5.5, Y = 2, Z = 3
@@ -93,7 +93,10 @@ impl PointCloudAttachCommand {
         let path = PathBuf::from(text);
         // A file that is not there is asked for again.
         if !path.is_file() {
-            return CmdResult::NeedPoint;
+            return CmdResult::ReportError(format!(
+                "{} not found.",
+                crate::entities::underlay::display_path(text)
+            ));
         }
         // The host reads the file off the UI thread; if no scan can be read,
         // it says so and the command ends.

@@ -105,7 +105,7 @@ fn field_run_corner_groups(
     ref_origin: [f64; 2],
 ) -> Option<Vec<[[f64; 2]; 4]>> {
     use crate::entities::text_support::{
-        mtext_visible_count, resolve_dxf_special_chars, resolve_text_style, text_char_cells,
+        mtext_visible_count, resolve_dxf_special_chars, text_char_cells,
         GlyphBox,
     };
     let handle = entity.common().handle;
@@ -150,18 +150,13 @@ fn field_run_corner_groups(
         EntityType::MText(m) => {
             let spans = document::fields::field_spans(document, handle, &m.value)?;
             let cells = crate::entities::mtext::glyph_boxes(m, document);
-            let flip = if resolve_text_style(&m.style, document).is_upside_down {
-                std::f64::consts::PI
-            } else {
-                0.0
-            };
             from_cells(
                 &mut lines,
                 &cells,
                 &m.value,
                 &spans,
                 [m.insertion_point.x, m.insertion_point.y],
-                m.rotation + flip,
+                m.rotation,
             )?;
         }
         // A multi-line attribute is laid out like MTEXT.
@@ -457,6 +452,41 @@ fn polyline_walks_one_dash_path(
         && polyline_max_width(entity) <= 1e-9
 }
 
+/// A 3D polyline's wire `points` as its linetype runs along them
+/// (LINETYPE3DPLINE on): without linetype generation the pattern starts
+/// again at each vertex, so each segment is a run of its own. A fit
+/// polyline, and one with linetype generation, runs on as one. The flag
+/// says the runs restart (the wire's `plinegen` off).
+fn polyline3d_dash_runs(
+    entity: &EntityType,
+    points: Vec<[f64; 3]>,
+    pattern_length: f32,
+    display_options: &crate::scene::cache::block_cache::DisplayOptions,
+) -> (Vec<[f64; 3]>, bool) {
+    let EntityType::Polyline3D(polyline) = entity else {
+        return (points, false);
+    };
+    let fitted = polyline.flags.spline_fit
+        || polyline.smooth_type != document::entities::polyline3d::SmoothSurfaceType::None;
+    if !display_options.linetype_3d_pline
+        || pattern_length <= 1e-6
+        || polyline.flags.linetype_continuous
+        || fitted
+        || points.len() < 3
+        || points.iter().any(|p| !p[0].is_finite())
+    {
+        return (points, false);
+    }
+    let mut runs = Vec::with_capacity(points.len() * 3);
+    for (index, pair) in points.windows(2).enumerate() {
+        if index > 0 {
+            runs.push([f64::NAN; 3]);
+        }
+        runs.extend_from_slice(pair);
+    }
+    (runs, true)
+}
+
 /// How a dash pattern closes around this entity's wire `points`.
 pub fn dash_closure_of(
     entity: &EntityType,
@@ -466,6 +496,20 @@ pub fn dash_closure_of(
     let closed_polyline = match entity {
         EntityType::Circle(_) => return DashClosure::Curve,
         EntityType::Ellipse(ellipse) if ellipse.is_full() => return DashClosure::Curve,
+        // Endless both ways: the pattern starts at the point the line is given
+        // by. The ends it is drawn to are not ends to align on.
+        EntityType::Ray(_) | EntityType::XLine(_) => {
+            let Some(base) = key_vertices.first() else {
+                return DashClosure::Open;
+            };
+            let off = |p: &[f64; 3]| (0..3).map(|i| (p[i] - base[i]).abs()).sum::<f64>();
+            let nearest = points
+                .enumerate()
+                .min_by(|(_, a), (_, b)| off(a).total_cmp(&off(b)));
+            return DashClosure::Polyline {
+                start: nearest.map_or(0, |(index, _)| index as u32),
+            };
+        }
         EntityType::LwPolyline(polyline) => polyline.is_closed && polyline.plinegen,
         EntityType::Polyline2D(polyline) => {
             polyline.is_closed()
@@ -1167,6 +1211,49 @@ pub fn tessellate(
     wires
 }
 
+/// The wire of a plain point ([`crate::entities::point::is_plain`]), all but
+/// its name and colours. Both the entity tessellation and the point table
+/// ([`crate::scene::point_table`]) take a point's shape from here, so there is
+/// one description of it.
+pub fn plain_point_wire(
+    location: [f64; 3],
+    dot: bool,
+    glyph: crate::entities::point::PointGlyph,
+    line_weight_px: f32,
+    world_per_pixel: Option<f32>,
+) -> WireModel {
+    let (render, marker) = crate::entities::point::plain_render(location, dot, glyph);
+    let points = match render.object {
+        RenderObject::Dot(position) => {
+            return dot_wire_model(
+                Default::default(),
+                WireModel::WHITE,
+                false,
+                position,
+                world_per_pixel,
+            );
+        }
+        RenderObject::Lines(points) => points,
+        _ => Vec::new(),
+    };
+    let (points, points_low) = points_to_ds(points);
+    WireModel {
+        point_marker: marker.map(Box::new),
+        line_weight_px,
+        geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
+            points: points.into(),
+            points_low: points_low.into(),
+            extras: crate::display::wire_model::WireExtras {
+                snap_pts: render.snap_pts,
+                ..Default::default()
+            }
+            .into_optional(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 fn dot_wire_model(
     name: crate::display::wire_model::WireName,
     color: [f32; 4],
@@ -1231,6 +1318,19 @@ fn tessellate_wires(
     };
     let name = crate::display::wire_model::WireName::from_handle(handle);
     if let EntityType::Point(pt) = entity {
+        if crate::entities::point::is_plain(pt) {
+            let mut wire = plain_point_wire(
+                [pt.location.x, pt.location.y, pt.location.z],
+                crate::entities::point::always_dot(pt),
+                crate::entities::point::PointGlyph::of(document),
+                line_weight_px,
+                world_per_pixel,
+            );
+            wire.name = name;
+            wire.color = color;
+            wire.selected = selected;
+            return vec![wire];
+        }
         if let Some(position) = crate::entities::point::dot_location(pt, document) {
             return vec![dot_wire_model(name, color, selected, position, world_per_pixel)];
         }
@@ -1640,6 +1740,13 @@ fn tessellate_wires(
                 // materialisation and (for block content) the block-expand
                 // transform — no separate document-wide collector.
                 let mut sdf_verts: Vec<crate::display::text_vertex::TextVertex> = Vec::new();
+                // The ink of the glyphs, for the mask and the frame of an MTEXT:
+                // the quads above carry the margin of their atlas tiles (#5847).
+                let has_text_box = matches!(
+                    entity,
+                    EntityType::MText(m) if m.background_fill_flags & 0x11 != 0
+                );
+                let mut box_verts: Vec<crate::display::text_vertex::TextVertex> = Vec::new();
                 let mut sdf_by_layer: Vec<std::ops::Range<usize>> = Vec::new();
                 let mut searchable: Vec<crate::display::wire_model::SearchableTextRun> =
                     Vec::new();
@@ -1687,34 +1794,48 @@ fn tessellate_wires(
                                     &run.text,
                                 );
                             let first_vertex = sdf_verts.len();
-                            if let Some(plane) = group.plane {
-                                let scaled_origin = [
-                                    plane.scale_origin[0]
-                                        + (plane.origin[0] - plane.scale_origin[0]) * anno,
-                                    plane.scale_origin[1]
-                                        + (plane.origin[1] - plane.scale_origin[1]) * anno,
-                                    plane.scale_origin[2]
-                                        + (plane.origin[2] - plane.scale_origin[2]) * anno,
-                                ];
-                                crate::scene::pipeline::text_gpu::push_glyph_vertices_on_plane(
-                                    &mut sdf_verts,
+                            let place = |out: &mut Vec<crate::display::text_vertex::TextVertex>,
+                                         quads: &[crate::text::glyph_quads::GlyphQuad]| {
+                                if let Some(plane) = group.plane {
+                                    let scaled_origin = [
+                                        plane.scale_origin[0]
+                                            + (plane.origin[0] - plane.scale_origin[0]) * anno,
+                                        plane.scale_origin[1]
+                                            + (plane.origin[1] - plane.scale_origin[1]) * anno,
+                                        plane.scale_origin[2]
+                                            + (plane.origin[2] - plane.scale_origin[2]) * anno,
+                                    ];
+                                    crate::scene::pipeline::text_gpu::push_glyph_vertices_on_plane(
+                                        out,
+                                        quads,
+                                        scaled_origin,
+                                        plane.x_axis,
+                                        plane.y_axis,
+                                        anno,
+                                        gcolor,
+                                        0.0,
+                                    );
+                                } else {
+                                    crate::display::text_vertex::push_glyph_vertices(
+                                        out,
+                                        quads,
+                                        [slx_v, sly_v, elev_v],
+                                        anno,
+                                        gcolor,
+                                        0.0,
+                                    );
+                                }
+                            };
+                            place(&mut sdf_verts, &quads);
+                            if has_text_box {
+                                let ink = crate::text::glyph_quads::ink_quads(
                                     &quads,
-                                    scaled_origin,
-                                    plane.x_axis,
-                                    plane.y_axis,
-                                    anno,
-                                    gcolor,
-                                    0.0,
+                                    run.height,
+                                    run.rotation,
+                                    run.width_factor,
+                                    run.oblique,
                                 );
-                            } else {
-                                crate::display::text_vertex::push_glyph_vertices(
-                                    &mut sdf_verts,
-                                    &quads,
-                                    [slx_v, sly_v, elev_v],
-                                    anno,
-                                    gcolor,
-                                    0.0,
-                                );
+                                place(&mut box_verts, &ink);
                             }
                             if group.by_layer && sdf_verts.len() > first_vertex {
                                 sdf_by_layer.push(first_vertex..sdf_verts.len());
@@ -1839,7 +1960,7 @@ fn tessellate_wires(
                 // mask and frame must not be lost there.
                 let mtext_chrome = || {
                     let mut wires: Vec<WireModel> = Vec::new();
-                    // MTEXT background mask and frame follow the glyph bounds.
+                    // MTEXT background mask and frame follow the ink of the glyphs.
                     if text_aabb != WireModel::UNBOUNDED_AABB {
                         if let EntityType::MText(m) = entity {
                             // Bit 0 turns the fill on; bit 1 only says that
@@ -1857,7 +1978,7 @@ fn tessellate_wires(
                                 let text_height = m.height * anno;
                                 let pad = (m.background_scale - 1.0).max(0.0) * text_height;
                                 let corner_groups = oriented_mtext_corner_groups(
-                                    &sdf_verts,
+                                    &box_verts,
                                     m,
                                     text_rotation,
                                     pad,
@@ -2204,6 +2325,8 @@ fn tessellate_wires(
             }
 
             RenderObject::Lines(points) => {
+                let (points, vertex_runs) =
+                    polyline3d_dash_runs(entity, points, pattern_length, &display_options);
                 // Points are world-space f64 from entity converters (polyline,
                 // leader, mesh, solid2d, etc.). Subtract world_offset in f64
                 // and split into double-single (high, low) f32 buffers — the
@@ -2235,6 +2358,17 @@ fn tessellate_wires(
                 let mut out = Vec::new();
                 let mut is_first = true;
 
+                // The perimeter of a flat filled SOLID only frames the fill:
+                // it takes no lineweight, which would blunt an arrowhead's tip.
+                let edge_weight_px = if matches!(entity, EntityType::Solid(_))
+                    && !fill_is_3d
+                    && !fill_tris.is_empty()
+                {
+                    0.0
+                } else {
+                    line_weight_px
+                };
+
                 // A thickened wide polyline's extrusion — its corner / cap
                 // edges frame the solid tube and read black (like
                 // solid-with-edges outlines), while the tube fill keeps the
@@ -2263,7 +2397,10 @@ fn tessellate_wires(
                         | EntityType::Spline(_)
                         | EntityType::LwPolyline(_)
                         | EntityType::Polyline2D(_)
-                ) {
+                        | EntityType::Ray(_)
+                        | EntityType::XLine(_)
+                ) || matches!(entity, EntityType::Polyline3D(_)) && display_options.linetype_3d_pline
+                {
                     (pattern_length, pattern)
                 } else {
                     (0.0, [0.0; 8])
@@ -2307,7 +2444,7 @@ fn tessellate_wires(
                             selected,
                             edge_pattern_length,
                             edge_pattern,
-                            line_weight_px,
+                            edge_weight_px,
                             snap,
                             point_marker,
                             true,
@@ -2340,10 +2477,11 @@ fn tessellate_wires(
                             world_width,
                             fill_is_3d,
                             tangent_from_points,
+                            plinegen: !vertex_runs,
                             name: name.clone(),
                             color: edge_color,
                             selected,
-                            line_weight_px,
+                            line_weight_px: edge_weight_px,
                             style: crate::display::wire_model::WireStyle {
                                 pattern_length: edge_pattern_length,
                                 pattern: edge_pattern,
@@ -2936,7 +3074,7 @@ fn custom_arrow_from_block_where(
                 return;
             }
             let mut placed = entity.clone();
-            placed.apply_transform(&context.transform);
+            crate::entities::transform::place_entity(&mut placed, &context.transform);
             append_custom_arrow_leaf(doc, &placed, &mut lines, &mut fill);
         },
     );
@@ -3868,6 +4006,55 @@ mod tests {
             assert_eq!(wires(value, 0x03).len(), bare.len() + 1, "{value}: mask");
             assert_eq!(wires(value, 0x10).len(), bare.len() + 1, "{value}: frame");
         }
+    }
+
+    /// The mask stands the border offset off the text: with a factor of 1.05
+    /// it is a tenth taller than the capitals, not as tall as the atlas tiles
+    /// the glyphs are drawn from (#5847). Capitals or not, turned or not, the
+    /// box reaches from the baseline to the cap height at least.
+    #[test]
+    fn mtext_mask_is_as_tall_as_its_text_and_the_border_offset() {
+        let size = |value: &str, scale: f64, rotation: f64| {
+            let mut text = document::entities::MText::with_value(
+                value,
+                document::types::Vector3::new(0., 0., 0.),
+            );
+            text.height = 100.;
+            text.rotation = rotation;
+            text.background_fill_flags = 0x03;
+            text.background_scale = scale;
+            let wires = tessellate(
+                &document::Document::new(),
+                Handle::new(123),
+                &EntityType::MText(Box::new(text)),
+                false,
+                [1.0; 4],
+                0.0,
+                [0.0; 8],
+                1.0,
+                1.0,
+                None,
+                None,
+                [0.0; 4],
+                false,
+                Default::default(),
+            );
+            let fill = wires
+                .iter()
+                .find(|wire| !wire.fill_tris.is_empty() && wire.points.is_empty())
+                .expect("a mask");
+            let side = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[1] - b[1]);
+            // Corners 0, 1, 2 of the first triangle: along the text, then up.
+            (side(fill.fill_tris[0], fill.fill_tris[1]), side(fill.fill_tris[1], fill.fill_tris[2]))
+        };
+        let (width, height) = size("MASK", 1.0, 0.0);
+        assert!((height - 100.0).abs() < 1.0, "{height}");
+        let (wide, tall) = size("MASK", 1.05, 0.0);
+        assert!((tall - height - 10.0).abs() < 0.01 && (wide - width - 10.0).abs() < 0.01);
+        let turned = size("MASK", 1.05, 0.7);
+        assert!((turned.0 - wide).abs() < 0.1 && (turned.1 - tall).abs() < 0.1, "{turned:?}");
+        assert!((size("ace", 1.05, 0.0).1 - tall).abs() < 0.1);
+        assert!(size("gyp", 1.05, 0.0).1 > tall + 10.0);
     }
 
     /// Group 441 carries the mask's own transparency, packed with 0x02 in

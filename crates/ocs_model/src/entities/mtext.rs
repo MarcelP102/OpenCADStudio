@@ -5,12 +5,12 @@ use crate::entities::common::{
     ro_prop as ro, square_grip, triangle_grip,
 };
 use crate::entities::text_support::{
-    clamp_mtext_column_count, layout_mtext, resolve_text_style, GlyphBox, MTextColumns,
+    clamp_mtext_column_count, layout_mtext_as_stored, resolve_mtext_style, GlyphBox, MTextColumns,
     MTextRenderOpts, MTextVAnchor,
 };
 use crate::entities::traits::{Grippable, PropertyEditable, RenderConvertible, Transformable};
 use crate::entities::transform::EntityTransform;
-use crate::display::render_entity::{RenderEntity, RenderObject};
+use crate::display::render_entity::{RenderEntity, RenderObject, TextPlane, TextStroke};
 use crate::entities::object::{GripApply, GripDef, PropSection, PropValue, Property};
 use crate::display::wire_model::SnapHint;
 use crate::t;
@@ -114,8 +114,8 @@ thread_local! {
 }
 
 /// Runs `f` with MTEXT drawn from the layout [`glyph_boxes`] gives the caret:
-/// blank first and last lines keep their place, where a finished drawing drops
-/// them. Without it a middle or bottom aligned text stays put when Enter opens
+/// an empty last line keeps its place, where a finished drawing drops it.
+/// Without it a middle or bottom aligned text stays put when Enter opens
 /// a line below it, and the caret of that line lands on the text.
 pub fn laid_out_for_editor<R>(f: impl FnOnce() -> R) -> R {
     struct Restore(bool);
@@ -157,7 +157,7 @@ pub fn layout_of(
     document: &document::Document,
     want_glyph_boxes: bool,
 ) -> crate::entities::text_support::MTextLayout {
-    let resolved_style = resolve_text_style(&t.style, document);
+    let resolved_style = resolve_mtext_style(&t.style, document);
     let attach_h_anchor: f32 = match t.attachment_point {
         AttachmentPoint::TopCenter
         | AttachmentPoint::MiddleCenter
@@ -178,45 +178,64 @@ pub fn layout_of(
         | AttachmentPoint::BottomCenter
         | AttachmentPoint::BottomRight => MTextVAnchor::Bottom,
     };
-    let rotation = if resolved_style.is_upside_down {
-        t.rotation as f32 + std::f32::consts::PI
-    } else {
-        t.rotation as f32
-    };
+    let rotation = t.rotation as f32;
     // A field shows its stored value: fields update on their evaluation
     // events (open, save, plot, regen, UPDATEFIELD), never on a redraw.
     let display = display_text(t, document);
-    layout_mtext(&MTextRenderOpts {
-        layer_color: crate::entities::text_support::layer_inline_color(&t.common.layer, document),
-        value: &display,
-        insertion: [
-            t.insertion_point.x,
-            t.insertion_point.y,
-            t.insertion_point.z,
-        ],
-        height: t.height as f32,
-        rect_w: t.rectangle_width as f32,
-        rotation,
-        style: &resolved_style,
-        attach_h_anchor,
-        v_anchor,
-        line_spacing_factor: t.line_spacing_factor as f32,
-        exact_line_spacing: matches!(
-            t.line_spacing_style,
-            document::entities::LineSpacingStyle::Exactly
-        ),
-        rectangle_height: t.rectangle_height.unwrap_or(0.0) as f32,
-        vertical_text: matches!(t.drawing_direction, DrawingDirection::TopToBottom)
-            || matches!(t.drawing_direction, DrawingDirection::ByStyle)
-                && resolved_style.is_vertical,
-        want_glyph_boxes,
-        break_long_words: BREAK_LONG_WORDS.get(),
-        columns: columns_of(t),
-    })
+    layout_mtext_as_stored(
+        &MTextRenderOpts {
+            layer_color: crate::entities::text_support::layer_inline_color(&t.common.layer, document),
+            value: &display,
+            insertion: [
+                t.insertion_point.x,
+                t.insertion_point.y,
+                t.insertion_point.z,
+            ],
+            height: t.height as f32,
+            rect_w: t.rectangle_width as f32,
+            rotation,
+            style: &resolved_style,
+            attach_h_anchor,
+            v_anchor,
+            line_spacing_factor: t.line_spacing_factor as f32,
+            exact_line_spacing: matches!(
+                t.line_spacing_style,
+                document::entities::LineSpacingStyle::Exactly
+            ),
+            rectangle_height: t.rectangle_height.unwrap_or(0.0) as f32,
+            vertical_text: matches!(t.drawing_direction, DrawingDirection::TopToBottom)
+                || matches!(t.drawing_direction, DrawingDirection::ByStyle)
+                    && resolved_style.is_vertical,
+            want_glyph_boxes,
+            break_long_words: BREAK_LONG_WORDS.get(),
+            columns: columns_of(t),
+        },
+        &[t.extents_width],
+    )
+}
+
+/// MTEXT has no flag for mirrored text: its normal points down instead, and
+/// its lines, which keep their direction, stack the other way.
+fn is_seen_from_behind(t: &MText) -> bool {
+    t.normal.x.abs() < 1e-12 && t.normal.y.abs() < 1e-12 && t.normal.z < 0.0
+}
+
+/// The plane of a run laid out at `origin`, mirrored over the text direction
+/// through the insertion point.
+fn mirrored_plane(t: &MText, rotation: f64, origin: [f64; 2]) -> TextPlane {
+    let (sin, cos) = (2.0 * rotation).sin_cos();
+    let at = [t.insertion_point.x, t.insertion_point.y, t.insertion_point.z];
+    let (x, y) = (origin[0] - at[0], origin[1] - at[1]);
+    TextPlane {
+        origin: [at[0] + x * cos + y * sin, at[1] + x * sin - y * cos, at[2]],
+        scale_origin: at,
+        x_axis: [cos, sin, 0.0],
+        y_axis: [sin, -cos, 0.0],
+    }
 }
 
 fn to_render(t: &MText, document: &document::Document) -> RenderEntity {
-    let resolved_style = resolve_text_style(&t.style, document);
+    let resolved_style = resolve_mtext_style(&t.style, document);
     let attach_h_anchor: f32 = match t.attachment_point {
         AttachmentPoint::TopCenter
         | AttachmentPoint::MiddleCenter
@@ -237,46 +256,51 @@ fn to_render(t: &MText, document: &document::Document) -> RenderEntity {
         | AttachmentPoint::BottomCenter
         | AttachmentPoint::BottomRight => MTextVAnchor::Bottom,
     };
-    let rotation = if resolved_style.is_upside_down {
-        t.rotation as f32 + std::f32::consts::PI
-    } else {
-        t.rotation as f32
-    };
+    let rotation = t.rotation as f32;
     // A field shows its stored value: fields update on their evaluation
     // events (open, save, plot, regen, UPDATEFIELD), never on a redraw.
     let display = display_text(t, document);
-    let layout = layout_mtext(&MTextRenderOpts {
-        layer_color: crate::entities::text_support::layer_inline_color(&t.common.layer, document),
-        value: &display,
-        insertion: [
-            t.insertion_point.x,
-            t.insertion_point.y,
-            t.insertion_point.z,
-        ],
-        height: t.height as f32,
-        rect_w: t.rectangle_width as f32,
-        rotation,
-        style: &resolved_style,
-        attach_h_anchor,
-        v_anchor,
-        line_spacing_factor: t.line_spacing_factor as f32,
-        exact_line_spacing: matches!(
-            t.line_spacing_style,
-            document::entities::LineSpacingStyle::Exactly
-        ),
-        rectangle_height: t.rectangle_height.unwrap_or(0.0) as f32,
-        vertical_text: matches!(t.drawing_direction, DrawingDirection::TopToBottom)
-            || matches!(t.drawing_direction, DrawingDirection::ByStyle)
-                && resolved_style.is_vertical,
-        want_glyph_boxes: EDITOR_LAYOUT.get(),
-        break_long_words: BREAK_LONG_WORDS.get(),
-        columns: columns_of(t),
-    });
+    let layout = layout_mtext_as_stored(
+        &MTextRenderOpts {
+            layer_color: crate::entities::text_support::layer_inline_color(&t.common.layer, document),
+            value: &display,
+            insertion: [
+                t.insertion_point.x,
+                t.insertion_point.y,
+                t.insertion_point.z,
+            ],
+            height: t.height as f32,
+            rect_w: t.rectangle_width as f32,
+            rotation,
+            style: &resolved_style,
+            attach_h_anchor,
+            v_anchor,
+            line_spacing_factor: t.line_spacing_factor as f32,
+            exact_line_spacing: matches!(
+                t.line_spacing_style,
+                document::entities::LineSpacingStyle::Exactly
+            ),
+            rectangle_height: t.rectangle_height.unwrap_or(0.0) as f32,
+            vertical_text: matches!(t.drawing_direction, DrawingDirection::TopToBottom)
+                || matches!(t.drawing_direction, DrawingDirection::ByStyle)
+                    && resolved_style.is_vertical,
+            want_glyph_boxes: EDITOR_LAYOUT.get(),
+            break_long_words: BREAK_LONG_WORDS.get(),
+            columns: columns_of(t),
+        },
+        &[t.extents_width],
+    );
     let insertion = glam::DVec3::new(
         t.insertion_point.x,
         t.insertion_point.y,
         t.insertion_point.z,
     );
+    let mut layout = layout;
+    if is_seen_from_behind(t) {
+        for stroke in &mut layout.strokes {
+            stroke.plane = Some(mirrored_plane(t, f64::from(rotation), stroke.origin));
+        }
+    }
     RenderEntity {
         pick_tris: Vec::new(),
         object: RenderObject::Text(layout.strokes),
@@ -287,21 +311,78 @@ fn to_render(t: &MText, document: &document::Document) -> RenderEntity {
     }
 }
 
-/// EXPLODE: one single-line TEXT per laid-out run, at the run's own baseline
-/// origin, height, rotation and width, so the result sits where the MTEXT was
-/// drawn. Inline colours carry over, index colours as indices. (#760)
-// ponytail: one TEXT per run (word), not merged per line; merge same-format runs if users ask.
+/// The laid-out words of a line joined into one run each time they share a
+/// format and stand whole spaces apart, so one text can stand for them. A
+/// word a tab or a justified line moved elsewhere, and right-to-left words
+/// (laid out in reading order from the right), stay runs of their own.
+fn joined_runs(strokes: Vec<TextStroke>) -> Vec<TextStroke> {
+    use crate::entities::text_support::{run_width, word_runs};
+    use crate::text::{font_face::Face, ttf_glyph::is_rtl_char};
+    let mut joined: Vec<TextStroke> = Vec::new();
+    // Where the last run's last word ends, from its first word's start.
+    let mut end = 0.0_f64;
+    for stroke in strokes {
+        let Some(run) = stroke.run.as_ref().filter(|run| !run.text.trim().is_empty()) else {
+            continue;
+        };
+        let face = Face::resolve(&run.font);
+        let scale = run.height / 9.0 * run.width_factor.abs();
+        let width = |text: &str| -> f64 {
+            word_runs(text, &face)
+                .into_iter()
+                .map(|(part, shaped)| run_width(&face, part, shaped, run.tracking, scale) as f64)
+                .sum()
+        };
+        let own = width(&run.text);
+        let last = joined.last_mut().and_then(|last| {
+            let (origin, color, by_layer) = (last.origin, last.color, last.by_layer);
+            let before = last.run.as_mut()?;
+            let same = color == stroke.color
+                && by_layer == stroke.by_layer
+                && before.aci == run.aci
+                && before.font == run.font
+                && before.bold == run.bold
+                && [before.height, before.rotation, before.width_factor, before.oblique, before.tracking]
+                    == [run.height, run.rotation, run.width_factor, run.oblique, run.tracking]
+                && run.width_factor > 0.0
+                && !before.text.chars().chain(run.text.chars()).any(is_rtl_char);
+            let (sin, cos) = (run.rotation as f64).sin_cos();
+            let (dx, dy) = (stroke.origin[0] - origin[0], stroke.origin[1] - origin[1]);
+            let (along, across) = (dx * cos + dy * sin, dy * cos - dx * sin);
+            let (gap, space) = (along - end, width(" "));
+            let spaces = if space > 0.0 { (gap / space).round() } else { 0.0 };
+            // The layout is worked out in f32, from the text's own corner.
+            let near = run.height as f64 * 0.02;
+            (same && across.abs() < near && spaces >= 0.0 && (gap - spaces * space).abs() < near)
+                .then_some((before, along, spaces as usize))
+        });
+        match last {
+            Some((before, along, spaces)) => {
+                before.text.extend(std::iter::repeat_n(' ', spaces));
+                before.text.push_str(&run.text);
+                end = along + own;
+            }
+            None => {
+                end = own;
+                joined.push(stroke);
+            }
+        }
+    }
+    joined
+}
+
+/// EXPLODE: one single-line TEXT per line and format, at the baseline
+/// origin, height, rotation and width it was laid out with, so the result
+/// sits where the MTEXT was drawn. Inline colours carry over, index colours
+/// as indices. (#760, #5756)
 pub fn explode_mtext(t: &MText, document: &document::Document) -> Vec<document::EntityType> {
     let RenderObject::Text(strokes) = to_render(t, document).object else {
         return Vec::new();
     };
-    strokes
+    joined_runs(strokes)
         .into_iter()
         .filter_map(|stroke| {
             let run = stroke.run?;
-            if run.text.trim().is_empty() {
-                return None;
-            }
             let mut text = document::entities::Text::with_value(
                 run.text,
                 document::types::Vector3::new(
@@ -328,6 +409,15 @@ pub fn explode_mtext(t: &MText, document: &document::Document) -> Vec<document::
             text.width_factor = run.width_factor as f64;
             text.oblique_angle = run.oblique as f64;
             text.normal = t.normal;
+            if let Some(plane) = stroke.plane {
+                // Backward text turned half a turn reads the same.
+                text.insertion_point =
+                    document::types::Vector3::new(plane.origin[0], plane.origin[1], plane.origin[2]);
+                text.rotation =
+                    (text.rotation + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU);
+                text.generation_flags ^= 2;
+                text.normal = document::types::Vector3::UNIT_Z;
+            }
             Some(document::EntityType::Text(text))
         })
         .collect()
@@ -397,6 +487,7 @@ fn grips(t: &MText) -> Vec<GripDef> {
     if height > 0.0 && !(columns_active && t.column_data.auto_height) {
         let (sin, cos) = t.rotation.sin_cos();
         let down = glam::DVec3::new(sin, -cos, 0.0);
+        let down = if is_seen_from_behind(t) { -down } else { down };
         let (_, vertical) = attach_anchors(t);
         let factor: f64 = match vertical {
             MTextVAnchor::Top | MTextVAnchor::MiddleOfTopLine | MTextVAnchor::BottomOfTopLine => {
@@ -709,7 +800,7 @@ fn apply_geom_prop(t: &mut MText, field: &str, value: &str) {
             } else {
                 t.height * 10.0
             };
-            let default_gut = t.height.max(1.0);
+            let default_gut = t.height;
             let cd = &mut t.column_data;
             // Turning columns on from none seeds a consistent layout so the
             // stored data isn't a half-set column definition; the count / width
@@ -797,6 +888,7 @@ fn apply_grip(t: &mut MText, grip_id: usize, apply: GripApply) {
         (2, GripApply::Absolute(p)) => {
             let (sin, cos) = t.rotation.sin_cos();
             let down = glam::DVec3::new(sin, -cos, 0.0);
+            let down = if is_seen_from_behind(t) { -down } else { down };
             let delta = glam::DVec3::new(
                 p.x - t.insertion_point.x,
                 p.y - t.insertion_point.y,
@@ -1033,5 +1125,89 @@ mod drawn_box_grip_tests {
     fn a_box_that_contains_the_text_keeps_its_defined_grips() {
         let document = document::Document::new();
         assert!(grips_on_drawn_box(&word(500.0, Some(500.0)), &document).is_none());
+    }
+}
+
+#[cfg(test)]
+mod column_gutter_tests {
+    use super::*;
+
+    #[test]
+    fn new_columns_are_a_text_height_apart_in_a_drawing_in_metres() {
+        let mut t = MText::with_value("text", document::types::Vector3::new(0.0, 0.0, 0.0));
+        t.height = 0.25;
+        t.rectangle_width = 3.0;
+        apply_geom_prop(&mut t, "columns", "Static");
+        assert!((t.column_data.gutter - 0.25).abs() < 1e-9, "{}", t.column_data.gutter);
+    }
+}
+
+#[cfg(test)]
+mod turned_style_tests {
+    use super::*;
+
+    /// A style's Backward and Upside down settings leave an MTEXT as it is:
+    /// its letters stay inside its box (#5661).
+    #[test]
+    fn a_backward_upside_down_style_leaves_an_mtext_in_its_box() {
+        let mut document = document::Document::new();
+        let mut t = MText::with_value("sghl", document::types::Vector3::ZERO);
+        t.height = 2.5;
+        t.rectangle_width = 50.0;
+        t.rotation = 0.3;
+        let plain = layout_of(&t, &document, false);
+        for style in document.text_styles.iter_mut() {
+            style.set_backward(true);
+            style.set_upside_down(true);
+        }
+        let turned = layout_of(&t, &document, false);
+        assert_eq!(turned.local_bounds, plain.local_bounds);
+        assert!(turned.local_bounds[2] > turned.local_bounds[0].max(0.0));
+    }
+}
+
+#[cfg(test)]
+mod explode_tests {
+    use super::*;
+    use document::EntityType;
+
+    /// The texts EXPLODE makes of `content`, with where they start.
+    fn exploded(content: &str, width: f64) -> Vec<(String, [f64; 2])> {
+        let mut text = MText::with_value(content, document::types::Vector3::new(5000.0, 300.0, 0.0));
+        text.height = 2.5;
+        text.rotation = 0.4;
+        text.rectangle_width = width;
+        explode_mtext(&text, &document::Document::new())
+            .into_iter()
+            .map(|entity| match entity {
+                EntityType::Text(t) => (t.value, [t.insertion_point.x, t.insertion_point.y]),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    fn values(content: &str, width: f64) -> Vec<String> {
+        exploded(content, width).into_iter().map(|(value, _)| value).collect()
+    }
+
+    /// One text per line, not one per word (#5756).
+    #[test]
+    fn a_line_explodes_into_one_text() {
+        assert_eq!(values("ESTANTES EMPLACADOS", 0.0), ["ESTANTES EMPLACADOS"]);
+        assert_eq!(values("one two  three\\Pfour five", 0.0), ["one two  three", "four five"]);
+        // A line the box breaks is a line of its own.
+        let wrapped = values("alpha beta gamma delta", 25.0);
+        assert!(wrapped.len() > 1, "{wrapped:?}");
+        assert_eq!(wrapped.join(" "), "alpha beta gamma delta");
+    }
+
+    /// Another colour or height starts another text, where it was drawn.
+    #[test]
+    fn another_format_explodes_into_a_text_of_its_own() {
+        let parts = exploded("red {\\C1;one two} rest of it", 0.0);
+        let names: Vec<&str> = parts.iter().map(|(value, _)| value.as_str()).collect();
+        assert_eq!(names, ["red", "one two", "rest of it"]);
+        let along = |at: [f64; 2]| at[0] * 0.4_f64.cos() + at[1] * 0.4_f64.sin();
+        assert!(parts.windows(2).all(|pair| along(pair[0].1) < along(pair[1].1)));
     }
 }

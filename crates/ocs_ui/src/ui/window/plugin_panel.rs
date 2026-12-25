@@ -11,8 +11,9 @@ use iced::widget::{
 use iced::{Element, Fill, Length, Padding, Theme};
 use ocs_plugin_api::dialog::{
     ButtonStyle, DialogControl, DialogValue, HorizontalAlign, PanelDef, PanelSnapshot, PanelStyle,
-    VerticalAlign,
+    TextStyle, VerticalAlign,
 };
+use ocs_plugin_api::ribbon::{IconKind, owned::OwnedIconKind};
 use std::collections::{HashMap, HashSet};
 
 use crate::ui::message::Message;
@@ -24,9 +25,9 @@ use crate::ui::window::plugin_dialog::{
     ChoiceOption, FormControlView, HostPickers, PickerMessages, SearchChoices, Sketches,
     TableSorts, TextAreas, apply_control_value_updates, collect_svg_handles, column_width,
     current_cad_color, display_order, fill_table_column, find_choice_option_in_controls,
-    format_slider_value, header_title, host_color_field, host_name_field, is_listbox_multi_select,
-    list_row_content, search_field, sized_width, sketch_view, sort_message, sortable, styled_text,
-    svg_image, text_area_field, typed_table_cell,
+    format_slider_value, grouped, header_title, host_color_field, host_name_field, is_listbox_multi_select,
+    list_row, only_in_a_dialog, list_row_content, list_tree_row, search_field, sized_width, sketch_view, sort_message, sortable,
+    stacked, styled_text, svg_image, text_area_field, typed_table_cell,
 };
 
 /// Height cap of a table's scroll box in a dock panel.
@@ -74,6 +75,8 @@ pub struct PluginPanelState {
     pub disabled_controls: HashSet<String>,
     /// Current list row accents, independent of selection and enabled state.
     pub row_colors: HashMap<String, [u8; 3]>,
+    /// The lists shown as trees, by list id (API v90).
+    pub list_trees: HashMap<String, Vec<ocs_plugin_api::dialog::ListTreeRow>>,
     pub hidden_controls: HashSet<String>,
     pub dynamic_choice_options: HashMap<String, Vec<String>>,
     /// The typed filter and list of each searchable dropdown (api v60).
@@ -83,6 +86,8 @@ pub struct PluginPanelState {
     pub host_pickers: HostPickers,
     /// The editor of each text area (api v62).
     pub text_areas: TextAreas,
+    /// What the user typed that the plugin may not have heard yet.
+    pub typing: Typing,
     /// The display sort of each sorted table (api v63).
     pub table_sorts: TableSorts,
     /// The drawings the plugin sent its sketches since they opened (api
@@ -92,6 +97,8 @@ pub struct PluginPanelState {
     /// control id; rebuilt with the state whenever the plugin re-registers or
     /// updates the panel definition.
     pub svg_handles: HashMap<String, iced::widget::svg::Handle>,
+    /// The art of the panel's own icon, when the plugin gave one to draw.
+    pub icon: Option<&'static [u8]>,
     /// The date field whose calendar is open, and the month it shows.
     pub open_calendar: crate::ui::window::date_field::OpenCalendar,
 }
@@ -131,7 +138,74 @@ pub struct HostTableViewState {
     pub expanded: HashSet<String>,
 }
 
+/// The room inside the edge of a field group without a title.
+const GROUP_INSET: f32 = km::GRID_INSET_L;
+
+/// The room a heading takes above it, on top of the gap between controls:
+/// the eye then sees about twice the room above it that is under it.
+const HEADING_ROOM: f32 = km::ROW_H;
+/// The same after a list row, which has room of its own under its text.
+const HEADING_ROOM_AFTER_ROW: f32 = 10.0;
+
+/// The height of a button that runs over the panel, and of a primary one.
+const BUTTON_H: f32 = 26.0;
+const PRIMARY_H: f32 = 30.0;
+
+/// The room above and under a field without a label, on top of the gap
+/// between controls.
+const FIELD_ROOM: f32 = 2.0;
+
 impl PluginPanelState {
+    /// The `view` of `control` in the stack `controls`: a heading, and the
+    /// first of the rows that head a group, stands clear of what it follows,
+    /// unless the plugin left a blank line there.
+    fn in_stack<'a>(
+        &self,
+        controls: &[DialogControl],
+        control: &DialogControl,
+        view: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        let heads_group = matches!(control, DialogControl::ListRow { heads_group: true, .. });
+        // Asked first: looking for the control above walks the stack, too
+        // much to do for every row of a long list.
+        if !(heads_group || self.opens_with_heading(control)) {
+            return view;
+        }
+        let above = self
+            .shown(controls)
+            .take_while(|shown| !std::ptr::eq(*shown, control))
+            .last();
+        let follows_row = matches!(above, Some(DialogControl::ListRow { .. }));
+        if above.is_none_or(is_blank_line) || (heads_group && follows_row) {
+            return view;
+        }
+        let room = if follows_row { HEADING_ROOM_AFTER_ROW } else { HEADING_ROOM };
+        container(view).padding(Padding::ZERO.top(room)).into()
+    }
+
+    fn shown<'a>(
+        &'a self,
+        controls: &'a [DialogControl],
+    ) -> impl Iterator<Item = &'a DialogControl> + 'a {
+        controls
+            .iter()
+            .filter(|control| !control.id().is_some_and(|id| self.hidden_controls.contains(id)))
+    }
+
+    fn first_shown<'a>(&'a self, controls: &'a [DialogControl]) -> Option<&'a DialogControl> {
+        self.shown(controls).next()
+    }
+
+    fn opens_with_heading(&self, control: &DialogControl) -> bool {
+        match control {
+            DialogControl::StyledText { style, .. } => *style == TextStyle::Heading,
+            DialogControl::Column { controls, .. } | DialogControl::Sized { controls, .. } => self
+                .first_shown(controls)
+                .is_some_and(|first| self.opens_with_heading(first)),
+            _ => false,
+        }
+    }
+
     /// The hint the empty text-entry control `id` shows; empty when none.
     fn hint(&self, id: &str) -> &str {
         self.def.placeholders.get(id).map_or("", String::as_str)
@@ -171,6 +245,11 @@ impl PluginPanelState {
                 }
                 DialogControl::Checkbox { id, default, .. } => {
                     bv.insert(id.clone(), *default);
+                }
+                DialogControl::ListRow { id, mark, .. } => {
+                    if let Some(mark) = mark {
+                        bv.insert(id.clone(), mark.is_on());
+                    }
                 }
                 DialogControl::Choice {
                     id, default_index, ..
@@ -260,7 +339,9 @@ impl PluginPanelState {
                 DialogControl::Svg { .. } | DialogControl::ImageButton { .. } => {}
                 // A host-paged table is display state the host serves; it
                 // holds no form value of the plugin's.
-                DialogControl::HostPagedTable { .. } | DialogControl::Sketch { .. } => {}
+                DialogControl::HostPagedTable { .. }
+                | DialogControl::Sketch { .. }
+                | DialogControl::Map { .. } => {}
                 DialogControl::Label { id, text, .. } => {
                     tv.insert(id.clone(), text.clone());
                 }
@@ -286,6 +367,12 @@ impl PluginPanelState {
         collect_svg_handles(&def.controls, &mut svg_handles);
         let disabled_controls = def.disabled.iter().cloned().collect();
         let row_colors = def.row_colors.clone();
+        let list_trees = def.list_trees.clone();
+        let icon = def.icon.clone().filter(OwnedIconKind::is_drawable_svg);
+        let icon = icon.and_then(|icon| match icon.to_static() {
+            IconKind::Svg(art) => Some(art),
+            IconKind::Glyph(_) => None,
+        });
         let search_choices =
             SearchChoices::build([def.controls.as_slice()], &def.searchable, &HashMap::new());
         let text_areas = TextAreas::build([def.controls.as_slice()], &text_values);
@@ -307,14 +394,17 @@ impl PluginPanelState {
             collapsed_sections,
             disabled_controls,
             row_colors,
+            list_trees,
             hidden_controls: HashSet::new(),
             dynamic_choice_options: HashMap::new(),
             search_choices,
             host_pickers: HostPickers::default(),
             text_areas,
+            typing: Typing::default(),
             table_sorts: TableSorts::default(),
             sketches: Sketches::default(),
             svg_handles,
+            icon,
             open_calendar: None,
         }
     }
@@ -338,6 +428,7 @@ impl PluginPanelState {
             }
         }
         self.sketches.take_updates(&mut values);
+        self.typing.replaced_by(&values);
         apply_control_value_updates(
             values,
             &mut self.text_values,
@@ -349,6 +440,7 @@ impl PluginPanelState {
             &mut self.table_values,
             &mut self.disabled_controls,
             &mut self.row_colors,
+            &mut self.list_trees,
             &mut self.hidden_controls,
             &mut self.dynamic_choice_options,
         );
@@ -448,7 +540,9 @@ impl PluginPanelState {
                     }
                     // A host-paged table is display state the host serves;
                     // it is no form value of the plugin's.
-                    DialogControl::HostPagedTable { id, .. } | DialogControl::Sketch { id, .. } => {
+                    DialogControl::HostPagedTable { id, .. }
+                    | DialogControl::Sketch { id, .. }
+                    | DialogControl::Map { id, .. } => {
                         declare_control(id, None, ids, expected, errors);
                     }
                     DialogControl::Text { id, .. }
@@ -484,6 +578,17 @@ impl PluginPanelState {
                             values.insert(id.clone(), DialogValue::Bool(*value));
                         } else {
                             errors.push(format!("missing checkbox value for control id '{id}'"));
+                        }
+                    }
+                    DialogControl::ListRow { id, mark, .. } => {
+                        let kind = mark.map(|_| SnapshotValueKind::Bool);
+                        declare_control(id, kind, ids, expected, errors);
+                        if mark.is_some() {
+                            if let Some(value) = state.bool_values.get(id) {
+                                values.insert(id.clone(), DialogValue::Bool(*value));
+                            } else {
+                                errors.push(format!("missing mark value for control id '{id}'"));
+                            }
                         }
                     }
                     DialogControl::Choice { id, options, .. }
@@ -862,6 +967,8 @@ impl PluginPanelState {
                 collapsed_sections: &self.collapsed_sections,
                 disabled_controls: &self.disabled_controls,
                 row_colors: &self.row_colors,
+                list_trees: &self.list_trees,
+                panel_def: Some(&self.def),
                 placeholders: &self.def.placeholders,
                 tooltips: &self.def.tooltips,
                 hidden_controls: &self.hidden_controls,
@@ -873,49 +980,66 @@ impl PluginPanelState {
                 column_widths: &self.def.column_widths,
                 sortable_tables: &self.def.sortable_tables,
                 sketches: &self.sketches,
+                maps: None,
+                submits: &[],
+                steps: &self.def.steps,
                 svg_handles: &self.svg_handles,
                 open_calendar: &self.open_calendar,
                 host_tables: Some(&self.host_tables),
             };
-            let mut body_col = column![].spacing(FORM_SPACING).width(Fill);
-            for control in &self.def.controls {
-                if control
-                    .id()
-                    .is_some_and(|id| self.hidden_controls.contains(id))
-                {
-                    continue;
-                }
-                body_col = body_col.push(form_view.view_control_inner(control, false));
-            }
-            if !self.cell_errors.is_empty() || !self.kpis.is_empty() {
-                body_col = body_col.push(host_edit_fields_view(&self.cell_errors, &self.kpis));
-            }
-            return kit::palette(
-                tbar,
-                kit::scroll_area(container(body_col).padding(FORM_BODY_PAD).width(Fill)),
-                width,
-            );
+            return self.palette_view(tbar, width, FORM_SPACING, FORM_BODY_PAD.into(), move |control| {
+                form_view.view_control_inner(control, false)
+            });
         }
 
-        let mut body_col = column![].spacing(km::TOOL_GAP).width(Fill);
-        for control in &self.def.controls {
-            if control
-                .id()
-                .is_some_and(|id| self.hidden_controls.contains(id))
-            {
-                continue;
-            }
-            body_col = body_col.push(self.view_control_inner(control, false));
-        }
-        if !self.cell_errors.is_empty() || !self.kpis.is_empty() {
-            body_col = body_col.push(host_edit_fields_view(&self.cell_errors, &self.kpis));
-        }
+        self.palette_view(tbar, width, km::TOOL_GAP, Padding::ZERO.top(km::TOOL_GAP), |control| {
+            self.in_stack(&self.def.controls, control, self.view_control_inner(control, false))
+        })
+    }
 
-        kit::palette(
-            tbar,
-            kit::scroll_area(container(body_col).padding(Padding::ZERO.top(km::TOOL_GAP))),
-            width,
-        )
+    /// The panel's body in a scroll area, its filling lists as tall as the
+    /// height left, and the footer under it.
+    fn palette_view<'a>(
+        &'a self,
+        title_bar: Element<'a, Message>,
+        width: f32,
+        spacing: f32,
+        padding: Padding,
+        view: impl Fn(&'a DialogControl) -> Element<'a, Message> + 'a,
+    ) -> Element<'a, Message> {
+        let shown = |controls: &'a [DialogControl]| {
+            controls.iter().filter(|c| !c.id().is_some_and(|id| self.hidden_controls.contains(id)))
+        };
+        let (body, footer) = self.def.controls.split_at(self.def.body().len());
+        let footer = (shown(footer).count() > 0).then(|| {
+            let controls = stacked(footer, &self.hidden_controls, spacing, &view).width(Fill);
+            container(container(controls).padding(padding)).padding(Padding {
+                left: km::GRID_INSET_L,
+                right: km::GRID_INSET_R,
+                bottom: km::TOOL_GAP,
+                ..Padding::ZERO
+            })
+        });
+        let fields = !self.cell_errors.is_empty() || !self.kpis.is_empty();
+        let items = move || {
+            let fields = fields.then(|| (host_edit_fields_view(&self.cell_errors, &self.kpis), None));
+            let least = |c: &DialogControl| c.id().and_then(|id| self.def.fill_height(id));
+            let views = grouped(body, &self.hidden_controls, &view).into_iter();
+            views.map(|(c, view)| (view, least(c))).chain(fields).collect::<Vec<_>>()
+        };
+        let fills = shown(body).any(|c| c.id().is_some_and(|id| self.def.fill_height(id).is_some()));
+        let area: Element<'a, Message> = if fills {
+            iced::widget::responsive(move |size| {
+                let height = size.height - padding.top - padding.bottom;
+                let column = fill_column::FillColumn::new(items(), height, spacing);
+                kit::scroll_area(container(column).padding(padding).width(Fill))
+            })
+            .into()
+        } else {
+            let col = items().into_iter().fold(column![].spacing(spacing).width(Fill), |col, (item, _)| col.push(item));
+            kit::scroll_area(container(col).padding(padding).width(Fill))
+        };
+        kit::palette(title_bar, column![area].push(footer).height(Fill), width)
     }
 
     /// A value control as a row of the Properties grid: its label in the
@@ -944,7 +1068,7 @@ impl PluginPanelState {
                 let current = self.text_values.get(id).map(|s| s.as_str()).unwrap_or("");
                 let pid = panel_id.clone();
                 let cid = id.clone();
-                let input = grid_field(current, self.hint(id), is_disabled, move |val| {
+                let input = grid_field(current, self.hint(id), is_disabled, submit(&panel_id, id), move |val| {
                     Message::PluginPanel(PluginPanelMsg::TextChange(pid.clone(), cid.clone(), val))
                 });
                 let shown = self
@@ -964,30 +1088,18 @@ impl PluginPanelState {
                 let current = self.text_values.get(id).map(|s| s.as_str()).unwrap_or("");
                 let pid = panel_id.clone();
                 let cid = id.clone();
-                grid_row(
-                    label,
-                    grid_field(current, self.hint(id), is_disabled, move |val| {
-                        Message::PluginPanel(PluginPanelMsg::TextChange(pid.clone(), cid.clone(), val))
-                    }),
-                )
+                let steps = self.def.steps.get(id).map_or(&[][..], Vec::as_slice);
+                field_row(label, current, self.hint(id), is_disabled, false, steps, submit(&panel_id, id), move |val| {
+                    Message::PluginPanel(PluginPanelMsg::TextChange(pid.clone(), cid.clone(), val))
+                })
             }
             DialogControl::Password { id, label, .. } => {
                 let current = self.text_values.get(id).map(|s| s.as_str()).unwrap_or("");
                 let pid = panel_id.clone();
                 let cid = id.clone();
-                let mut input = text_input(self.hint(id), current)
-                    .secure(true)
-                    .size(ui_text::UI)
-                    .line_height(ui_text::line())
-                    .padding(kit::FIELD_PAD)
-                    .style(grid_field_style)
-                    .width(Fill);
-                if !is_disabled {
-                    input = input.on_input(move |val| {
-                        Message::PluginPanel(PluginPanelMsg::TextChange(pid.clone(), cid.clone(), val))
-                    });
-                }
-                grid_row(label, input)
+                field_row(label, current, self.hint(id), is_disabled, true, &[], submit(&panel_id, id), move |val| {
+                    Message::PluginPanel(PluginPanelMsg::TextChange(pid.clone(), cid.clone(), val))
+                })
             }
             DialogControl::Slider {
                 id,
@@ -1117,7 +1229,7 @@ impl PluginPanelState {
                 let pid = panel_id.clone();
                 let cid = id.clone();
                 let cid_for_pick = id.clone();
-                let input = grid_field(current, self.hint(id), is_disabled, move |val| {
+                let input = grid_field(current, self.hint(id), is_disabled, submit(&panel_id, id), move |val| {
                     Message::PluginPanel(PluginPanelMsg::FileTextChange(pid.clone(), cid.clone(), val))
                 });
                 let browse_btn = button(
@@ -1171,6 +1283,13 @@ impl PluginPanelState {
                 controls,
                 width,
             } => self.palette_popup(id, controls, *width, is_disabled),
+            DialogControl::ListRow { id, .. } => list_row(
+                Some(&self.def.id),
+                control,
+                self.bool_values.get(id).copied().unwrap_or(false),
+                self.def.tooltips.contains_key(id),
+                is_disabled,
+            ),
             DialogControl::HostPicker {
                 id,
                 label,
@@ -1183,6 +1302,7 @@ impl PluginPanelState {
             DialogControl::TextArea {
                 id, label, lines, ..
             } => self.palette_text_area(id, label, *lines, is_disabled),
+            DialogControl::Map { .. } => only_in_a_dialog(),
             DialogControl::Sketch {
                 id,
                 width,
@@ -1230,7 +1350,14 @@ impl PluginPanelState {
                 text: msg,
                 style,
                 align_h,
-            } => styled_text(msg, *style, *align_h),
+            } => {
+                let shown = if *style == TextStyle::Heading {
+                    text(msg).size(ui_text::UI_TITLE).line_height(ui_text::large_line())
+                } else {
+                    text(msg).size(ui_text::UI).line_height(ui_text::line())
+                };
+                styled_text(shown, *style, *align_h)
+            }
             DialogControl::Svg { id, height, .. } => svg_image(self.svg_handles.get(id), *height),
             DialogControl::ImageButton {
                 id,
@@ -1332,6 +1459,23 @@ impl PluginPanelState {
                     let pid = panel_id.clone();
                     let cid = id.clone();
                     let row_id = ocs_plugin_api::dialog::list_row_id(id, idx);
+                    if let Some(node) = self.list_trees.get(id).and_then(|rows| rows.get(idx)) {
+                        let message = |kind: fn(String, String, usize) -> PluginPanelMsg| {
+                            Message::PluginPanel(kind(pid.clone(), cid.clone(), idx))
+                        };
+                        let enabled = !is_disabled && !self.disabled_controls.contains(&row_id);
+                        list_col = list_col.push(list_tree_row(
+                            opt,
+                            *node,
+                            self.row_colors.get(&row_id),
+                            is_selected,
+                            enabled.then(|| {
+                                (message(PluginPanelMsg::ListSelect), message(PluginPanelMsg::ListRightClick))
+                            }),
+                            (!is_disabled).then(|| message(PluginPanelMsg::ListToggle)),
+                        ));
+                        continue;
+                    }
                     let content = list_row_content(
                         text(opt.as_str()).size(ui_text::UI).line_height(ui_text::line()),
                         self.row_colors.get(&row_id),
@@ -1346,19 +1490,26 @@ impl PluginPanelState {
                     .padding([0.0, km::CELL_PAD_X])
                     .width(Fill);
                     let row_disabled = self.disabled_controls.contains(&row_id);
-                    if !is_disabled && !row_disabled {
-                        item_btn = item_btn.on_press(Message::PluginPanel(
-                            PluginPanelMsg::ListSelect(pid, cid, idx),
-                        ));
+                    if is_disabled || row_disabled {
+                        list_col = list_col.push(item_btn);
+                        continue;
                     }
-                    list_col = list_col.push(item_btn);
+                    item_btn = item_btn.on_press(Message::PluginPanel(
+                        PluginPanelMsg::ListSelect(pid.clone(), cid.clone(), idx),
+                    ));
+                    list_col = list_col.push(iced::widget::mouse_area(item_btn).on_right_press(
+                        Message::PluginPanel(PluginPanelMsg::ListRightClick(pid, cid, idx)),
+                    ));
                 }
                 let box_h = height
                     .filter(|h| h.is_finite())
                     .unwrap_or(TABLE_MAX_HEIGHT_PX / 3.0)
                     .clamp(km::ROW_H * 2.0, TABLE_MAX_HEIGHT_PX);
-                let list_box = container(scrollable(list_col).height(Length::Fixed(box_h)))
+                let fills = self.def.fill_height(id).is_some();
+                let (box_h, outer_h) = if fills { (Fill, Fill) } else { (Length::Fixed(box_h), Length::Shrink) };
+                let list_box = container(scrollable(list_col).height(box_h))
                     .width(Fill)
+                    .height(outer_h)
                     .style(|theme: &Theme| container::Style {
                         background: Some(iced::Background::Color(chrome::surface(theme))),
                         border: iced::Border {
@@ -1374,6 +1525,7 @@ impl PluginPanelState {
                     column![kit::value_text(label, false), list_box]
                         .spacing(km::TOOL_GAP)
                         .width(Fill)
+                        .height(outer_h)
                         .into()
                 }
             }
@@ -1420,21 +1572,20 @@ impl PluginPanelState {
                 }
             }
             DialogControl::Sized { controls, width } => {
-                let mut col_el = column![].spacing(km::TOOL_GAP);
-                for c in controls {
-                    if c.id().is_some_and(|id| self.hidden_controls.contains(id)) {
-                        continue;
-                    }
-                    col_el = col_el.push(self.view_control_inner(c, is_disabled));
-                }
-                col_el.width(sized_width(*width)).into()
+                stacked(controls, &self.hidden_controls, km::TOOL_GAP, |c| {
+                    self.in_stack(controls, c, self.view_control_inner(c, is_disabled))
+                })
+                .width(sized_width(*width))
+                .into()
             }
             DialogControl::Column {
                 controls,
                 align_h,
                 align_v,
             } => {
-                let mut col_el = column![].spacing(km::TOOL_GAP);
+                let mut col_el = stacked(controls, &self.hidden_controls, km::TOOL_GAP, |c| {
+                    self.in_stack(controls, c, self.view_control_inner(c, is_disabled))
+                });
                 match align_h {
                     Some(HorizontalAlign::Left) => {
                         col_el = col_el.align_x(iced::alignment::Horizontal::Left);
@@ -1446,12 +1597,6 @@ impl PluginPanelState {
                         col_el = col_el.align_x(iced::alignment::Horizontal::Right);
                     }
                     None => {}
-                }
-                for c in controls {
-                    if c.id().is_some_and(|id| self.hidden_controls.contains(id)) {
-                        continue;
-                    }
-                    col_el = col_el.push(self.view_control_inner(c, is_disabled));
                 }
                 match align_v {
                     Some(VerticalAlign::Top) => container(col_el)
@@ -1496,7 +1641,9 @@ impl PluginPanelState {
                 let pid = panel_id.clone();
                 let cid = id.clone();
                 let act = action.clone();
-                let mut label_txt = text(label).size(ui_text::UI).line_height(ui_text::line());
+                let mut label_txt = kit::one_line(text(label))
+                    .size(ui_text::UI)
+                    .line_height(ui_text::line());
                 if let Some(h) = align_h {
                     match h {
                         HorizontalAlign::Left => {
@@ -1514,7 +1661,7 @@ impl PluginPanelState {
                 }
                 let mut btn = button(container(label_txt.width(Fill)).center_y(Fill))
                     .style(kit::text_button_style(primary))
-                    .height(Length::Fixed(km::TOOL_H))
+                    .height(Length::Fixed(if primary { PRIMARY_H } else { BUTTON_H }))
                     .padding([0.0, km::MENU_PAD_X]);
                 if !is_disabled {
                     btn = btn.on_press(Message::PluginPanel(PluginPanelMsg::ButtonClick(pid, cid, act)));
@@ -1556,10 +1703,26 @@ impl PluginPanelState {
                         if c.id().is_some_and(|cid| self.hidden_controls.contains(cid)) {
                             continue;
                         }
-                        group_col = group_col.push(self.view_field_item(c, is_disabled));
+                        let view = self.view_field_item(c, is_disabled);
+                        group_col = group_col.push(self.in_stack(controls, c, view));
                     }
                 }
-                group_col.into()
+                let is_empty = is_collapsed || self.first_shown(controls).is_none();
+                if title.is_some() || is_empty {
+                    return group_col.into();
+                }
+                container(group_col)
+                    .padding(GROUP_INSET + km::line())
+                    .width(Fill)
+                    .style(|theme: &Theme| container::Style {
+                        border: iced::Border {
+                            color: chrome::surface_raised(theme),
+                            width: km::line(),
+                            radius: 0.0.into(),
+                        },
+                        ..Default::default()
+                    })
+                    .into()
             }
             DialogControl::Table {
                 id,
@@ -1668,12 +1831,12 @@ impl PluginPanelState {
                                 ))
                             };
                             if !is_disabled {
-                                ti = ti.on_input(change.clone());
+                                ti = ti.on_input(change.clone()).on_submit(enter_stays());
                             }
                             let cell = typed_table_cell(
                                 kinds.get(c_idx),
                                 cell_text,
-                                ti.into(),
+                                kit::undoing(ti, cell_text, (!is_disabled).then(|| change.clone())),
                                 is_disabled,
                                 ui_text::UI,
                                 change,
@@ -1784,29 +1947,83 @@ impl PluginPanelState {
 // ── Kit mapping ──────────────────────────────────────────────────────────────
 
 /// A control as a row of the Properties grid: `label` in the name cell,
-/// `value` in the value cell.
+/// `value` in the value cell. Without a label, `value` over the full width.
 fn grid_row<'a>(label: &str, value: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    kit::row_view(kit::name_text(label.to_string()), value.into(), false, None)
+    if label.is_empty() {
+        return container(value).width(Fill).into();
+    }
+    kit::shrinking_row_view(kit::name_text(label.to_string()), value.into())
+}
+
+/// A text field as a [`grid_row`]. Without a label it stands alone (a search
+/// field), so it is drawn as a box one toolbar row high.
+fn field_row<'a>(
+    label: &str,
+    current: &'a str,
+    hint: &str,
+    disabled: bool,
+    secure: bool,
+    steps: &'a [String],
+    on_submit: Message,
+    on_input: impl Fn(String) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let on_input = (!disabled).then_some(on_input);
+    let field = panel_field(current, hint, on_submit, on_input.clone()).secure(secure);
+    let finished = |field| {
+        let field = kit::stepped(field, current, steps, on_input.clone());
+        kit::undoing(field, current, on_input)
+    };
+    if !label.is_empty() {
+        return grid_row(label, finished(field));
+    }
+    let field = field
+        .padding([(km::TOOL_H - ui_text::UI_LINE) / 2.0, km::CELL_PAD_X])
+        .style(box_field_style);
+    container(finished(field))
+        .padding([FIELD_ROOM, 0.0])
+        .width(Fill)
+        .into()
+}
+
+/// What Enter in a table cell of a panel sends: nothing happens, and the key
+/// does not go on to the command line, where it would repeat the last command.
+fn enter_stays() -> Message {
+    Message::Noop
+}
+
+/// The message Enter in the text field `id` of the panel `panel_id` sends.
+pub(crate) fn submit(panel_id: &str, id: &str) -> Message {
+    Message::PluginPanel(PluginPanelMsg::Submit(panel_id.to_string(), id.to_string()))
 }
 
 /// A text field filling a grid value cell, showing `hint` while empty;
-/// read-only, and muted, while `disabled`.
+/// Enter sends `on_submit`. Read-only, and muted, while `disabled`.
 fn grid_field<'a>(
     current: &str,
     hint: &str,
     disabled: bool,
-    on_input: impl Fn(String) -> Message + 'a,
+    on_submit: Message,
+    on_input: impl Fn(String) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let mut input = text_input(hint, current)
+    let on_input = (!disabled).then_some(on_input);
+    kit::undoing(panel_field(current, hint, on_submit, on_input.clone()), current, on_input)
+}
+
+fn panel_field<'a>(
+    current: &str,
+    hint: &str,
+    on_submit: Message,
+    on_input: Option<impl Fn(String) -> Message + 'a>,
+) -> text_input::TextInput<'a, Message> {
+    let on_submit = on_input.as_ref().map(|_| on_submit);
+    text_input(hint, current)
         .size(ui_text::UI)
         .line_height(ui_text::line())
         .padding(kit::FIELD_PAD)
         .style(grid_field_style)
-        .width(Fill);
-    if !disabled {
-        input = input.on_input(on_input);
-    }
-    input.into()
+        .width(Fill)
+        .on_input_maybe(on_input)
+        .on_submit_maybe(on_submit)
 }
 
 /// A value cell's content inset like the grid's text.
@@ -1974,25 +2191,26 @@ pub(crate) fn host_paged_table_body<'a>(
                 let draft = cell_shown(&state.drafts, &draft_key, cell_text);
                 let (pid_input, tid_input) = (pid.clone(), tid.clone());
                 let (pid_submit, tid_submit) = (pid, tid);
-                let mut field = text_input("", draft.as_str())
+                let on_input = move |val| {
+                    Message::PluginPanel(PluginPanelMsg::HostTableCellDraft(
+                        pid_input.clone(),
+                        tid_input.clone(),
+                        r_idx,
+                        c_idx,
+                        val,
+                    ))
+                };
+                let field = text_input("", draft.as_str())
                     .style(cell_field_style)
                     .padding(kit::FIELD_PAD)
                     .size(ui_text::UI)
                     .line_height(ui_text::line())
                     .width(Fill)
-                    .on_input(move |val| {
-                        Message::PluginPanel(PluginPanelMsg::HostTableCellDraft(
-                            pid_input.clone(),
-                            tid_input.clone(),
-                            r_idx,
-                            c_idx,
-                            val,
-                        ))
-                    });
-                field = field.on_submit(Message::PluginPanel(
-                    PluginPanelMsg::HostTableCellCommit(pid_submit, tid_submit, r_idx, c_idx),
-                ));
-                field.into()
+                    .on_input(on_input.clone())
+                    .on_submit(Message::PluginPanel(PluginPanelMsg::HostTableCellCommit(
+                        pid_submit, tid_submit, r_idx, c_idx,
+                    )));
+                kit::undoing(field, draft.as_str(), Some(on_input))
             };
             r_widget = r_widget.push(container(cell).padding(indent).width(Fill));
         }
@@ -2124,6 +2342,19 @@ fn grid_field_style(theme: &Theme, status: text_input::Status) -> text_input::St
     style
 }
 
+/// The style of a field that stands alone: the kit's filled box, with an
+/// edge that shows where to type on a light surface too.
+fn box_field_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let mut style = kit::combo_style(theme, status);
+    if !matches!(status, text_input::Status::Focused { .. }) {
+        style.border.color = chrome::border(theme);
+    }
+    if matches!(status, text_input::Status::Disabled) {
+        style.value = chrome::muted(theme);
+    }
+    style
+}
+
 /// A table cell's field: plain text until hovered or typed in.
 fn cell_field_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let mut style = kit::field_style(theme, status);
@@ -2135,6 +2366,10 @@ fn cell_field_style(theme: &Theme, status: text_input::Status) -> text_input::St
         style.border.color = iced::Color::TRANSPARENT;
     }
     style
+}
+
+fn is_blank_line(control: &DialogControl) -> bool {
+    matches!(control, DialogControl::StyledText { text, .. } if text.trim().is_empty())
 }
 
 /// Whether a control in `controls`, at any depth, has id `id`.
@@ -2162,10 +2397,19 @@ pub enum PluginPanelMsg {
     // ── Plugin dock panels ─────────────────────────────────────────────────
     ButtonClick(String, String, Option<String>),
     TextChange(String, String, String),
+    /// Enter in a text field of a panel (API v94): panel, control.
+    Submit(String, String),
     BoolToggle(String, String, bool),
+    /// The triangle (`toggle`) or the button (`button`) of a list row (API
+    /// v92): panel, row, action.
+    RowPart(String, String, &'static str),
     ChoiceSelect(String, String, usize, String),
     SliderChange(String, String, f64),
     ListSelect(String, String, usize),
+    /// A right-click on a ListBox row (API v90): panel, control, row.
+    ListRightClick(String, String, usize),
+    /// A click on the triangle of a tree row of a ListBox (API v90).
+    ListToggle(String, String, usize),
     FilePick(String, String),
     FilePicked(String, String, Option<std::path::PathBuf>),
     FileTextChange(String, String, String),
@@ -2262,15 +2506,23 @@ pub enum PluginPanelMsg {
     HostTableFetchNext(String, String),
 }
 
+mod fill_column;
 mod host_pickers;
 mod search_choice;
 mod popup;
 mod tabs;
 mod text_area;
 mod tooltips;
+mod typing;
+
+pub use typing::Typing;
 
 #[cfg(test)]
 mod tests;
+
+/// The action Enter in a panel's text field sends (API v94), named like a
+/// dialog's Enter.
+pub const SUBMIT: &str = "submit";
 
 /// What a panel edit tells the plugin that owns the panel.
 pub struct PanelEvent {
@@ -2295,12 +2547,24 @@ pub fn edit_panels(
             value,
         }))
     };
+    if !typing::goes_on_typing(&msg) {
+        panels.values_mut().for_each(PluginPanelState::end_typing);
+    }
     match msg {
         PluginPanelMsg::TextChange(panel_id, control_id, val) => {
             if let Some(panel) = panels.get_mut(&panel_id) {
-                panel.text_values.insert(control_id.clone(), val.clone());
+                panel.enter_text(&control_id, val.clone());
             }
             event(panel_id, control_id, "change", Some(DialogValue::Text(val)))
+        }
+        PluginPanelMsg::Submit(panel_id, control_id) => {
+            // The keys before it went out as `change` one by one.
+            let value = panels.get(&panel_id).and_then(|panel| {
+                let text = panel.text_values.get(&control_id).cloned().map(DialogValue::Text);
+                let path = || panel.file_values.get(&control_id).cloned().map(DialogValue::FilePath);
+                text.or_else(path)
+            });
+            event(panel_id, control_id, SUBMIT, value)
         }
         PluginPanelMsg::BoolToggle(panel_id, control_id, checked) => {
             if let Some(panel) = panels.get_mut(&panel_id) {
@@ -2316,6 +2580,7 @@ pub fn edit_panels(
             }
             event(panel_id, control_id, "change", Some(DialogValue::Bool(checked)))
         }
+        PluginPanelMsg::RowPart(panel_id, control_id, action) => event(panel_id, control_id, action, None),
         PluginPanelMsg::ChoiceSelect(panel_id, control_id, index, text) => {
             let panel = panels.get_mut(&panel_id);
             let text = if text.is_empty() {
@@ -2344,7 +2609,7 @@ pub fn edit_panels(
             let Some(text) = panel.text_areas.perform(&control_id, action) else {
                 return Ok(None);
             };
-            panel.text_values.insert(control_id.clone(), text.clone());
+            panel.enter_text(&control_id, text.clone());
             event(panel_id, control_id, "change", Some(DialogValue::Text(text)))
         }
         PluginPanelMsg::CadColorToggle(panel_id, control_id) => {
@@ -2369,7 +2634,7 @@ pub fn edit_panels(
         }
         PluginPanelMsg::SliderChange(panel_id, control_id, val) => {
             if let Some(panel) = panels.get_mut(&panel_id) {
-                panel.text_values.insert(control_id.clone(), val.to_string());
+                panel.enter_text(&control_id, val.to_string());
             }
             event(panel_id, control_id, "change", Some(DialogValue::Number(val)))
         }
@@ -2440,7 +2705,7 @@ pub fn edit_panels(
         }
         PluginPanelMsg::FileTextChange(panel_id, control_id, val) => {
             if let Some(panel) = panels.get_mut(&panel_id) {
-                panel.file_values.insert(control_id.clone(), val.clone());
+                panel.enter_path(&control_id, val.clone());
             }
             event(panel_id, control_id, "change", Some(DialogValue::FilePath(val)))
         }

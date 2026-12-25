@@ -763,6 +763,7 @@ impl OpenCADStudio {
                         }
                         self.palettes.named_selections.show = true;
                     }
+                    PanelId::Keynotes => self.palettes.keynotes.show = true,
                     PanelId::BricscadVisibility => self.set_bricscad_visibility_panel(true),
                     PanelId::SheetSetManager => self.show_sheet_set_manager(true),
                     PanelId::Files => self.set_files_palette(true),
@@ -883,6 +884,10 @@ impl OpenCADStudio {
                 self.palettes.named_selections.close_boxes();
                 self.apply_named_selection_reveal();
             }
+            PanelId::Keynotes => {
+                self.palettes.keynotes.show = false;
+                self.palettes.keynotes.edit = None;
+            }
             PanelId::BricscadVisibility => self.palettes.bricscad_visibility.show = false,
             PanelId::SheetSetManager => {
                 self.sheet_sets.sheet_set.show = false;
@@ -954,8 +959,8 @@ impl OpenCADStudio {
         task
     }
 
-    /// Show `id` where the layout has it, first docking it on the right edge
-    /// when it has no place yet (opened for the first time, or never moved).
+    /// Show `id` where the layout has it, first docking it on its
+    /// `default_side` when it has no place yet (opened for the first time).
     pub(crate) fn dock_open_at_default(&mut self, id: crate::ui::dock::PanelId) {
         self.dock_open_at(id, usize::MAX);
     }
@@ -968,8 +973,8 @@ impl OpenCADStudio {
 
     fn dock_open_at(&mut self, id: crate::ui::dock::PanelId, index: usize) {
         if !self.dock_ui.dock.is_placed(id) {
-            self.dock_ui.dock
-                .dock(id, crate::app::config::DockSide::Right, index);
+            let side = self.dock_ui.dock.default_side(id);
+            self.dock_ui.dock.dock(id, side, index);
         }
         self.dock_reveal(id);
     }
@@ -1034,7 +1039,7 @@ impl OpenCADStudio {
     /// open (Block Editor, a walk, a section, the grading editors' picked
     /// grading or feature line, Volume Tools' group with its surfaces), or
     /// start a process.
-    pub(crate) const DOCK_REOPENED: [crate::ui::dock::PanelId; 13] = {
+    pub(crate) const DOCK_REOPENED: [crate::ui::dock::PanelId; 14] = {
         use crate::ui::dock::PanelId;
         [
             PanelId::Browser,
@@ -1044,6 +1049,7 @@ impl OpenCADStudio {
             PanelId::Count,
             PanelId::GeometryCleanup,
             PanelId::NamedSelections,
+            PanelId::Keynotes,
             PanelId::SheetSetManager,
             PanelId::QuickCalc,
             PanelId::CreatePoints,
@@ -1086,6 +1092,7 @@ impl OpenCADStudio {
                 PanelId::Count => self.set_count_palette(true),
                 PanelId::GeometryCleanup => self.palettes.geometry_cleanup.show = true,
                 PanelId::NamedSelections => self.palettes.named_selections.show = true,
+                PanelId::Keynotes => self.palettes.keynotes.show = true,
                 PanelId::SheetSetManager => self.show_sheet_set_manager(true),
                 PanelId::QuickCalc => self.palettes.quick_calc.show = true,
                 PanelId::CreatePoints => self.palettes.points_menu.open = true,
@@ -1127,6 +1134,7 @@ impl OpenCADStudio {
             PanelId::QuickProfile => self.palettes.quick_profile.show,
             PanelId::SurfaceExplorer => self.palettes.surface_explorer.show,
             PanelId::NamedSelections => self.palettes.named_selections.show,
+            PanelId::Keynotes => self.palettes.keynotes.show,
             PanelId::BricscadVisibility => self.palettes.bricscad_visibility.show,
             PanelId::SheetSetManager => self.sheet_sets.sheet_set.show,
             PanelId::Files => self.palettes.files_palette.show,
@@ -1433,7 +1441,11 @@ impl OpenCADStudio {
         let shift = ((left - was_left) - (right - was_right)) * 0.5;
         let rise = (bottom - was_bottom) * 0.5;
         tab.scene.view_state.camera.borrow_mut().pan_screen(-shift, rise, vh);
+        let was = tab.scene.epochs.camera_generation;
         tab.scene.epochs.camera_generation += 1;
+        if was == tab.last_synced_camera_gen || Some(was) == tab.docked_camera_gen {
+            tab.docked_camera_gen = Some(tab.scene.epochs.camera_generation);
+        }
     }
 
     /// Size a panel takes when floated: its current floating size, or its

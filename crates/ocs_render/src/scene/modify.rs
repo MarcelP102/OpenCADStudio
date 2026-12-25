@@ -105,6 +105,17 @@ impl Scene {
         )
     }
 
+    /// [`Self::sync_displayed_annotation_context`] for a dimension edited
+    /// from `before`: only what the edit changed goes to the displayed scale.
+    pub fn sync_displayed_dimension_edit(
+        &mut self,
+        handle: Handle,
+        before: &document::entities::Dimension,
+    ) -> bool {
+        let scale = self.drawn_annotation_scale_handle(handle);
+        crate::scene::annotative::sync_dimension_edit(&mut self.session.document, handle, scale, before)
+    }
+
     /// Invalidate a dimension's baked block inside an edit.
     ///
     /// Only the reference goes: the old picture stays a block of its own,
@@ -127,14 +138,41 @@ impl Scene {
 
     // ── Modify (transform / copy) ─────────────────────────────────────────
 
+    /// Moves `handles` by the records of their classes. Returns the entities
+    /// that changed.
+    fn move_records(&mut self, handles: &[Handle], t: &EntityTransform) -> Vec<Handle> {
+        crate::entities::arch::transform(&mut self.session.document, handles, t)
+            .map_or_else(Vec::new, |written| self.keep_written(written))
+    }
+
+    /// Keeps what an edit of architectural records changed for an undo, and
+    /// returns the entities that changed.
+    pub(super) fn keep_written(&mut self, written: crate::entities::arch::Written) -> Vec<Handle> {
+        let changed = written.changed().collect();
+        if self.session.is_recording_undo() {
+            for (handle, object) in written.objects {
+                self.session.record_undo_object_before(handle, object);
+            }
+            for (handle, entity) in written.entities {
+                self.record_undo_before(handle, entity);
+            }
+        }
+        changed
+    }
+
     pub fn transform_entities(&mut self, handles: &[Handle], t: &EntityTransform) {
         // Never transform objects on a locked layer (defense-in-depth: the pick
         // path already excludes them, but programmatic callers may not).
         let handles: Vec<Handle> = self
             .without_sheet_viewports(handles)
             .into_iter()
-            .filter(|&h| !self.is_layer_locked(h) && !self.session.is_fixed_in_place(h))
+            .filter(|&h| !self.is_layer_locked(h) && !self.session.stays_put(h, t))
             .collect();
+        // What is left of these follows by its record, and may take along or
+        // change others.
+        let (by_record, handles): (Vec<Handle>, Vec<Handle>) =
+            handles.into_iter().partition(|&h| self.session.is_fixed_in_place(h));
+        let moved_records = self.move_records(&by_record, t);
         let handles = &handles[..];
         let selection: rustc_hash::FxHashSet<Handle> = handles.iter().copied().collect();
         // The only consumer of these pre-edit images is the parametric solve:
@@ -483,7 +521,7 @@ impl Scene {
         // resident set re-tessellates only them and every derived cache patches
         // per-handle, keeping the block cache + all other memoized wires.
         let changes: Vec<(Handle, ChangeKind)> =
-            handles.iter().map(|&h| (h, ChangeKind::Modified)).collect();
+            handles.iter().chain(&moved_records).map(|&h| (h, ChangeKind::Modified)).collect();
         self.bump_entities_with_parametric_transform_policy(
             &changes,
             &driven_refs,
@@ -759,17 +797,25 @@ impl Scene {
         self.copy_entities_at_transforms(handles, std::slice::from_ref(t))
     }
 
+    /// `handles` and what a copy of them takes along: the annotation of a
+    /// leader, and the doors, windows and openings in a wall.
+    pub fn handles_copied_with(&self, handles: &[Handle]) -> Vec<Handle> {
+        let mut all = self.handles_expanded_for_leader_annotations(handles);
+        all.extend(crate::entities::arch::openings_held_by(&self.session.document, &all));
+        all
+    }
+
     pub fn copy_entities_at_transforms(
         &mut self,
         handles: &[Handle],
         transforms: &[EntityTransform],
     ) -> Vec<Handle> {
         let handles = self.without_sheet_viewports(handles);
-        let copy_handles = self.handles_expanded_for_leader_annotations(&handles);
+        let copy_handles = self.handles_copied_with(&handles);
         // Objects on a locked layer can be selected but not copied.
         let sources: Vec<Handle> = copy_handles
             .into_iter()
-            .filter(|&h| !self.is_layer_locked(h) && !self.session.is_fixed_in_place(h))
+            .filter(|&h| !self.is_layer_locked(h) && transforms.iter().all(|t| !self.session.stays_put(h, t)))
             .collect();
         let has_constraints = self.session.parametric_constraints.iter()
             .any(|set| !set.constraints.is_empty());
@@ -801,6 +847,7 @@ impl Scene {
     ) -> (Vec<Handle>, rustc_hash::FxHashMap<Handle, Handle>, Vec<Handle>) {
         let ocs_session::copy_entities::CopiedRecords { copies, handle_map } =
             self.session.copy_entity_records(sources, t);
+        self.place_record_copies(&handle_map, t);
         let mut refresh_solid_handles = Vec::new();
         for &(src_handle, h) in &copies {
             if h.is_null() {
@@ -891,6 +938,38 @@ impl Scene {
             super::assoc_array::clone_array_for_copy(self, source, copy, &handle_map);
         }
         (new_handles, handle_map, refresh_solid_handles)
+    }
+
+    /// Puts the copies that follow `t` by their records, which still stand on
+    /// their sources, in place.
+    fn place_record_copies(&mut self, copies: &rustc_hash::FxHashMap<Handle, Handle>, t: &EntityTransform) {
+        let copies: rustc_hash::FxHashMap<Handle, Handle> =
+            copies.iter().filter(|(_, copy)| self.session.is_fixed_in_place(**copy)).map(|(s, c)| (*s, *c)).collect();
+        if copies.is_empty() {
+            return;
+        }
+        let document = &mut self.session.document;
+        let new_id = ocs_session::block_authoring::new_guid;
+        let Some(added) = crate::entities::arch::adopt_copies(document, &copies, new_id) else {
+            return;
+        };
+        if self.session.is_recording_undo() {
+            for object in added {
+                self.session.record_undo_object_before(object, None);
+            }
+        }
+        let handles: Vec<Handle> = copies.values().copied().collect();
+        let changed = self.move_records(&handles, t);
+        // The copies are published with the others; a wall that one of them
+        // cuts or joins is not.
+        let others: Vec<_> = changed
+            .into_iter()
+            .filter(|handle| !handles.contains(handle))
+            .map(|handle| (handle, ChangeKind::Modified))
+            .collect();
+        if !others.is_empty() {
+            self.bump_entities(&others);
+        }
     }
 
     fn publish_copied_entities(&mut self, handles: &[Handle]) {
@@ -1074,7 +1153,7 @@ impl Scene {
             return false;
         };
         self.session.record_undo_object_before(graph.root, None);
-        for node in graph.nodes {
+        for node in graph.nodes.into_iter().chain(graph.evaluation_graph) {
             self.session.record_undo_object_before(node, None);
         }
         true
@@ -1864,6 +1943,7 @@ impl Scene {
             return false;
         }
         if let EntityTransform::Translate(delta) = transform {
+            self.record_solid_history_before(handle);
             let surface_data = match (&operation, self.session.document.get_entity(handle)) {
                 (
                     document::objects::SolidHistoryOperation::Extrusion(value),
@@ -3770,7 +3850,14 @@ mod copy_entities_subhandle_tests {
                 .chain(m.faces.iter().map(|f| f.common.handle))
                 .chain(m.seqend_handle)
                 .collect(),
-            EntityType::PolygonMesh(m) => m.vertices.iter().map(|v| v.common.handle).collect(),
+            EntityType::PolygonMesh(m) => m
+                .vertices
+                .iter()
+                .map(|v| v.common.handle)
+                .chain(m.seqend_handle)
+                .collect(),
+            EntityType::Polyline2D(p) => p.vertices.iter().map(|v| v.handle).chain(p.seqend_handle).collect(),
+            EntityType::Polyline3D(p) => p.vertices.iter().map(|v| v.handle).chain(p.seqend_handle).collect(),
             _ => Vec::new(),
         }
     }
@@ -3792,6 +3879,19 @@ mod copy_entities_subhandle_tests {
             v.common.handle = doc.allocate_handle();
             grid.vertices.push(v);
         }
+        grid.seqend_handle = Some(doc.allocate_handle());
+        let mut flat = document::entities::Polyline2D::new();
+        let mut spatial = document::entities::Polyline3D::new();
+        for x in [60.0, 70.0] {
+            let mut v = document::entities::Vertex2D::new(Vector3::new(x, 0.0, 0.0));
+            v.handle = doc.allocate_handle();
+            flat.vertices.push(v);
+            let mut v = document::entities::Vertex3DPolyline::new(Vector3::new(x, 0.0, x));
+            v.handle = doc.allocate_handle();
+            spatial.vertices.push(v);
+        }
+        flat.seqend_handle = Some(doc.allocate_handle());
+        spatial.seqend_handle = Some(doc.allocate_handle());
         let mut ins = Insert::new("B", Vector3::new(0.0, 0.0, 0.0));
         let mut att = AttributeEntity::new("TAG1".into(), "val".into());
         att.common.handle = doc.allocate_handle();
@@ -3801,6 +3901,8 @@ mod copy_entities_subhandle_tests {
         let sources: Vec<document::Handle> = [
             EntityType::PolyfaceMesh(mesh),
             EntityType::PolygonMesh(grid),
+            EntityType::Polyline2D(flat),
+            EntityType::Polyline3D(spatial),
             EntityType::Insert(ins),
         ]
         .into_iter()
