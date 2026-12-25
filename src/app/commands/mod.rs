@@ -64,6 +64,7 @@ mod bricscad_visibility;
 mod bvisibility;
 mod count;
 mod cui_files;
+mod cui_partial;
 #[cfg(test)]
 mod audit_erased_tests;
 #[cfg(test)]

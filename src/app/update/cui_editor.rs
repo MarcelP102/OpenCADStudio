@@ -11,7 +11,7 @@ use crate::ui::message::Message;
 use crate::ui::window::cui_editor::tree::menu_key;
 use crate::ui::window::cui_editor::workspaces::WsEdit;
 use crate::ui::window::cui_editor::{
-    Dialog, Draft, Drag, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget,
+    Dialog, Draft, Drag, Msg, Node, Then, TitleFor, ToolDraft, ToolField, TreeTarget,
 };
 
 /// Tool image's grid scrolled to its picked icon, once drawn.
@@ -280,7 +280,7 @@ impl OpenCADStudio {
     }
 
     /// Write the user's customization file.
-    fn save_cui_user(&mut self) {
+    pub(in crate::app) fn save_cui_user(&mut self) {
         let saved = crate::ui::cui::store::save_user(self.cui.user());
         self.note_cui_save(saved);
     }
@@ -394,6 +394,40 @@ impl OpenCADStudio {
             let _ = self.set_workspace(&after.name);
         }
         self.save_config();
+    }
+
+    /// Apply, for what acts on the customization in effect: with the window
+    /// closed there is nothing to do.
+    pub(in crate::app) fn apply_open_customize(&mut self) {
+        if self.cui_editor.is_none() {
+            return;
+        }
+        // A property typed and not entered counts as entered.
+        self.with_cui_draft(|app| {
+            app.commit_ribbon_draft();
+            app.commit_ws_draft();
+        });
+        self.apply_cui_draft();
+        self.keep_cui_keys_and_aliases();
+    }
+
+    /// What was changed in effect, just after an Apply, shows in the
+    /// window: its working copy starts again from it.
+    pub(in crate::app) fn show_applied_cui(&mut self) {
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.draft = Some(Draft {
+                cui: self.cui.clone(),
+                layouts: self.prefs.toolbar_layouts.clone(),
+                sizes: self.prefs.toolbar_button_sizes.clone(),
+            });
+        }
+    }
+
+    /// Ask `dialog` in the Customize window.
+    pub(in crate::app) fn ask_in_customize(&mut self, dialog: Dialog) {
+        if let Some(state) = self.cui_editor.as_mut() {
+            dialog_edit(state, Msg::Dialog(Some(dialog)));
+        }
     }
 
     /// Close the window; edits not applied are dropped.
@@ -774,38 +808,23 @@ impl OpenCADStudio {
                         Ok(())
                     })
                 });
-                let mut tasks = Vec::new();
-                for part in unchecked {
-                    match part {
-                        crate::ui::cui::changes::Part::Partial(group) => {
-                            tasks.push(self.update_cui_editor(Msg::UnloadPartial(group)));
-                        }
-                        _ => {}
-                    }
-                }
-                Task::batch(tasks)
+                let groups = unchecked.into_iter().filter_map(|part| match part {
+                    crate::ui::cui::changes::Part::Partial(group) => Some(group),
+                    _ => None,
+                });
+                self.unload_partials(groups.collect());
+                Task::none()
             }
             // Unloaded in the working copy: Apply puts it in effect, Cancel
             // takes it back.
             Msg::UnloadPartial(group) => {
-                match self
-                    .cui_editor
-                    .as_mut()
-                    .and_then(|state| state.draft.as_mut())
-                {
-                    Some(draft) => {
-                        if draft.cui.unload_partial(&group) {
-                            self.command_line.push_output(&crate::tr!(
-                                "cui",
-                                "unloaded",
-                                group = group
-                            ));
-                        }
-                        Task::none()
-                    }
-                    None => self.update(Message::MenuCommand(format!("CUIUNLOAD {group}"))),
-                }
+                self.unload_partials(vec![group]);
+                Task::none()
             }
+            Msg::SavePartial(group) => self.save_partial_file(&group, Then::Stay),
+            Msg::SavePartialAs(group) => self.save_partial_as(&group, Then::Stay),
+            Msg::SavePartialTo(group, path, then) => self.write_partial_file(&group, &path, then),
+            Msg::PartialAnswer(answer) => self.answer_partial(answer),
             msg => self.with_cui_draft(|app| app.update_cui_draft(msg)),
         }
     }
@@ -1436,6 +1455,16 @@ impl OpenCADStudio {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));
                 return self.update_cui_editor(Msg::Ws(WsEdit::DeleteAnswer(true)));
             }
+            // Enter saves what would be lost; writing over what somebody
+            // else changed is for a click.
+            dialog @ Dialog::UnsavedPartial(..) => {
+                // As a message of its own: saving is not an edit of the
+                // working copy, as this is.
+                state.dialog = Some(dialog);
+                let save = Msg::PartialAnswer(Some(true));
+                return Task::done(Message::Cui(crate::ui::cui::Msg::Editor(save)));
+            }
+            dialog @ Dialog::PartialChanged(..) => state.dialog = Some(dialog),
             Dialog::Manage | Dialog::ConfirmClose | Dialog::ContextMenu(_) | Dialog::Picture(_) => {
             }
         }

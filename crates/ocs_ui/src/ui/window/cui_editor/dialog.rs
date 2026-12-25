@@ -418,28 +418,27 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         Dialog::PickPanel(_, _, picked) => pick_panel_dialog(ctx, picked.as_deref()),
         Dialog::ConfirmWorkspace(index) => confirm_workspace_dialog(ctx, *index),
         Dialog::Import(import) => super::import_view::view(ctx, import),
-        Dialog::ConfirmClose => {
-            let back = msg(Msg::CloseAnswer(None));
-            popover(
-                crate::tr!("cui", "confirm-close"),
-                back.clone(),
-                kit::form::rows(vec![kit::form::hint(
-                    crate::tr!("cui", "confirm-close-text"),
-                    false,
-                )]),
-                Some(look::footer(vec![
-                    look::btn(
-                        crate::tr!("cui", "apply"),
-                        msg(Msg::CloseAnswer(Some(true))),
-                    ),
-                    look::btn(
-                        crate::tr!("cui", "discard"),
-                        msg(Msg::CloseAnswer(Some(false))),
-                    ),
-                    look::btn(crate::tr!("cui", "cancel"), back),
-                ])),
-            )
-        }
+        Dialog::ConfirmClose => ask_dialog(
+            crate::tr!("cui", "confirm-close"),
+            crate::tr!("cui", "confirm-close-text"),
+            crate::tr!("cui", "apply"),
+            crate::tr!("cui", "discard"),
+            Msg::CloseAnswer,
+        ),
+        Dialog::PartialChanged(_, path, _) => ask_dialog(
+            crate::tr!("cui", "file-changed"),
+            crate::tr!("cui", "file-changed-text", path = path.clone()),
+            crate::tr!("cui", "overwrite"),
+            crate::tr!("cui", "save-partial-as"),
+            Msg::PartialAnswer,
+        ),
+        Dialog::UnsavedPartial(group, _) => ask_dialog(
+            crate::tr!("cui", "unsaved-partial"),
+            crate::tr!("cui", "unsaved-partial-text", group = group.clone()),
+            crate::tr!("cui", "save-partial"),
+            crate::tr!("cui", "dont-save"),
+            Msg::PartialAnswer,
+        ),
     };
     // Over the window, which a press outside the dialog does not reach,
     // nor the pointer: the rows under the dialog do not light up as it
@@ -615,6 +614,28 @@ fn tool_form<'a>(ctx: &Ctx<'a>, draft: &ToolDraft, into: Option<&str>) -> Elemen
         .into(),
     ));
     look::form_surface(rows)
+}
+
+/// A question with two ways on, `yes` (`Some(true)`) and `no`
+/// (`Some(false)`), and Cancel back to the window (`None`).
+fn ask_dialog<'a>(
+    heading: String,
+    text: String,
+    yes: String,
+    no: String,
+    answer: fn(Option<bool>) -> Msg,
+) -> Element<'a, Message> {
+    let back = msg(answer(None));
+    popover(
+        heading,
+        back.clone(),
+        kit::form::rows(vec![kit::form::hint(text, false)]),
+        Some(look::footer(vec![
+            look::btn(yes, msg(answer(Some(true)))),
+            look::btn(no, msg(answer(Some(false)))),
+            look::btn(crate::tr!("cui", "cancel"), back),
+        ])),
+    )
 }
 
 /// A question to delete a toolbox or a tool: Delete or Cancel.

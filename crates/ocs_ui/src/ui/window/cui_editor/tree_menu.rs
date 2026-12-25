@@ -50,18 +50,27 @@ fn partial_items() -> Vec<Item> {
     ]
 }
 
+/// What the row of a loaded partial file does with that file: save it, or
+/// unload it.
+fn loaded_items(group: &str) -> Vec<Item> {
+    vec![
+        item!("save-partial", Msg::SavePartial(group.to_string())),
+        item!("save-partial-as", Msg::SavePartialAs(group.to_string())),
+        Item::new(
+            crate::tr!("cui", "unload-group", group = group.to_string()),
+            msg(Msg::UnloadPartial(group.to_string())),
+        ),
+        Item::Separator,
+    ]
+}
+
 /// The right-click menu of a row of the Command List: a file, a toolbox
 /// or a tool.
 fn tools_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     match target {
         TreeTarget::FileGroup(group) => {
-            let mut out = partial_items();
-            if let Some(group) = group {
-                out.push(Item::new(
-                    crate::tr!("cui", "unload-group", group = group.clone()),
-                    msg(Msg::UnloadPartial(group.clone())),
-                ));
-            }
+            let mut out = group.as_deref().map(loaded_items).unwrap_or_default();
+            out.extend(partial_items());
             out.push(Item::Separator);
             out.push(item!(dialog "new-toolbox", Msg::AppendToolbox(group.clone())));
             out
@@ -153,15 +162,9 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             append_items(ctx, None, &mut out);
             out
         }
-        // A partial file: unload it, or load or start another.
+        // A partial file: save or unload it, or load or start another.
         TreeTarget::Partial(group) => {
-            let mut out = vec![
-                Item::new(
-                    crate::tr!("cui", "unload-group", group = group.clone()),
-                    msg(Msg::UnloadPartial(group.clone())),
-                ),
-                Item::Separator,
-            ];
+            let mut out = loaded_items(group);
             out.extend(partial_items());
             append_items(ctx, Some(group.clone()), &mut out);
             out
@@ -380,6 +383,7 @@ pub(super) fn icon_of(key: &str) -> Option<&'static [u8]> {
         "revert" => art::ROTATE,
         "load-partial" => art::FOLDER,
         "new-partial" => art::FILE,
+        "save-partial" | "save-partial-as" => art::SAVE,
         "export" => art::UPLOAD,
         "import" => art::DOWNLOAD,
         "show-file" => art::EXTERNAL,
@@ -437,6 +441,8 @@ const ROW_KEYS: &[&str] = &[
     "remove",
     "remove-from-state",
     "revert",
+    "save-partial",
+    "save-partial-as",
     "ws-add-menu",
     "ws-add-tab",
     "ws-add-toolbar",

@@ -5,33 +5,17 @@ use iced::Task;
 use crate::app::OpenCADStudio;
 use crate::ui::cui::{Msg, Tristate, WsQat};
 use crate::ui::message::Message;
+use crate::ui::window::cui_editor::LoadedFile;
 
 impl OpenCADStudio {
     pub(in crate::app) fn update_cui(&mut self, msg: Msg) -> Task<Message> {
         match msg {
-            Msg::Loaded(path, file) => {
-                // With the Customize window open it goes in its working
-                // copy: Apply puts it in effect, Cancel drops it.
-                let draft = self
-                    .cui_editor
-                    .as_mut()
-                    .and_then(|state| state.draft.as_mut());
-                match (draft, file) {
-                    (Some(draft), Ok((file, print))) => {
-                        let group = file.group.clone();
-                        draft.cui.load_partial(file);
-                        let from = crate::app::commands::toolbar::origin_path(&path);
-                        draft.cui.set_origin(&group, from, print);
-                        self.command_line.push_output(&crate::tr!(
-                            "cui",
-                            "loaded",
-                            group = group,
-                            path = path
-                        ));
-                    }
-                    (_, file) => self.finish_partial_load(&path, file),
-                }
+            // With the Customize window open it goes in its working copy:
+            // Apply puts it in effect, Cancel drops it.
+            Msg::Loaded(path, Ok((file, print))) if self.cui_editor.is_some() => {
+                self.take_in_partial(LoadedFile { path, file, print });
             }
+            Msg::Loaded(path, file) => self.finish_partial_load(&path, file),
             Msg::ExportTo(path) => self.export_customizations_to(&path),
             Msg::ImportRead(path, read) => self.show_cui_import(path, read),
             Msg::Editor(msg) => return self.update_cui_editor(msg),

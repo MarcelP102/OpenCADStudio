@@ -87,6 +87,7 @@ impl OpenCADStudio {
         match file {
             Ok((file, print)) => {
                 let group = file.group.clone();
+                self.keep_unsaved_partial(&group);
                 self.cui.load_partial(file);
                 self.cui.set_origin(&group, origin_path(path), print);
                 self.cui_changed();
@@ -179,6 +180,7 @@ fn start_cuiunload(
             .push_info(&crate::tr!("cui", "unload-usage"));
         return Some(Task::none());
     }
+    app.keep_unsaved_partial(&group);
     if app.cui.unload_partial(&group) {
         app.cui_changed();
         app.save_cui_partials();

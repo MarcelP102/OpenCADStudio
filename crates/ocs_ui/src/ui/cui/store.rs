@@ -198,6 +198,24 @@ fn keep_unread(name: &str, bytes: &[u8]) {
     }
 }
 
+/// A copy of the partial file `partial` as `<group>.cui.bak` beside the
+/// user's file, before it goes with changes that are not in its own file:
+/// where it is.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn keep_partial(partial: &CuiFile) -> Option<String> {
+    let path = disk::folder()?.join(format!("{}.cui.bak", file_stem(&partial.group)));
+    crate::io::write_file_atomic(&path, xml::write(partial).as_bytes()).ok()?;
+    Some(path.display().to_string())
+}
+
+/// The browser has no folder to look in: the copy is downloaded.
+#[cfg(target_arch = "wasm32")]
+pub fn keep_partial(partial: &CuiFile) -> Option<String> {
+    let name = format!("{}.cui", file_stem(&partial.group));
+    crate::sys::download_bytes(&name, xml::write(partial).as_bytes());
+    Some(name)
+}
+
 /// The text of the file at `path`, `None` when there is none. One that is
 /// there but holds no text is an error, and goes to `keep` first: what is
 /// saved next takes its place.

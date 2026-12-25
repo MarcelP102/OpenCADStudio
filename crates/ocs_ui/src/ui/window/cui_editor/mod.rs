@@ -416,6 +416,32 @@ pub enum Dialog {
     ConfirmWorkspace(usize),
     /// "Import customizations": what another file holds, to pick from.
     Import(Box<import_view::ImportState>),
+    /// Save partial file: the file of group `.0` at `.1` changed since OCS
+    /// read or wrote it. Overwrite it, save elsewhere, or not at all?
+    PartialChanged(String, String, Then),
+    /// The partial file of group `.0` has changes that are not in its file,
+    /// and `.1` would lose them: save them first, or not?
+    UnsavedPartial(String, Then),
+}
+
+/// A partial file as it was read: from where, what it holds, and the print
+/// of its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadedFile {
+    pub path: String,
+    pub file: crate::ui::cui::CuiFile,
+    pub print: String,
+}
+
+/// What follows once a partial file is saved, or its changes given up.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Then {
+    /// Nothing.
+    Stay,
+    /// It is unloaded, and then the partial files of these groups.
+    Unload(Vec<String>),
+    /// This file takes its place.
+    Load(Box<LoadedFile>),
 }
 
 /// A field of the "Add tool" dialog.
@@ -662,6 +688,16 @@ pub enum Msg {
     ManageOk,
     /// Unload a partial file (Manage).
     UnloadPartial(String),
+    /// Save partial file: to the file it came from.
+    SavePartial(String),
+    /// Save partial file as…
+    SavePartialAs(String),
+    /// Save partial file as… picked where the file of group `.0` goes.
+    SavePartialTo(String, String, Then),
+    /// The answer to [`Dialog::PartialChanged`] (`Some(true)` overwrites,
+    /// `Some(false)` saves elsewhere) or [`Dialog::UnsavedPartial`]
+    /// (`Some(true)` saves, `Some(false)` does not); `None` goes back.
+    PartialAnswer(Option<bool>),
     /// The "…" by the main file: show it in its folder.
     ShowFile,
     FoldToolbox(String),
