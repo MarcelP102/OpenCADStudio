@@ -958,25 +958,6 @@ impl OpenCADStudio {
                 if self.active_modal == Some(super::super::ModalKind::AutosaveRestore) {
                     return self.update(Message::Web(WebMsg::AutosaveDefer));
                 }
-                // Closing the shortcut editor with un-applied rows needs an
-                // explicit discard; a second close attempt (or the overlay's
-                // Discard button) goes through.
-                if self.active_modal == Some(super::super::ModalKind::Shortcuts)
-                    && !self.shortcut_editor.shortcut_close_confirm
-                    && self.shortcut_editor_dirty()
-                {
-                    self.shortcut_editor.shortcut_close_confirm = true;
-                    return Task::none();
-                }
-                self.shortcut_editor.shortcut_close_confirm = false;
-                if self.active_modal == Some(super::super::ModalKind::Aliases)
-                    && !self.alias_editor.alias_close_confirm
-                    && self.alias_editor_dirty()
-                {
-                    self.alias_editor.alias_close_confirm = true;
-                    return Task::none();
-                }
-                self.alias_editor.alias_close_confirm = false;
                 if self.active_modal == Some(super::super::ModalKind::DraftingSettings)
                     && !self.drafting_settings.drafting_settings_close_confirm
                     && self.drafting_settings_dirty()

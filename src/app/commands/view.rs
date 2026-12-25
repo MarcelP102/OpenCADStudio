@@ -1907,8 +1907,6 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 fn dialog_help_topic(kind: ModalKind) -> Option<&'static str> {
     Some(match kind {
         ModalKind::Options => "OPTIONS",
-        ModalKind::Aliases => "ALIASEDIT",
-        ModalKind::Shortcuts => "SHORTCUTS",
         ModalKind::Filter => "FILTER",
         ModalKind::QuickSelect => "QSELECT",
         ModalKind::LayerStateManager | ModalKind::LayerStateEditor => "LAYERSTATE",

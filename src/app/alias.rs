@@ -385,7 +385,6 @@ impl OpenCADStudio {
             self.alias_editor.alias_pending_add = false;
             self.alias_editor.sort_rows();
             self.alias_editor.alias_reset_confirm = false;
-            self.alias_editor.alias_close_confirm = false;
         }
         self.alias_editor.alias_import_report = if imported == 0 && unsupported.is_empty() {
             crate::t!("PGP: no valid aliases found. The working rows were not changed.")
@@ -534,41 +533,6 @@ impl OpenCADStudio {
             .map(|(a, c)| (a.trim().to_uppercase(), c.trim().to_uppercase()))
             .collect();
         self.set_command_aliases(map);
-    }
-
-    /// Commit the working rows, discarding an unfinished draft and reporting
-    /// duplicates. Shared by Apply and Apply-and-Exit. Mirrors
-    /// `finish_shortcut_editor`.
-    pub(super) fn finish_alias_editor(&mut self) {
-        if self.alias_editor.alias_pending_add && !self.alias_editor.alias_editor_rows.is_empty() {
-            self.alias_editor.alias_editor_rows.remove(0);
-            self.alias_editor.alias_pending_add = false;
-            self.command_line
-                .push_error(crate::tf!("Incomplete alias row discarded.").as_ref());
-        }
-        let mut seen = rustc_hash::FxHashSet::default();
-        let mut duplicates = Vec::new();
-        for (alias, _) in &self.alias_editor.alias_editor_rows {
-            let alias = alias.trim().to_uppercase();
-            if alias.is_empty() {
-                continue;
-            }
-            if !seen.insert(alias.clone()) {
-                duplicates.push(alias);
-            }
-        }
-        if !duplicates.is_empty() {
-            self.command_line.push_error(
-                crate::tf!(
-                    "Duplicate alias(es) ignored on Apply: {}",
-                    duplicates.join(", ")
-                )
-                .as_ref(),
-            );
-        }
-        self.apply_alias_editor_rows();
-        self.command_line
-            .push_info(crate::tf!("{} alias(es) applied.", self.command_aliases.len()).as_ref());
     }
 
     /// Reset the working rows and live table to the shipped defaults.

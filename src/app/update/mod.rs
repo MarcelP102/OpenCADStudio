@@ -690,21 +690,6 @@ impl OpenCADStudio {
                 self.hyperlink_dialog.hyperlink_editor_dirty = false;
                 self.hyperlink_dialog.hyperlink_options = Default::default();
             }
-            // Closing (✕) discards edits made since the last Apply — matching the
-            // style editors. Committing happens only through the Apply button.
-            Some(Aliases) => {
-                self.alias_editor.alias_editor_rows.clear();
-                self.alias_editor.alias_pending_add = false;
-                self.alias_editor.alias_reset_confirm = false;
-                self.alias_editor.alias_close_confirm = false;
-            }
-            Some(Shortcuts) => {
-                self.shortcut_editor.shortcut_editor_rows.clear();
-                self.shortcut_editor.shortcut_capture_row = None;
-                self.shortcut_editor.shortcut_pending_add = false;
-                self.shortcut_editor.shortcut_reset_confirm = false;
-                self.shortcut_editor.shortcut_close_confirm = false;
-            }
             Some(LayerStateEditor) => self.layer_manager.layer_state.close_editor(),
             Some(PluginDialog) => self.plugins.plugin_dialog_state = None,
             Some(Recovery) => self.file_jobs.recovery_report = None,
@@ -1485,13 +1470,6 @@ impl OpenCADStudio {
                 if let Some(cancel) = self.dialog_escape_answer(kind) {
                     return self.update(cancel);
                 }
-                // Esc backs out of a pending ALIASEDIT draft first, mirroring
-                // the shortcut editor's capture cancel; the next Esc closes.
-                if self.active_modal == Some(super::ModalKind::Aliases)
-                    && self.alias_editor.alias_pending_add
-                {
-                    return self.update(Message::Alias(AliasMsg::EditorDraftCancel));
-                }
                 // Customize: Esc closes its open dialog or menu first; the
                 // next Esc closes the window.
                 if self.active_modal == Some(super::ModalKind::Cui) {
@@ -1507,6 +1485,19 @@ impl OpenCADStudio {
                         };
                         if let Some(close) = close {
                             return self.update_cui_editor(close);
+                        }
+                        // On the keys and aliases pages it first takes out a
+                        // new row that is not finished.
+                        use crate::ui::window::cui_editor::Node;
+                        match state.node {
+                            Node::Aliases if self.alias_editor.alias_pending_add => {
+                                return self.update(Message::Alias(AliasMsg::EditorDraftCancel));
+                            }
+                            Node::Keyboard if self.shortcut_editor.shortcut_pending_add => {
+                                return self
+                                    .update(Message::Shortcut(ShortcutMsg::CaptureCancel));
+                            }
+                            _ => {}
                         }
                     }
                 }

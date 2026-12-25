@@ -1627,7 +1627,7 @@ impl OpenCADStudio {
             AliasEffect::None => Task::none(),
             // ALIASEDIT and Options lead to the Command aliases page of
             // Customize User Interface.
-            AliasEffect::Open if !cfg!(test) => {
+            AliasEffect::Open => {
                 self.open_cui_aliases_page();
                 Task::none()
             }
@@ -1668,22 +1668,6 @@ impl OpenCADStudio {
                 }
                 Task::none()
             }
-            AliasEffect::Open => {
-                // Seed the working buffer from the current table, sorted by alias
-                // so the list is stable and diffable.
-                let mut rows: Vec<(String, String)> = self
-                    .command_aliases
-                    .iter()
-                    .map(|(a, c)| (a.clone(), c.clone()))
-                    .collect();
-                rows.sort_by(|a, b| a.0.cmp(&b.0));
-                self.alias_editor = crate::ui::window::alias_editor::AliasEditor {
-                    alias_editor_rows: rows,
-                    ..Default::default()
-                };
-                self.active_modal = Some(super::super::ModalKind::Aliases);
-                iced::widget::operation::focus(iced::widget::Id::new(crate::ui::window::alias_editor::SEARCH_ID))
-            }
             AliasEffect::PickImport => Task::perform(
                 async {
                     let handle = crate::sys::FileDialog::new()
@@ -1704,9 +1688,7 @@ impl OpenCADStudio {
             ),
             AliasEffect::Imported(result) => {
                 // A picker can finish after the modal was dismissed.
-                if self.active_modal == Some(super::super::ModalKind::Aliases)
-                    || self.dialog_open(super::super::ModalKind::Cui)
-                {
+                if self.dialog_open(super::super::ModalKind::Cui) {
                     match result {
                         Some(Ok(bytes)) => self.import_alias_pgp(&bytes),
                         Some(Err(error)) => self.command_line.push_error(&format!("PGP: {error}")),
@@ -1715,28 +1697,11 @@ impl OpenCADStudio {
                 }
                 Task::none()
             }
-            AliasEffect::FinishDraft => {
-                // The check button: finish the addition (keep the row in the
-                // working table) without applying it.
-                self.finish_pending_alias_add();
-                Task::none()
-            }
-            AliasEffect::Apply { close } => {
-                self.finish_alias_editor();
-                if close {
-                    self.close_active_modal();
-                }
-                Task::none()
-            }
             AliasEffect::ResetToDefaults => {
                 self.reset_aliases_to_defaults();
                 self.command_line.push_info(
                     crate::tf!("{} alias(es) applied.", self.command_aliases.len()).as_ref(),
                 );
-                Task::none()
-            }
-            AliasEffect::Close => {
-                self.close_active_modal();
                 Task::none()
             }
         }
@@ -1802,57 +1767,10 @@ impl OpenCADStudio {
                     iced::widget::operation::move_cursor_to_end(id),
                 ])
             }
-            ShortcutEffect::Close => {
-                if !self.dialog_open(super::super::ModalKind::Cui) {
-                    self.close_active_modal();
-                }
-                Task::none()
-            }
-            ShortcutEffect::Apply { close } => {
-                self.finish_shortcut_editor();
-                // Customize User Interface stays open: its keys page applies
-                // in place.
-                if close && !self.dialog_open(super::super::ModalKind::Cui) {
-                    self.close_active_modal();
-                }
-                Task::none()
-            }
             ShortcutEffect::FinishDraft => {
                 // The check button: finish the addition (keep the row in the
                 // working table) without applying it.
                 self.finish_pending_add();
-                Task::none()
-            }
-            ShortcutEffect::PickImport => Task::perform(
-                async {
-                    let handle = crate::sys::FileDialog::new()
-                        .add_filter(
-                            crate::t!("Shortcut lists (*.xlsx, *.csv, *.txt)").as_ref(),
-                            &["xlsx", "csv", "txt"],
-                        )
-                        .pick_file()
-                        .await?;
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let bytes = std::fs::read(handle.path()).map_err(|e| e.to_string());
-                    #[cfg(target_arch = "wasm32")]
-                    let bytes: Result<Vec<u8>, String> = Ok(handle.read().await);
-                    Some(bytes)
-                },
-                |v0| Message::Shortcut(ShortcutMsg::EditorImported(v0)),
-            ),
-            ShortcutEffect::Imported(result) => {
-                // A picker can finish after the modal was dismissed.
-                if self.dialog_open(super::super::ModalKind::Shortcuts)
-                    || self.dialog_open(super::super::ModalKind::Cui)
-                {
-                    match result {
-                        Some(Ok(bytes)) => self.import_shortcut_rows(&bytes),
-                        Some(Err(e)) => self.command_line.push_error(
-                            crate::tf!("Shortcuts: cannot read the file: {e}").as_ref(),
-                        ),
-                        None => {}
-                    }
-                }
                 Task::none()
             }
             ShortcutEffect::ResetToDefaults => {

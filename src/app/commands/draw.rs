@@ -517,7 +517,6 @@ impl OpenCADStudio {
         editor.shortcut_pending_add = false;
         editor.shortcut_suggest = None;
         editor.shortcut_reset_confirm = false;
-        editor.shortcut_close_confirm = false;
     }
 
     /// Read the rows of the keys and aliases pages again, where they were

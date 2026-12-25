@@ -159,50 +159,6 @@ fn push_import_row(
     }
 }
 
-/// Decide what the bytes of a picked file are and read the shortcut rows from
-/// them: a workbook (zip signature, whatever the file is called; first sheet,
-/// first two columns) or UTF-8 text. Anything else, or text holding control
-/// characters other than tab / CR / LF, is an error and yields no rows.
-pub(super) fn read_shortcut_import(bytes: &[u8]) -> Result<(Vec<(String, String)>, usize), String> {
-    let not_a_list = || crate::t!("Shortcuts: this file is not a shortcut list.").into_owned();
-    if bytes.starts_with(b"PK\x03\x04") {
-        let table = crate::app::annotation_data::workbook_first_sheet_rows(bytes)
-            .map_err(|_| not_a_list())?;
-        let mut rows = Vec::new();
-        let mut skipped = 0usize;
-        for row in table {
-            let cell = |i: usize| row.get(i).map_or("", String::as_str);
-            if cell(0).trim().is_empty() && cell(1).trim().is_empty() {
-                continue;
-            }
-            push_import_row(&mut rows, &mut skipped, cell(0), cell(1));
-        }
-        return Ok((rows, skipped));
-    }
-    let text = std::str::from_utf8(bytes).map_err(|_| not_a_list())?;
-    if text
-        .chars()
-        .any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
-    {
-        return Err(not_a_list());
-    }
-    Ok(parse_shortcut_import(text))
-}
-
-/// Merge imported rows into the editor rows: a key that is already present
-/// gets the imported command, a new key is appended.
-pub(super) fn merge_shortcut_rows(
-    rows: &mut Vec<(String, String)>,
-    imported: Vec<(String, String)>,
-) {
-    for (key, command) in imported {
-        match rows.iter_mut().find(|row| normalize_key(&row.0) == key) {
-            Some(row) => row.1 = command,
-            None => rows.push((key, command)),
-        }
-    }
-}
-
 pub(super) use crate::ui::window::shortcuts::normalize_key;
 /// Keys that used to bypass focused widgets. Clipboard and selection commands
 /// intentionally stay out so text fields retain their native shortcuts.
@@ -535,26 +491,6 @@ impl OpenCADStudio {
                 self.shortcut_editor.shortcut_capture_row = None;
             }
         }
-    }
-
-    /// Load imported shortcut text into the editor rows only; Apply persists.
-    pub(super) fn import_shortcut_rows(&mut self, bytes: &[u8]) {
-        let (imported, skipped) = match read_shortcut_import(bytes) {
-            Ok(read) => read,
-            Err(message) => {
-                self.command_line.push_error(&message);
-                return;
-            }
-        };
-        let count = imported.len();
-        merge_shortcut_rows(&mut self.shortcut_editor.shortcut_editor_rows, imported);
-        self.shortcut_editor.shortcut_capture_row = None;
-        self.command_line.push_output(
-            crate::tf!(
-                "Shortcuts: imported {count} shortcut(s), skipped {skipped} line(s). Apply to keep them."
-            )
-            .as_ref(),
-        );
     }
 
     pub(super) fn apply_shortcut_editor_rows(&mut self) {
@@ -1237,7 +1173,7 @@ mod cui_key_tests {
 mod suggestion_tests {
     use crate::ui::window::shortcuts::ShortcutMsg;
     use crate::app::{Message, OpenCADStudio};
-    use crate::ui::window::shortcuts::{suggestions, ShortcutField};
+    use crate::ui::window::shortcuts::{command_input_id, suggestions, ShortcutField};
 
     /// Rows of the test table: more than the window shows at once.
     const ROWS: usize = 40;
@@ -1246,12 +1182,15 @@ mod suggestion_tests {
         format!("ALT+F{}", idx + 1)
     }
 
-    /// The editor open on a full table, `typed` typed into the Command box
-    /// of row `idx`.
+    /// The page open on a full table, `typed` typed into the Command box of
+    /// row `idx`. The last two rows have one key: the page saves as it goes,
+    /// but not while a key is used twice.
     fn editor_with_typed(idx: usize, typed: &str) -> OpenCADStudio {
         let mut app = OpenCADStudio::new_for_test();
         let _ = app.update(Message::ShortcutsPanel(crate::ui::messages::ShortcutsPanelMsg::Open));
-        app.shortcut_editor.shortcut_editor_rows = (0..ROWS).map(|row| (key(row), "CIRCLE".to_string())).collect();
+        app.shortcut_editor.shortcut_editor_rows = (0..ROWS)
+            .map(|row| (key(row.min(ROWS - 2)), "CIRCLE".to_string()))
+            .collect();
         if !typed.is_empty() {
             let _ = app.update(Message::Shortcut(ShortcutMsg::EditorInput {
                 idx,
@@ -1283,6 +1222,18 @@ mod suggestion_tests {
             .and_then(|found| found.visible_bounds())
     }
 
+    /// Where the Command box of row `idx` shows, if it shows.
+    fn box_at(app: &OpenCADStudio, idx: usize) -> Option<iced::Rectangle> {
+        let mut ui = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            iced::Size::new(1280.0, 900.0),
+            app.view_main(),
+        );
+        ui.find(command_input_id(idx))
+            .ok()
+            .and_then(|found| found.visible_bounds())
+    }
+
     #[test]
     fn the_list_is_the_command_lines_and_empty_for_a_finished_name() {
         let app = OpenCADStudio::new_for_test();
@@ -1308,13 +1259,12 @@ mod suggestion_tests {
     #[test]
     fn typing_shows_the_list_and_moves_no_row() {
         let plain = editor_with_typed(0, "");
-        let below_before = shown(&plain, &key(1)).expect("the second row shows");
-        let apply_before = shown(&plain, "Apply").expect("Apply shows");
+        let below_before = box_at(&plain, 1).expect("the second row shows");
 
         let typed = editor_with_typed(0, "lin");
         let wanted = offered(&typed, "lin");
         assert!(wanted.len() > 1, "{wanted:?}");
-        let box_row = shown(&typed, &key(0)).expect("the typed row shows");
+        let box_row = box_at(&typed, 0).expect("the typed row shows");
         for name in &wanted {
             let row = shown(&typed, name).unwrap_or_else(|| panic!("{name} does not show"));
             assert!(row.height > 10.0, "{name} is cut off: {row:?}");
@@ -1323,26 +1273,20 @@ mod suggestion_tests {
                 "{name} {row:?} is not under {box_row:?}"
             );
         }
-        assert_eq!(shown(&typed, &key(1)), Some(below_before), "the next row moved");
-        assert_eq!(shown(&typed, "Apply"), Some(apply_before), "Apply moved");
+        assert_eq!(box_at(&typed, 1), Some(below_before), "the next row moved");
     }
 
-    /// The lowest row the table shows: its list still shows whole, and
-    /// never covers the Apply buttons.
+    /// The lowest row the table shows: its list still shows whole, inside
+    /// the window.
     #[test]
     fn the_lowest_row_shows_its_whole_list() {
         let plain = editor_with_typed(0, "");
-        let apply = shown(&plain, "Apply").expect("Apply shows");
         let lowest = (0..ROWS)
-            .filter(|&row| shown(&plain, &key(row)).is_some_and(|at| at.height > 10.0))
+            .filter(|&row| box_at(&plain, row).is_some_and(|at| at.height > 10.0))
             .last()
             .expect("a row shows");
         assert!(lowest > 5 && lowest < ROWS - 1, "the table scrolls: {lowest}");
 
-        // The list floats over what lies under the table (it may reach the
-        // footer row), but shows whole, inside the window, and never covers
-        // the Apply buttons.
-        let apply_exit = shown(&plain, "Apply & Exit").expect("Apply & Exit shows");
         let typed = editor_with_typed(lowest, "lin");
         for name in &offered(&typed, "lin") {
             let row = shown(&typed, name).unwrap_or_else(|| panic!("{name} does not show"));
@@ -1350,12 +1294,6 @@ mod suggestion_tests {
                 row.height > 10.0 && row.y + row.height <= 900.0,
                 "{name} {row:?} is cut off"
             );
-            for button in [apply, apply_exit] {
-                assert!(
-                    row.intersection(&button).is_none(),
-                    "{name} {row:?} covers an Apply button {button:?}"
-                );
-            }
         }
     }
 
@@ -1458,20 +1396,21 @@ mod suggestion_tests {
         let none = rustc_hash::FxHashSet::default();
         let list = vec!["LINE".to_string(), "LINETYPE".to_string()];
         let view = |open: bool| {
-            crate::ui::window::shortcuts::view_window(
-                &rows,
-                "",
-                None,
-                open.then_some(1),
-                if open { &list } else { &[] },
-                false,
-                false,
-                &none,
-                &[],
-                &none,
-                false,
-                crate::ui::modal::ModalSizing::FILL,
-            )
+            let page = crate::ui::window::shortcuts::KeysView {
+                rows: &rows,
+                filter: "",
+                capture_row: None,
+                suggest_row: open.then_some(1),
+                suggestions: if open { list.clone() } else { Vec::new() },
+                pending_add: false,
+                reset_confirm: false,
+                duplicate_keys: none.clone(),
+                duplicate_conflicts: Vec::new(),
+                unknown_commands: none.clone(),
+                selected: None,
+                dirty: false,
+            };
+            crate::ui::window::shortcuts::page(&page, &|_| String::new(), |_| Message::Noop)
         };
         let mut window = view(false);
         let mut tree = Tree::new(window.as_widget());
@@ -1494,114 +1433,10 @@ mod tests {
     use super::*;
     use crate::app::OpenCADStudio;
 
-    fn export_text(rows: &[(&str, &str)], ext: &str) -> String {
-        let table: Vec<Vec<String>> =
-            std::iter::once(vec!["Key".to_string(), "Command".to_string()])
-                .chain(rows.iter().map(|(k, c)| vec![k.to_string(), c.to_string()]))
-                .collect();
-        let path = std::env::temp_dir().join(format!(
-            "ocs-shortcut-import-{}-{ext}.{ext}",
-            std::process::id()
-        ));
-        crate::app::annotation_data::write_extraction_file(&path, &table).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-        text
-    }
-
     fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
         rows.iter()
             .map(|(k, c)| (k.to_string(), c.to_string()))
             .collect()
-    }
-
-    #[test]
-    fn import_round_trips_the_editor_csv_and_txt_export() {
-        let rows = [
-            ("CTRL+1", "PROPERTIES"),
-            ("F2", "TEXT"),
-            ("CTRL+,", "OPTIONS"),
-            ("F3", "LINE 0,0"),
-            ("F4", "SAY \"HI\""),
-        ];
-        for ext in ["csv", "txt"] {
-            let (parsed, skipped) = parse_shortcut_import(&export_text(&rows, ext));
-            assert_eq!(skipped, 0, "{ext}");
-            assert_eq!(parsed, pairs(&rows), "{ext}");
-        }
-    }
-
-    fn export_bytes(rows: &[(&str, &str)], ext: &str) -> Vec<u8> {
-        let table: Vec<Vec<String>> =
-            std::iter::once(vec!["Key".to_string(), "Command".to_string()])
-                .chain(rows.iter().map(|(k, c)| vec![k.to_string(), c.to_string()]))
-                .collect();
-        // Tests run side by side: each call writes a file of its own.
-        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "ocs-shortcut-import-bytes-{}-{call}.{ext}",
-            std::process::id()
-        ));
-        crate::app::annotation_data::write_extraction_file(&path, &table).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-        bytes
-    }
-
-    const ROUND_TRIP_ROWS: [(&str, &str); 4] = [
-        ("CTRL+1", "PROPERTIES"),
-        ("CTRL+,", "OPTIONS"),
-        ("F3", "LINE 0,0"),
-        ("F4", "ZOOM EXTENTS"),
-    ];
-
-    #[test]
-    fn import_reads_the_xlsx_export_by_content() {
-        let bytes = export_bytes(&ROUND_TRIP_ROWS, "xlsx");
-        assert!(bytes.starts_with(b"PK\x03\x04"));
-        let (rows, skipped) = read_shortcut_import(&bytes).unwrap();
-        assert_eq!(skipped, 0);
-        assert_eq!(rows, pairs(&ROUND_TRIP_ROWS));
-    }
-
-    #[test]
-    fn import_reads_csv_and_txt_export_bytes() {
-        for ext in ["csv", "txt"] {
-            let (rows, skipped) = read_shortcut_import(&export_bytes(&ROUND_TRIP_ROWS, ext))
-                .unwrap_or_else(|e| panic!("{ext}: {e}"));
-            assert_eq!(skipped, 0, "{ext}");
-            assert_eq!(rows, pairs(&ROUND_TRIP_ROWS), "{ext}");
-        }
-    }
-
-    #[test]
-    fn import_never_turns_binary_into_rows() {
-        let garbage: Vec<u8> = (0..=255u8).cycle().take(2048).collect();
-        assert!(read_shortcut_import(&garbage).is_err());
-        // A truncated workbook is no list either.
-        let xlsx = export_bytes(&ROUND_TRIP_ROWS, "xlsx");
-        assert!(read_shortcut_import(&xlsx[..40]).is_err());
-        // Text with a control character anywhere is refused whole.
-        assert!(read_shortcut_import(b"F1 HELP\nF2 \x01TEXT\n").is_err());
-        let mut app = OpenCADStudio::new_for_test();
-        app.shortcut_editor.shortcut_editor_rows = pairs(&[("F1", "HELP")]);
-        app.import_shortcut_rows(&garbage);
-        assert_eq!(app.shortcut_editor.shortcut_editor_rows, pairs(&[("F1", "HELP")]));
-    }
-
-    #[test]
-    fn import_accepts_a_utf8_bom_and_skips_a_workbook_row_with_a_control_character() {
-        let (rows, _) = read_shortcut_import(b"\xEF\xBB\xBFF1 HELP\n").unwrap();
-        assert_eq!(rows, pairs(&[("F1", "HELP")]));
-        let table: Vec<Vec<String>> = [["Key", "Command"], ["F1", "HELP"], ["F2", "TE\u{1}XT"]]
-            .iter()
-            .map(|r| r.iter().map(|c| c.to_string()).collect())
-            .collect();
-        let bytes = crate::app::annotation_data::xlsx_bytes(&table).unwrap();
-        let (rows, skipped) = read_shortcut_import(&bytes).unwrap();
-        assert_eq!(rows, pairs(&[("F1", "HELP")]));
-        assert_eq!(skipped, 1);
     }
 
     #[test]
@@ -1637,30 +1472,6 @@ mod tests {
             parse_shortcut_import("\n  \n# only a comment\n"),
             (vec![], 0)
         );
-    }
-
-    #[test]
-    fn import_merge_replaces_an_existing_key_and_appends_a_new_one() {
-        let mut rows = pairs(&[("F1", "HELP"), ("CTRL+1", "PROPERTIES")]);
-        let (imported, _) = parse_shortcut_import("ctrl+1 LINE\nF9 CIRCLE\n");
-        merge_shortcut_rows(&mut rows, imported);
-        assert_eq!(
-            rows,
-            pairs(&[("F1", "HELP"), ("CTRL+1", "LINE"), ("F9", "CIRCLE")])
-        );
-    }
-
-    #[test]
-    fn import_goes_to_the_editor_rows_not_the_saved_bindings() {
-        let mut app = OpenCADStudio::new_for_test();
-        app.shortcut_editor.shortcut_editor_rows = pairs(&[("F1", "HELP")]);
-        let before = app.shortcut_editor.shortcut_bindings.clone();
-        app.import_shortcut_rows(b"F1 LINE\nF9 CIRCLE\nbad\n");
-        assert_eq!(
-            app.shortcut_editor.shortcut_editor_rows,
-            pairs(&[("F1", "LINE"), ("F9", "CIRCLE")])
-        );
-        assert_eq!(app.shortcut_editor.shortcut_bindings, before);
     }
 
     /// Bare F12 toggles dynamic input and SHIFT+F12 toggles the quad, also

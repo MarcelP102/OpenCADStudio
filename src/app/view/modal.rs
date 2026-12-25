@@ -42,8 +42,6 @@ impl OpenCADStudio {
             Some(K::QuickSelect) => super::qselect_tool_title(self.selection_ui.transparent_select.as_deref()),
             Some(K::LayerImport) => crate::t!("Import layers").into_owned(),
             Some(K::About) => crate::tr!("modal", "about"),
-            Some(K::Shortcuts) => crate::tr!("modal", "keyboard-shortcuts"),
-            Some(K::Aliases) => crate::tr!("modal", "command-aliases"),
             Some(K::NamedParameters) => crate::t!("Named Parameters").into_owned(),
             Some(K::BlockEditorSettings) => crate::t!("Block Editor Settings").into_owned(),
             Some(K::VisualStyles) => crate::t!("Visual Styles Manager").into_owned(),
@@ -424,8 +422,6 @@ impl OpenCADStudio {
             super::super::ModalKind::XrefHelp => {
                 automatic_flow(ex, crate::ui::window::xref_help::view_window)
             }
-            super::super::ModalKind::Shortcuts => self.shortcuts_modal_content(ex),
-            super::super::ModalKind::Aliases => self.aliases_modal_content(ex),
             super::super::ModalKind::NamedParameters => {
                 let scene = &self.tabs[self.active_tab].scene;
                 sized_flow(ex, 820, 520, |flow| {
@@ -2509,38 +2505,15 @@ impl OpenCADStudio {
             &self.shortcut_editor.shortcut_editor_rows,
             crate::app::shortcuts::normalize_key,
         );
-        // Commands the dispatcher can't run: not a registered command,
-        // plugin command, alias, user command, or input action.
-        let valid: rustc_hash::FxHashSet<String> = crate::app::commands::command_names()
-            .iter()
-            .map(|name| name.to_uppercase())
-            .chain(
-                self.command_line
-                    .dynamic_commands
-                    .iter()
-                    .map(|cmd| cmd.to_uppercase()),
-            )
-            .chain(self.command_aliases.keys().cloned())
-            .chain(
-                self.ribbon
-                    .user_commands()
-                    .iter()
-                    .map(|command| command.name.to_uppercase()),
-            )
-            .chain(
-                crate::app::shortcuts::INPUT_ACTIONS
-                    .iter()
-                    .map(|action| action.to_string()),
-            )
-            .collect();
-        let unknown_set: rustc_hash::FxHashSet<String> = self
-            .shortcut_editor.shortcut_editor_rows
-            .iter()
-            .filter_map(|(_, command)| {
-                let command = command.trim();
-                (!command.is_empty() && !valid.contains(command)).then(|| command.to_string())
-            })
-            .collect();
+        // Aliases and the user's own commands run from a key too.
+        let own = self.command_aliases.keys().cloned().chain(
+            self.ribbon
+                .user_commands()
+                .iter()
+                .map(|command| command.name.to_uppercase()),
+        );
+        let unknown_set =
+            self.unknown_commands(&self.shortcut_editor.shortcut_editor_rows, own);
         // The row being typed in offers the commands the command line would
         // complete its text to.
         let suggest_row = self.shortcut_editor.shortcut_suggest.as_ref().and_then(|(idx, typed)| {
@@ -2588,7 +2561,7 @@ impl OpenCADStudio {
     /// editor's rows with the aliases used twice and the unknown commands.
     fn aliases_view(&self) -> crate::ui::window::alias_editor::AliasView<'_> {
         let rows = &self.alias_editor.alias_editor_rows;
-        let (duplicate_aliases, _) = duplicate_rows(rows, |alias| alias.trim().to_uppercase());
+        let (duplicate_aliases, duplicate_conflicts) = duplicate_rows(rows, |alias| alias.trim().to_uppercase());
         let unknown_commands = self.unknown_alias_commands();
         crate::ui::window::alias_editor::AliasView {
             rows,
@@ -2596,6 +2569,7 @@ impl OpenCADStudio {
             pending_add: self.alias_editor.alias_pending_add,
             reset_confirm: self.alias_editor.alias_reset_confirm,
             duplicate_aliases,
+            duplicate_conflicts,
             unknown_commands,
             import_report: &self.alias_editor.alias_import_report,
             dirty: self.alias_editor_dirty(),
@@ -2603,9 +2577,19 @@ impl OpenCADStudio {
         }
     }
 
-    /// Commands of the alias editor's rows the dispatcher can't run: not a
-    /// registered command, plugin command, or input action.
+    /// Commands of the alias editor's rows the dispatcher can't run.
     fn unknown_alias_commands(&self) -> rustc_hash::FxHashSet<String> {
+        self.unknown_commands(&self.alias_editor.alias_editor_rows, [])
+    }
+
+    /// Commands of `rows` that nothing runs: not a registered command, a
+    /// plugin's, an input action or one of `more`.
+    fn unknown_commands(
+        &self,
+        rows: &[(String, String)],
+        more: impl IntoIterator<Item = String>,
+    ) -> rustc_hash::FxHashSet<String> {
+        let actions = crate::app::shortcuts::INPUT_ACTIONS.iter();
         let valid: rustc_hash::FxHashSet<String> = crate::app::commands::command_names()
             .iter()
             .map(|name| name.to_uppercase())
@@ -2613,21 +2597,15 @@ impl OpenCADStudio {
                 self.command_line
                     .dynamic_commands
                     .iter()
-                    .map(|cmd| cmd.to_uppercase()),
+                    .map(|command| command.to_uppercase()),
             )
-            .chain(
-                crate::app::shortcuts::INPUT_ACTIONS
-                    .iter()
-                    .map(|action| action.to_string()),
-            )
+            .chain(actions.map(|action| action.to_string()))
+            .chain(more)
             .collect();
-        self.alias_editor
-            .alias_editor_rows
-            .iter()
-            .filter_map(|(_, command)| {
-                let command = command.trim();
-                (!command.is_empty() && !valid.contains(command)).then(|| command.to_string())
-            })
+        rows.iter()
+            .map(|(_, command)| command.trim())
+            .filter(|command| !command.is_empty() && !valid.contains(*command))
+            .map(str::to_string)
             .collect()
     }
 
@@ -2655,73 +2633,6 @@ impl OpenCADStudio {
         String::new()
     }
 
-    fn shortcuts_modal_content<'s>(&'s self, ex: iced::Vector) -> Element<'s, Message> {
-        let (duplicate_set, duplicate_conflicts, unknown_set, suggest_row, suggestions) =
-            self.shortcut_findings();
-        let width = crate::ui::window::shortcuts::SHORTCUTS_WIDTH;
-        sized_flow_min(ex, width, 520, |flow| {
-            crate::ui::window::shortcuts::view_window(
-                &self.shortcut_editor.shortcut_editor_rows,
-                &self.shortcut_editor.shortcut_filter,
-                self.shortcut_editor.shortcut_capture_row,
-                suggest_row,
-                &suggestions,
-                self.shortcut_editor.shortcut_pending_add,
-                self.shortcut_editor.shortcut_reset_confirm,
-                &duplicate_set,
-                &duplicate_conflicts,
-                &unknown_set,
-                self.shortcut_editor.shortcut_close_confirm,
-                flow,
-            )
-        })
-    }
-
-    fn aliases_modal_content<'s>(&'s self, ex: iced::Vector) -> Element<'s, Message> {
-        // Aliases claimed by two rows — the cells turn red and a persistent
-        // warning names the command already using each alias.
-        let (duplicate_set, duplicate_conflicts) =
-            duplicate_rows(&self.alias_editor.alias_editor_rows, |alias| alias.trim().to_uppercase());
-        // Commands the dispatcher can't run: not a registered command,
-        // plugin command, or input action.
-        let valid: rustc_hash::FxHashSet<String> = crate::app::commands::command_names()
-            .iter()
-            .map(|name| name.to_uppercase())
-            .chain(
-                self.command_line
-                    .dynamic_commands
-                    .iter()
-                    .map(|cmd| cmd.to_uppercase()),
-            )
-            .chain(
-                crate::app::shortcuts::INPUT_ACTIONS
-                    .iter()
-                    .map(|action| action.to_string()),
-            )
-            .collect();
-        let unknown_set: rustc_hash::FxHashSet<String> = self
-            .alias_editor.alias_editor_rows
-            .iter()
-            .filter_map(|(_, command)| {
-                let command = command.trim();
-                (!command.is_empty() && !valid.contains(command)).then(|| command.to_string())
-            })
-            .collect();
-        sized_flow(ex, 480, 520, |flow| {
-            crate::ui::window::alias_editor::view_window(
-                &self.alias_editor.alias_editor_rows,
-                &self.alias_editor.alias_filter,
-                &self.alias_editor.alias_import_report,
-                self.alias_editor.alias_pending_add,
-                self.alias_editor.alias_reset_confirm,
-                &duplicate_set,
-                &duplicate_conflicts,
-                &unknown_set,
-                self.alias_editor.alias_close_confirm,
-                flow,
-            )
-        })
-    }
 }
 
 fn duplicate_rows(

@@ -185,7 +185,6 @@ pub enum ModalKind {
     /// The Layer Manager's Import layers: a floating window.
     LayerImport,
     About,
-    Shortcuts,
     PluginManager,
     PluginConsent,
     UpdateNotice,
@@ -378,7 +377,6 @@ pub enum ModalKind {
     PointStyle,
     AttributeEditor,
     LayerDeleteWarning,
-    Aliases,
     NamedParameters,
     BlockEditorSettings,
     VisualStyles,
@@ -877,8 +875,6 @@ impl ModalKind {
         use ModalKind as K;
         match self {
             K::About
-            | K::Shortcuts
-            | K::Aliases
             | K::PluginManager
             | K::PluginConsent
             | K::Options
@@ -2579,21 +2575,14 @@ pub enum PlatformMsg {
     UiFontDetected(Option<crate::sys::ui_font::SystemUiFont>),
 }
 
-/// The keyboard shortcuts panel and its list exports: the messages it sends the application.
+/// The keyboard shortcuts page: the messages it sends the application.
 #[derive(Debug, Clone)]
 pub enum ShortcutsPanelMsg {
     /// The end of a CUIIMPORT read: the file, and its shortcuts or why it
     /// cannot be read.
     ShortcutsFileRead(String, Result<Vec<(String, String)>, String>),
-    // ── Keyboard Shortcut Editor ────────────────────────────────────────
+    /// Open the Keyboard shortcuts page.
     Open,
-    #[allow(dead_code)]
-    Close,
-    /// Export the shortcut (`false`) or alias (`true`) list to a spreadsheet.
-    KeyListExport(bool),
-    /// The file the export goes to (none when the picker was cancelled),
-    /// with the rows to write.
-    KeyListExportTo(Option<std::path::PathBuf>, Vec<Vec<String>>),
 }
 
 /// The application's windows: opened, resized, asked to close, drawn again: the messages it sends the application.
