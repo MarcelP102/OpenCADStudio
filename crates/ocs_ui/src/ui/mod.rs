@@ -32,6 +32,7 @@ pub mod read_only;
 pub mod redraw_through;
 pub mod menu_keys;
 pub mod ribbon;
+pub mod runnable;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod screen_scale;
 pub mod side_toolbar;

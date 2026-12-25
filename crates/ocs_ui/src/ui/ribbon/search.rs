@@ -414,7 +414,7 @@ impl Ribbon {
             .collect();
         let title = Group::CommandList.title();
         for listed in self.menu_set.commands() {
-            if runs.contains(&listed.key) {
+            if runs.contains(&listed.key) || !listed.runs() {
                 continue;
             }
             hits.push(Hit {

@@ -8,7 +8,7 @@ use crate::ui::cui::{main_cui, ToolbarItem};
 fn every_toolbar_button_starts_a_command() {
     // A command registered by name, an application command by name, prefix
     // or test, a point modifier, or a command the ribbon runs.
-    let names = crate::app::commands::command_name_set();
+    crate::app::commands::publish_runnable();
     let file = main_cui();
     let qat = file.qat.iter().flat_map(|qat| qat.items.iter());
     let items = file
@@ -18,9 +18,7 @@ fn every_toolbar_button_starts_a_command() {
         .chain(qat);
     let mut unknown: Vec<&str> = items
         .filter_map(|item| match item {
-            ToolbarItem::Tool(tool)
-                if !crate::app::commands::starts_something(&names, &tool.command) =>
-            {
+            ToolbarItem::Tool(tool) if !crate::ui::runnable::runs(&tool.command) => {
                 Some(tool.command.as_str())
             }
             _ => None,

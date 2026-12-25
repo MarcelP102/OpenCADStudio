@@ -5,6 +5,7 @@
 use crate::ui::cui;
 use crate::ui::menu_keys::{Key, Letter};
 use crate::ui::message::Message;
+use crate::ui::runnable::runs;
 use crate::ui::style::{chrome, kit_metrics as km, text as ui_text};
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{self, Widget};
@@ -144,7 +145,7 @@ impl MenuSet {
         &self.diesel
     }
 
-    /// The commands of the Command List that OCS has.
+    /// The commands of the Command List, those OCS lacks too.
     pub fn commands(&self) -> &[ListedCommand] {
         &self.commands
     }
@@ -635,13 +636,6 @@ fn group_aliases(
     by_command
 }
 
-/// Whether OCS has the command a menu line (or macro) starts, or the user
-/// made it.
-pub fn implemented(line: &str) -> bool {
-    built_in(line)
-        || cui::xml::macro_command(line).is_some_and(|verb| crate::ui::user_commands::exists(&verb))
-}
-
 /// Whether the command a line starts is one of OCS's own, or a shipped
 /// alias of one (`-HATCH`).
 pub fn built_in(line: &str) -> bool {
@@ -683,6 +677,16 @@ pub struct ListedCommand {
     pub key: String,
     pub macro_: String,
     pub icon: Option<&'static [u8]>,
+    /// Whether it ran when the list was made. If not, it may by now: a
+    /// LISP file brought it ([`ListedCommand::runs`]).
+    known: bool,
+}
+
+impl ListedCommand {
+    /// Whether it starts something.
+    pub fn runs(&self) -> bool {
+        self.known || runs(&self.macro_)
+    }
 }
 
 /// The command line `line` or macro stands for, in capitals: the same for
@@ -693,12 +697,11 @@ pub fn run_key(line: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// The commands of `file` that OCS has, one for each command line.
+/// The commands of `file`, one for each command line.
 fn listed_commands(file: &cui::CuiFile) -> Vec<ListedCommand> {
     let mut seen = rustc_hash::FxHashSet::default();
     file.commands
         .iter()
-        .filter(|c| implemented(&c.macro_))
         .filter_map(|c| {
             let key = run_key(&c.macro_);
             if key.is_empty() || !seen.insert(key.clone()) {
@@ -711,6 +714,7 @@ fn listed_commands(file: &cui::CuiFile) -> Vec<ListedCommand> {
                 command: c.typed_name().unwrap_or_else(verb),
                 icon: c.picture(),
                 macro_: c.macro_.clone(),
+                known: runs(&c.macro_),
                 key,
             })
         })
@@ -742,7 +746,7 @@ pub fn search_entries(menus: &[cui::Menu]) -> Vec<SearchEntry> {
             match item {
                 // The menu greys out what has no command yet; search leaves
                 // it out rather than offer it as runnable.
-                cui::MenuItem::Item(tool) if implemented(&tool.command) => out.push(SearchEntry {
+                cui::MenuItem::Item(tool) if runs(&tool.command) => out.push(SearchEntry {
                     label: shown_title(&tool.title),
                     path: path.to_string(),
                     line: tool.command.clone(),
@@ -976,7 +980,7 @@ fn rows(
                     key: marked_at(&tool.title, &label),
                     label,
                     tail,
-                    on_press: (implemented(command) && !greyed)
+                    on_press: (runs(command) && !greyed)
                         .then(|| Box::new(Message::MenuCommand(command.to_string()))),
                 }
             }

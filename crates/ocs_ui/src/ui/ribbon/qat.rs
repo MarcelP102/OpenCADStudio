@@ -273,7 +273,8 @@ pub(super) enum QatLook {
 /// The command items' looks, for the language they were worked out in.
 #[derive(Default)]
 pub(super) struct QatCache {
-    generation: Option<u64>,
+    /// The language and the registered commands they were worked out with.
+    generation: Option<(u64, u64)>,
     looks: HashMap<String, QatLook>,
 }
 
@@ -365,10 +366,14 @@ impl Ribbon {
 
     /// What the command item `cmd` is: a split item for a ribbon dropdown,
     /// else a button with its face. Worked out once per command and kept
-    /// until the language or the tabs change, as it searches every tab and
+    /// until the language, the tabs or the commands of plugins and LISP
+    /// files change, as it searches every tab and
     /// the menu bar.
     pub(super) fn qat_look(&self, cmd: &str) -> QatLook {
-        let generation = crate::i18n::language_generation();
+        let generation = (
+            crate::i18n::language_generation(),
+            crate::ui::runnable::generation(),
+        );
         let key = cmd.trim().to_ascii_uppercase();
         {
             let mut cache = self.qat_cache.borrow_mut();
@@ -391,7 +396,7 @@ impl Ribbon {
                 face: self.command_face(cmd),
                 // A ribbon button's command works even when it is not a
                 // registered command (`_SSMTOGGLE`, `DIMEDIT;O`, plugins').
-                runs: crate::ui::menu_bar::implemented(cmd) || self.ribbon_face(cmd).is_some(),
+                runs: crate::ui::runnable::runs(cmd) || self.ribbon_face(cmd).is_some(),
             },
         };
         self.qat_cache.borrow_mut().looks.insert(key, look.clone());
@@ -1257,7 +1262,7 @@ impl Ribbon {
                 ]
                 .into_iter()
                 .map(|(label, cmd, on)| {
-                    let on_press = crate::ui::menu_bar::implemented(cmd)
+                    let on_press = crate::ui::runnable::runs(cmd)
                         .then(|| Message::MenuCommand(cmd.to_string()));
                     (label, on, on_press)
                 })
@@ -1864,9 +1869,16 @@ mod tests {
         ));
 
         // A ribbon button's command runs although it is not registered.
-        assert!(!crate::ui::menu_bar::implemented("_SSMTOGGLE"));
+        assert!(!crate::ui::runnable::runs("_SSMTOGGLE"));
         assert!(ribbon.item_runs(&QatItem::Command("_SSMTOGGLE".into())));
         assert!(!ribbon.item_runs(&QatItem::Command("NOSUCHCOMMAND".into())));
+        // Nor a LISP file's command, until the file is loaded.
+        let mine = QatItem::Command("QATLISP".into());
+        assert!(!ribbon.item_runs(&mine));
+        crate::ui::runnable::register("QATLISP");
+        assert!(ribbon.item_runs(&mine));
+        crate::ui::runnable::unregister("QATLISP");
+        assert!(!ribbon.item_runs(&mine));
 
         // The customize menu cannot add it, but can take it off again.
         assert!(!ribbon.can_toggle(&preview));

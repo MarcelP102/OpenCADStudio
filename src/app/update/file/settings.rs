@@ -704,6 +704,7 @@ impl OpenCADStudio {
                 cmds.push(name.clone());
             }
         }
+        crate::ui::runnable::publish_registered(&cmds);
         self.command_line.dynamic_commands = cmds;
     }
 

@@ -153,8 +153,7 @@ impl OpenCADStudio {
             return ContextMenu::from_rows(crate::ui::popup::context_menu::drop_rows());
         }
         let context = self.context_menu_context();
-        let known =
-            |line: &str| crate::app::commands::starts_something(&self.menus.command_names, line);
+        let known = crate::ui::runnable::runs;
         let menu = build_context_menu(self.cui.resolved(), &context, &known, open);
         if !matches!(
             context,

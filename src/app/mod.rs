@@ -1024,9 +1024,6 @@ pub(crate) struct MenuEditing {
     /// The right-click menu changes an earlier version kept in the
     /// settings: carried over into the customization file once.
     context_menu_custom: crate::ui::popup::context_menu::MenuCustomization,
-    /// The names of every command OCS has, gathered once: a right-click
-    /// row whose command is not among them is greyed.
-    pub(super) command_names: std::collections::HashSet<String>,
     /// The object menus the selection adds to the Edit menu, found when
     /// the menu opens (see `object_menus`).
     pub(super) object_menus: Vec<String>,
@@ -3214,6 +3211,8 @@ impl OpenCADStudio {
     }
 
     pub(crate) fn new() -> Self {
+        commands::publish_runnable();
+        crate::ui::runnable::publish_registered(&[]);
         // Surface records are built by the surface engine, not the codec.
         crate::entities::civil::use_surface_engine();
         crate::sys::startup_times::mark("App::new: begin");
@@ -3252,7 +3251,6 @@ impl OpenCADStudio {
             },
             menus: MenuEditing {
                 context_menu_custom: Default::default(),
-                command_names: crate::app::commands::command_name_set(),
                 object_menus: Vec::new(),
                 menu_bar_open: None,
             },

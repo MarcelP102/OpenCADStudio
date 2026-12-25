@@ -402,23 +402,30 @@ fn families() -> &'static [&'static AppCommandFamily] {
     })
 }
 
-/// The names of every command and app command, in capitals.
-pub(crate) fn command_name_set() -> std::collections::HashSet<String> {
-    crate::command::all_registered_command_names()
-        .into_iter()
-        .map(str::to_ascii_uppercase)
-        .chain(
-            inventory::iter::<AppCommandStart>
-                .into_iter()
-                .flat_map(|start| start.names.iter().map(|n| n.to_ascii_uppercase())),
-        )
-        .collect()
-}
-
-/// Whether command line `line` starts something OCS has: a command or app
-/// command among `names` (see [`command_name_set`]), an app command prefix, a
-/// ribbon command, or a point modifier.
-pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: &str) -> bool {
+/// Whether command line or macro `line` starts something only the
+/// application knows: an app command (by name, prefix or test), a ribbon
+/// command, or a point modifier. [`crate::ui::runnable`] asks it for what
+/// it does not know itself.
+fn starts_something(line: &str) -> bool {
+    /// The names and prefixes of the app commands, in capitals.
+    static APP: std::sync::OnceLock<(rustc_hash::FxHashSet<String>, Vec<String>)> =
+        std::sync::OnceLock::new();
+    let (names, prefixes) = APP.get_or_init(|| {
+        let names = crate::command::all_registered_command_names()
+            .into_iter()
+            .chain(
+                inventory::iter::<AppCommandStart>
+                    .into_iter()
+                    .flat_map(|start| start.names.iter().copied()),
+            )
+            .map(str::to_ascii_uppercase)
+            .collect();
+        let prefixes = inventory::iter::<AppCommandPrefix>
+            .into_iter()
+            .map(|start| start.prefix.to_ascii_uppercase())
+            .collect();
+        (names, prefixes)
+    });
     // As written (after a leading `^C^C`), and without its `_`, `-` or `'`
     // prefix: either may be what a command, the ribbon or a point modifier
     // knows.
@@ -432,14 +439,17 @@ pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: 
         let verb = upper.split([' ', ';']).next().unwrap_or_default();
         names.contains(verb)
             || crate::ui::command_table::ribbon_commands().contains_key(upper)
-            || inventory::iter::<AppCommandPrefix>
-                .into_iter()
-                .any(|start| upper.starts_with(&start.prefix.to_ascii_uppercase()))
+            || prefixes.iter().any(|prefix| upper.starts_with(prefix))
             || inventory::iter::<AppCommandMatch>
                 .into_iter()
                 .any(|start| (start.matches)(upper) || (start.matches)(verb))
             || is_point_modifier_token(verb)
     })
+}
+
+/// Hand [`crate::ui::runnable`] the application's part of its check.
+pub(crate) fn publish_runnable() {
+    crate::ui::runnable::publish_app(starts_something);
 }
 
 /// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
@@ -2321,6 +2331,23 @@ mod marquee_cancel_tests {
             .command_line
             .dynamic_commands
             .contains(&"SAMPLEPALETTE".to_string()));
+
+        // A name a LISP file registers runs from the menus until it goes;
+        // an expression always, answered at the command line without LISP.
+        use crate::ui::runnable::runs;
+        assert!(runs("SAMPLEPALETTE") && runs("_ENDP") && !runs("^C^CMYLISPCMD"));
+        crate::app::plugin_host::HostSession::new(&mut app, i).register_command_name("mylispcmd");
+        assert!(runs("^C^CMYLISPCMD"));
+        app.rebuild_ribbon_modules();
+        assert!(runs("^C^CMYLISPCMD"));
+        crate::app::plugin_host::HostSession::new(&mut app, i).unregister_command_name("mylispcmd");
+        assert!(!runs("^C^CMYLISPCMD"));
+        for line in ["(princ)", "(alert \"hi\")", "^C^C(princ);LINE"] {
+            assert!(runs(line));
+        }
+        let before = app.command_line.history.len();
+        let _ = app.update(Message::MenuCommand("(princ)".into()));
+        assert!(app.command_line.history.len() > before);
 
         // Dispatch SAMPLEPALETTE command to toggle on
         let _ = app.dispatch_command("SAMPLEPALETTE");
