@@ -1846,6 +1846,55 @@
           <CLICommand>SECTIONVOLUMES</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="createparcellines">
+        <Macro>
+          <Name>Create Parcel</Name>
+          <Command>^C^C_CREATEPARCEL</Command>
+          <CLICommand>CREATEPARCEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createpoints">
+        <Macro>
+          <Name>Create Points</Name>
+          <Command>^C^C_CREATEPOINTS</Command>
+          <CLICommand>CREATEPOINTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="importpoints">
+        <Macro>
+          <Name>Import Points</Name>
+          <Command>^C^C_IMPORTPOINTS</Command>
+          <CLICommand>IMPORTPOINTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="quickprofile">
+        <Macro>
+          <Name>Quick Profile</Name>
+          <Command>^C^C_QUICKPROFILE</Command>
+          <CLICommand>QUICKPROFILE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surveylabel">
+        <Macro>
+          <Name>Survey Labels</Name>
+          <Command>^C^C_SURVEYLABEL</Command>
+          <CLICommand>SURVEYLABEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surveysymbols">
+        <Macro>
+          <Name>Survey Symbols</Name>
+          <Command>^C^C_SURVEYSYMBOLS</Command>
+          <CLICommand>SURVEYSYMBOLS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="topogrid">
+        <Macro>
+          <Name>Coordinate Grid</Name>
+          <Command>^C^C_TOPOGRID</Command>
+          <CLICommand>TOPOGRID</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Design Intent">
       <MenuMacro UID="parameters">
@@ -3542,6 +3591,13 @@
           <CLICommand>BCLOSETESTBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="shrinkwrap">
+        <Macro>
+          <Name>Shrink Wrap</Name>
+          <Command>^C^C_SHRINKWRAP</Command>
+          <CLICommand>SHRINKWRAP</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Draw Order">
       <MenuMacro UID="draworder">
@@ -4309,6 +4365,13 @@
           <CLICommand>EXIT</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="drawingrecovery">
+        <Macro>
+          <Name>Drawing Recovery</Name>
+          <Command>^C^C_DRAWINGRECOVERY</Command>
+          <CLICommand>DRAWINGRECOVERY</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Help">
       <MenuMacro UID="about">
@@ -5016,6 +5079,34 @@
           <CLICommand>HATCHGENERATEBOUNDARY</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="arrayclassic">
+        <Macro>
+          <Name>Classic Array</Name>
+          <Command>^C^C_ARRAYCLASSIC</Command>
+          <CLICommand>ARRAYCLASSIC</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bscale">
+        <Macro>
+          <Name>Scale Blocks</Name>
+          <Command>^C^C_BSCALE</Command>
+          <CLICommand>BSCALE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="clipboundary">
+        <Macro>
+          <Name>Clip to Boundary</Name>
+          <Command>^C^C_CLIPBOUNDARY</Command>
+          <CLICommand>CLIPBOUNDARY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mocoro">
+        <Macro>
+          <Name>Move, Copy, Rotate, Scale</Name>
+          <Command>^C^C_MOCORO</Command>
+          <CLICommand>MOCORO</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Point Clouds">
       <MenuMacro UID="pointcloudattach">
@@ -5024,6 +5115,20 @@
           <Command>^C^C_POINTCLOUDATTACH</Command>
           <Image ID="pc_attach"/>
           <CLICommand>POINTCLOUDATTACH</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointcloudclassify">
+        <Macro>
+          <Name>Classify Point Cloud</Name>
+          <Command>^C^C_POINTCLOUDCLASSIFY</Command>
+          <CLICommand>POINTCLOUDCLASSIFY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="stockpilevolume">
+        <Macro>
+          <Name>Stockpile Volume</Name>
+          <Command>^C^C_STOCKPILEVOLUME</Command>
+          <CLICommand>STOCKPILEVOLUME</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -5280,6 +5385,20 @@
           <Command>^C^C_LWEIGHT</Command>
           <Image ID="lineweight"/>
           <CLICommand>LWEIGHT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="linetype3dplineon">
+        <Macro>
+          <Name>3D Polyline Linetype On</Name>
+          <Command>^C^C_LINETYPE3DPLINEON</Command>
+          <CLICommand>LINETYPE3DPLINEON</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="linetype3dplineoff">
+        <Macro>
+          <Name>3D Polyline Linetype Off</Name>
+          <Command>^C^C_LINETYPE3DPLINEOFF</Command>
+          <CLICommand>LINETYPE3DPLINEOFF</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -6099,6 +6218,13 @@
           <CLICommand>QP</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="propertyset">
+        <Macro>
+          <Name>Property Sets</Name>
+          <Command>^C^C_PROPERTYSET</Command>
+          <CLICommand>PROPERTYSET</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="View">
       <MenuMacro UID="redrawall">
@@ -6846,6 +6972,13 @@
           <CLICommand>_LAYOUTTAB</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="viewupdateauto">
+        <Macro>
+          <Name>Automatic View Update</Name>
+          <Command>^C^C_VIEWUPDATEAUTO</Command>
+          <CLICommand>VIEWUPDATEAUTO</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Window">
       <MenuMacro UID="closeall">
@@ -7200,6 +7333,27 @@
           <CLICommand>PDFIMPORT</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="acisin">
+        <Macro>
+          <Name>Import ACIS Solids</Name>
+          <Command>^C^C_ACISIN</Command>
+          <CLICommand>ACISIN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="svgin">
+        <Macro>
+          <Name>Import SVG</Name>
+          <Command>^C^C_SVGIN</Command>
+          <CLICommand>SVGIN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="wmfin">
+        <Macro>
+          <Name>Import WMF</Name>
+          <Command>^C^C_WMFIN</Command>
+          <CLICommand>WMFIN</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Annotate">
       <MenuMacro UID="dimstyle_apply_2">
@@ -7296,6 +7450,20 @@
           <Command>^C^C_KEYNOTE</Command>
           <Image ID="keynote"/>
           <CLICommand>KEYNOTE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="addlegend">
+        <Macro>
+          <Name>Add Legend</Name>
+          <Command>^C^C_ADDLEGEND</Command>
+          <CLICommand>ADDLEGEND</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="counttable">
+        <Macro>
+          <Name>Count Table</Name>
+          <Command>^C^C_COUNTTABLE</Command>
+          <CLICommand>COUNTTABLE</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
