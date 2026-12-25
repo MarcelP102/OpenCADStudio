@@ -1064,6 +1064,26 @@ mod cui_key_tests {
         assert_eq!(app.ribbon.menu_set.key_of("mredo"), Some("Ctrl+Y"));
     }
 
+    /// Each shipped key is given once, and Ctrl+A to the Select All the
+    /// Keyboard shortcuts page changes: a second one would bring back a key
+    /// taken away.
+    #[test]
+    fn each_shipped_key_is_given_once() {
+        let file = crate::ui::cui::main_cui();
+        let mut keys: Vec<String> = file
+            .accelerators
+            .iter()
+            .filter(|a| !a.key.is_empty())
+            .map(|a| super::table_key(&a.key))
+            .collect();
+        let given = keys.len();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), given);
+        let select_all = &super::commands_by_action(file)["SELECTALL"];
+        assert_eq!(file.keys_of(select_all), ["Ctrl+A"]);
+    }
+
     /// A key bound to a command on the Keyboard shortcuts page lands in
     /// the user's customization file, not the settings, and the menu row
     /// of that command shows it.

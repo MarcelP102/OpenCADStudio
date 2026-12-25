@@ -10132,14 +10132,6 @@
         </MenuAccelerator>
         <MenuAccelerator>
           <Accelerator>
-            <KeyCombo accKeys="Ctrl" AccelChar="A" bUseVirtual="false"/>
-            <MenuItem>
-              <MacroRef MenuMacroID="selectall"/>
-            </MenuItem>
-          </Accelerator>
-        </MenuAccelerator>
-        <MenuAccelerator>
-          <Accelerator>
             <KeyCombo VirtualChar="F1" bUseVirtual="true"/>
             <MenuItem>
               <MacroRef MenuMacroID="help"/>
@@ -12366,62 +12358,6 @@
             <NameRef>Send Under Object</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="draworder_u"/>
-            </MenuItem>
-          </PopMenuItem>
-        </PopMenu>
-        <PopMenu UID="mnIsolate">
-          <Name>Isolate</Name>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="isolateobjects"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="hideobjects"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="unisolateobjects"/>
-            </MenuItem>
-          </PopMenuItem>
-        </PopMenu>
-        <PopMenu UID="mnClipboard">
-          <Name>Clipboard</Name>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="cutclip_2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="copyclip_2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="copybase"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="cutbase"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="pasteclip_2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="pasteblock_2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="pasteorig_2"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
