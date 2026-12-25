@@ -163,7 +163,12 @@ fn one(custom: &MenuCustomization, shipped: &Menu) -> Menu {
         MenuItem::Item(Tool {
             id: format!("{}.mine-{n}", shipped.alias.to_lowercase()),
             title: title.to_string(),
-            command: command.to_string(),
+            // One that is a macro by its `;` keeps its paths whole.
+            command: if super::xml::is_macro(command) {
+                crate::ui::user_commands::typed_backslashes(command)
+            } else {
+                command.to_string()
+            },
             ..Tool::default()
         })
     };

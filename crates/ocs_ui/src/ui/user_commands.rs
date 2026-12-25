@@ -114,6 +114,88 @@ pub fn sequence_rows(sequence: &str) -> Vec<String> {
     rows
 }
 
+/// `text`, entries as they were typed before a `\\` in a macro waited for
+/// the user, with each `\\` written so that a macro types it too: a path
+/// with `/`, which Windows reads the same, any other as `^\\` (alone, in
+/// quotes). Quoted text
+/// and LISP expressions stay as they are.
+pub fn typed_backslashes(text: &str) -> String {
+    if !text.contains('\\') {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut quoted = false;
+    let mut depth = 0usize;
+    // Once an entry names a drive or a share, the rest of it is that path.
+    let mut path = false;
+    // The word the next character is in starts here; so does the entry.
+    let (mut word, mut entry) = (0, 0);
+    for (at, c) in text.char_indices() {
+        if quoted {
+            quoted = c != '"';
+            out.push(c);
+            continue;
+        }
+        match c {
+            '"' => quoted = true,
+            '(' if depth > 0 || text[entry..at].trim().is_empty() => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ => {}
+        }
+        if depth > 0 {
+            out.push(c);
+            continue;
+        }
+        match c {
+            ';' | '\n' => {
+                path = false;
+                (word, entry) = (at + 1, at + 1);
+                out.push(c);
+            }
+            ' ' | '\t' => {
+                word = at + 1;
+                out.push(c);
+            }
+            '\\' => {
+                let end = text[word..]
+                    .find([' ', '\t', ';', '\n'])
+                    .map_or(text.len(), |end| word + end);
+                let whole = &text[word..end];
+                path |= is_path(whole);
+                if !path && whole.chars().all(|c| c == '\\') {
+                    // Alone it would be the pause: in quotes, once.
+                    if at == word {
+                        out.push_str(&format!("\"{whole}\""));
+                    }
+                } else {
+                    out.push_str(if path { "/" } else { "^\\" });
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Whether `word`, with a `\\` in it, is the start of a path or a file's
+/// name: `C:\\lisp`, `\\\\server\\share`, `..\\my.lsp`, `lisp\\my.lsp`.
+fn is_path(word: &str) -> bool {
+    let drive = word.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && word[1..].starts_with(":\\");
+    let share = word.len() > 2 && word.starts_with("\\\\");
+    let here = word.starts_with(".\\") || word.starts_with("..\\");
+    let file = word
+        .rsplit('\\')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(stem, ending)| {
+            !stem.is_empty()
+                && (1..=5).contains(&ending.len())
+                && ending.chars().all(|c| c.is_ascii_alphanumeric())
+        });
+    drive || share || here || file
+}
+
 /// The letters shown for a command without a picture: the first letters of
 /// the label's first two words, or the first two letters of its only one.
 fn letters(label: &str) -> String {

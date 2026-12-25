@@ -83,7 +83,7 @@ pub fn add_commands(user: &mut CuiFile, resolved: &CuiFile, commands: &[UserComm
         // Each entry ends with `;`, Enter: an empty one is Enter alone.
         let macro_: String = crate::ui::user_commands::sequence_rows(&command.sequence)
             .iter()
-            .map(|row| format!("{row};"))
+            .map(|row| format!("{};", crate::ui::user_commands::typed_backslashes(row)))
             .collect();
         let picture = command.icon.clone().map(Image::File);
         user.commands.push(CommandDef {
@@ -167,6 +167,44 @@ mod tests {
         CustomPanel {
             title: title.into(),
             commands: commands.iter().map(|c| c.to_string()).collect(),
+        }
+    }
+
+    /// A `\\` in an old command was a character like any other: the macro
+    /// it becomes types the same entries, with `/` in a path.
+    #[test]
+    fn a_windows_path_in_an_old_command_stays_whole() {
+        for (old, now) in [
+            (r"APPLOAD C:\lisp\my.lsp", r"APPLOAD C:/lisp/my.lsp"),
+            (
+                r"APPLOAD C:\my dir\old lisp\my.lsp",
+                r"APPLOAD C:/my dir/old lisp/my.lsp",
+            ),
+            (
+                r"SCRIPT;\\server\share\a.scr",
+                "SCRIPT\n//server/share/a.scr",
+            ),
+            (r"LSP ..\my.lsp;LINE", "LSP ../my.lsp\nLINE"),
+            (
+                r#"APPLOAD "C:\my dir\my.lsp""#,
+                r#"APPLOAD "C:\my dir\my.lsp""#,
+            ),
+            (
+                "(load \"C:\\\\my.lsp\")\nMYCMD",
+                "(load \"C:\\\\my.lsp\")\nMYCMD",
+            ),
+            (r"TEXT;one\Ptwo", "TEXT\none\\Ptwo"),
+            (r"TEXT;\;LINE", "TEXT\n\"\\\"\nLINE"),
+        ] {
+            let mut user = CuiFile::default();
+            let command = UserCommand {
+                name: "MINE".into(),
+                sequence: old.into(),
+                ..UserCommand::default()
+            };
+            add_commands(&mut user, crate::ui::cui::main_cui(), &[command]);
+            let run = crate::ui::cui::xml::macro_rows(&user.commands[0].macro_).expect(old);
+            assert_eq!(run.rows.join("\n"), now, "{old}");
         }
     }
 

@@ -323,7 +323,7 @@ pub fn is_macro(line: &str) -> bool {
 /// row type an empty one: Enter alone); a space inside an entry is an
 /// Enter too, except where a command asks for text, as the script runner
 /// feeds it; `\` waits for the user's input; other control codes (`^P`,
-/// `^S`) are left out; a `*` in front runs it once. The `_` and `.` that
+/// `^S`) are left out, but `^\\` types a `\\`; a `*` in front runs it once. The `_` and `.` that
 /// mark an untranslated or built-in word go and the word is looked up in
 /// capitals, as is the command a macro starts (a `'` before it stays: it
 /// runs transparently). Quoted text and a LISP expression stay whole.
@@ -393,6 +393,12 @@ fn typed_rows(macro_: &str) -> Option<MacroRun> {
             '\r' => continue,
             '^' => match chars.next() {
                 Some('M' | 'm') => {}
+                // The character itself, where a bare one waits.
+                Some('\\') => {
+                    closed = false;
+                    entry.push('\\');
+                    continue;
+                }
                 _ => continue,
             },
             '\\' => {
@@ -458,7 +464,8 @@ fn typed_rows(macro_: &str) -> Option<MacroRun> {
 /// A word of a macro as OCS reads it: one marked `_` or `.` (and the
 /// command, `command`) in capitals without the mark; a `'` before it stays.
 fn marked_word(word: &str, command: bool) -> String {
-    if word.starts_with('"') {
+    // Quoted text, and a path from here (`./my.lsp`).
+    if word.starts_with(['"', '/']) || word.starts_with("./") || word.starts_with("../") {
         return word.to_string();
     }
     let quote = if word.starts_with('\'') { "'" } else { "" };
