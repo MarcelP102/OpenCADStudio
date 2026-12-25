@@ -15,8 +15,8 @@
 //   Volume   — the same boundary or object, extruded by a typed height (a
 //              3D solid gives its own volume), with Add / Subtract volume.
 //   Quick    — no picks: as the cursor moves, the nearest geometry along the
-//              working plane's X and Y axes is measured live; a click
-//              reports the current readout.
+//              working plane's X and Y axes is measured live, each value
+//              beside its line; a click prints them.
 //   Mode     — whether the command starts in quick measure (a profile setting).
 //
 // All arithmetic is kept in f64 (picked points stay full precision; downcasting
@@ -27,11 +27,14 @@ use document::entities::{LwPolyline, LwVertex};
 use document::types::Vector2;
 use document::{EntityType, Handle};
 use glam::{DVec2, DVec3, Vec2};
+use ocs_geom::geom2d::{intersect, Curve, Line, Tolerance, Transform, XLine};
+use rustc_hash::FxHashMap;
 
-use crate::command::{CadCommand, CmdOption, CmdResult, WorkingPlane};
+use crate::command::{CadCommand, CmdOption, CmdResult, MeasurementLabel, WorkingPlane};
 use crate::modules::draw::draw::polyline::{arc_for, compute_bulge, seg_exit_tangent, Sub};
 use crate::modules::draw::inquiry::area::{AreaCommand, AreaMeasurement};
 use crate::scene::model::wire_model::WireModel;
+use crate::scene::true_curves::{curve_drawn_by, ring_measure, BlockCurves};
 
 // ── Ribbon definition ─────────────────────────────────────────────────────
 
@@ -130,11 +133,39 @@ pub struct MeasureGeomCommand {
     /// The picked entity for RADIUS, injected before `on_entity_pick`.
     picked: Option<EntityType>,
     plane: WorkingPlane,
-    /// QUICK readout for the last hovered cursor position.
+    /// QUICK values at the last hovered cursor position, as a click prints them.
     quick: std::cell::RefCell<Option<String>>,
+    /// QUICK: the same values, each with the line it sits beside.
+    quick_labels: std::cell::RefCell<Vec<MeasurementLabel>>,
     /// QUICK: the closed areas a click can measure, gathered on first hover.
     quick_sources:
         std::cell::RefCell<Option<rustc_hash::FxHashMap<Handle, crate::scene::BoundarySource>>>,
+    /// QUICK: the true curves of the block references it met.
+    quick_blocks: std::cell::RefCell<QuickBlocks>,
+}
+
+/// The blocks QUICK read, and the curves of the references its lines reached.
+#[derive(Default)]
+struct QuickBlocks {
+    blocks: BlockCurves,
+    seen: FxHashMap<Handle, Vec<Curve>>,
+}
+
+impl QuickBlocks {
+    fn curves(
+        &mut self,
+        document: &document::Document,
+        handle: Handle,
+        plane: WorkingPlane,
+    ) -> &[Curve] {
+        let Self { blocks, seen } = self;
+        seen.entry(handle).or_insert_with(|| {
+            if let Some(entity) = document.get_entity(handle) {
+                blocks.read(document, entity);
+            }
+            blocks.on_plane(handle, plane)
+        })
+    }
 }
 
 impl Default for MeasureGeomCommand {
@@ -174,7 +205,9 @@ impl MeasureGeomCommand {
             picked: None,
             plane: WorkingPlane::default(),
             quick: std::cell::RefCell::new(None),
+            quick_labels: std::cell::RefCell::new(Vec::new()),
             quick_sources: std::cell::RefCell::new(None),
+            quick_blocks: std::cell::RefCell::default(),
         }
     }
 
@@ -216,6 +249,7 @@ impl MeasureGeomCommand {
         self.last_report = None;
         self.multiple = false;
         self.picked = None;
+        self.quick_labels.borrow_mut().clear();
     }
 
     /// Print a finished measurement: MEASUREGEOM goes back to its option
@@ -1267,12 +1301,90 @@ impl MeasureGeomCommand {
         Some(a[axis] + t * (b[axis] - a[axis]) - c[axis])
     }
 
-    /// Nearest crossings of the drawn geometry with the working plane's X and
-    /// Y lines through `cursor`, as local offsets `[-X, +X, -Y, +Y]`.
+    /// Whether what is drawn of `entity` only comes near its true shape.
+    fn is_curved(entity: &EntityType) -> bool {
+        match entity {
+            EntityType::Circle(_)
+            | EntityType::Arc(_)
+            | EntityType::Ellipse(_)
+            | EntityType::Spline(_) => true,
+            EntityType::LwPolyline(pl) => pl.vertices.iter().any(|v| v.bulge != 0.0),
+            EntityType::Polyline2D(pl) => pl.vertices.iter().any(|v| v.bulge != 0.0),
+            _ => false,
+        }
+    }
+
+    /// The true curve of `entity` seen square to `plane`, with the local point
+    /// `c` at the origin. `None` when it has none: a spline that is not flat,
+    /// or a curve seen from the side.
+    fn true_curve(entity: &EntityType, plane: WorkingPlane, c: DVec3) -> Option<Curve> {
+        let planar = crate::entities::curve::entity_curve(entity)?;
+        let flat = |v: DVec3| [v.x, v.y].into();
+        let axis = |v: [f64; 3]| flat(plane.vector_to_local(DVec3::from_array(v)));
+        let view = Transform {
+            x_axis: axis(planar.plane.x_axis),
+            y_axis: axis(planar.plane.y_axis),
+            origin: flat(plane.to_local(DVec3::from_array(planar.plane.origin)) - c),
+        };
+        if view.determinant().abs() < 1e-9 {
+            return None;
+        }
+        planar.curve.transformed(&view)
+    }
+
+    /// The straight pieces `wire` is drawn with, in `plane`.
+    fn drawn_pieces(
+        wire: &WireModel,
+        plane: WorkingPlane,
+    ) -> impl Iterator<Item = [DVec3; 2]> + '_ {
+        let mut previous: Option<DVec3> = None;
+        wire.points
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, point)| {
+                if point[0].is_nan() || point[1].is_nan() {
+                    previous = None;
+                    return None;
+                }
+                let local = plane.to_local(wire.point_world(index, 0.0));
+                previous.replace(local).map(|start| [start, local])
+            })
+    }
+
+    /// How near to `c` a curve drawn with `pieces` can cross the line through
+    /// `c` along `axis`, on the low and the high side. Each part of the curve
+    /// is taken to stay within half a piece's length of that piece.
+    fn curve_reach(pieces: impl Iterator<Item = [DVec3; 2]>, c: DVec3, axis: usize) -> [f64; 2] {
+        let other = 1 - axis;
+        pieces.fold([f64::INFINITY; 2], |[low, high], [a, b]| {
+            let (a, b) = (a - c, b - c);
+            let spread = (b - a).truncate().length() * 0.5;
+            if a[other].min(b[other]) > spread || a[other].max(b[other]) < -spread {
+                return [low, high];
+            }
+            let (from, to) = (a[axis].min(b[axis]) - spread, a[axis].max(b[axis]) + spread);
+            [
+                if from < 0.0 {
+                    low.min((-to).max(0.0))
+                } else {
+                    low
+                },
+                if to > 0.0 {
+                    high.min(from.max(0.0))
+                } else {
+                    high
+                },
+            ]
+        })
+    }
+
+    /// Nearest crossings of the geometry with the working plane's X and Y
+    /// lines through `cursor`, as local offsets `[-X, +X, -Y, +Y]`.
     fn quick_hits(
         scene: &crate::scene::Scene,
         plane: WorkingPlane,
         cursor: DVec3,
+        blocks: &mut QuickBlocks,
     ) -> ([Option<f64>; 4], [Option<Handle>; 4]) {
         let c = plane.to_local(cursor);
         // Long enough to leave the drawing from anywhere the cursor can be.
@@ -1285,15 +1397,37 @@ impl MeasureGeomCommand {
             + 1.0;
         let mut hits = [None; 4];
         let mut handles = [None; 4];
+        let mut curves: FxHashMap<Handle, Option<Curve>> = FxHashMap::default();
         for (axis, direction) in [plane.x, plane.y].into_iter().enumerate() {
             let (a, b) = (cursor - direction * reach, cursor + direction * reach);
             let pad = reach * 1e-9;
+            // The segments that draw a curve lie inside it, by up to 0.02 of
+            // the radius for the coarsest, so the line can miss their box.
+            let near = reach * 0.02;
             let candidates = scene.interaction_candidates_xy([
-                a.x.min(b.x) - pad,
-                a.y.min(b.y) - pad,
-                a.x.max(b.x) + pad,
-                a.y.max(b.y) + pad,
+                a.x.min(b.x) - near,
+                a.y.min(b.y) - near,
+                a.x.max(b.x) + near,
+                a.y.max(b.y) + near,
             ]);
+            let mut line = [0.0; 2];
+            line[axis] = 1.0;
+            let line = Curve::XLine(XLine {
+                base: [0.0; 2],
+                direction: line,
+            });
+            let mut reached = |hits: &mut [Option<f64>; 4], offset: f64, handle: Option<Handle>| {
+                if offset.abs() > pad {
+                    let slot = axis * 2 + usize::from(offset > 0.0);
+                    if hits[slot].is_none_or(|best: f64| offset.abs() < best.abs()) {
+                        hits[slot] = Some(offset);
+                        handles[slot] = handle;
+                    }
+                }
+            };
+            let document = &scene.session.document;
+            let mut near_curves = Vec::new();
+            let mut near_pieces = Vec::new();
             for wire in candidates.iter() {
                 if !wire.display_visible
                     || wire.snap_only
@@ -1302,48 +1436,131 @@ impl MeasureGeomCommand {
                 {
                     continue;
                 }
-                let mut previous: Option<DVec3> = None;
-                for (index, point) in wire.points.iter().enumerate() {
-                    if point[0].is_nan() || point[1].is_nan() {
-                        previous = None;
-                        continue;
+                let handle = crate::scene::Scene::handle_from_wire_name(&wire.name);
+                let entity = handle.and_then(|handle| document.get_entity(handle));
+                if let Some((handle, entity)) = handle.zip(entity.filter(|e| Self::is_curved(e))) {
+                    // Only a spline costs far more to solve than to look over.
+                    let reach = if matches!(entity, EntityType::Spline(_)) {
+                        Self::curve_reach(Self::drawn_pieces(wire, plane), c, axis)
+                    } else {
+                        [0.0; 2]
+                    };
+                    if reach[0].min(reach[1]).is_finite() {
+                        near_curves.push((reach, handle, entity, wire));
                     }
-                    let local = plane.to_local(wire.point_world(index, 0.0));
-                    if let Some(offset) = previous
-                        .and_then(|previous| Self::crossing(previous, local, c, axis))
-                        .filter(|offset| offset.abs() > pad)
-                    {
-                        let index = axis * 2 + usize::from(offset > 0.0);
-                        if hits[index].is_none_or(|best: f64| offset.abs() < best.abs()) {
-                            hits[index] = Some(offset);
-                            handles[index] = crate::scene::Scene::handle_from_wire_name(&wire.name);
+                    continue;
+                }
+                let block = handle.filter(|_| matches!(entity, Some(EntityType::Insert(_))));
+                for piece in Self::drawn_pieces(wire, plane) {
+                    if let Some(block) = block {
+                        // Nearly every piece is on one side of the line, further
+                        // from it than its curve can bulge.
+                        let [a, b] = piece;
+                        let bulge = (b.x - a.x).abs() + (b.y - a.y).abs();
+                        let (from, to) = (a[1 - axis] - c[1 - axis], b[1 - axis] - c[1 - axis]);
+                        if from.min(to) > bulge || from.max(to) < -bulge {
+                            continue;
+                        }
+                        let reach = Self::curve_reach(std::iter::once(piece), c, axis);
+                        if reach[0].min(reach[1]).is_finite() {
+                            near_pieces.push((reach, block, piece));
+                        }
+                    } else if let Some(offset) = Self::crossing(piece[0], piece[1], c, axis) {
+                        reached(&mut hits, offset, handle);
+                    }
+                }
+            }
+            // Nearest first, and none that cannot be nearer than what is found.
+            near_curves.sort_by(|(a, ..), (b, ..)| a[0].min(a[1]).total_cmp(&b[0].min(b[1])));
+            let beaten = |hits: &[Option<f64>; 4], reach: [f64; 2]| {
+                (0..2).all(|side| {
+                    hits[axis * 2 + side].is_some_and(|best: f64| best.abs() <= reach[side])
+                        || reach[side].is_infinite()
+                })
+            };
+            for (reach, handle, entity, wire) in near_curves {
+                if beaten(&hits, reach) {
+                    continue;
+                }
+                let curve = curves
+                    .entry(handle)
+                    .or_insert_with(|| Self::true_curve(entity, plane, c));
+                if let Some(curve) = curve {
+                    for crossing in intersect(&line, curve, Tolerance::new(1e-9)) {
+                        reached(&mut hits, crossing.point[axis], Some(handle));
+                    }
+                } else {
+                    for [start, end] in Self::drawn_pieces(wire, plane) {
+                        if let Some(offset) = Self::crossing(start, end, c, axis) {
+                            reached(&mut hits, offset, Some(handle));
                         }
                     }
-                    previous = Some(local);
+                }
+            }
+            // A block draws what is visible of it, so each drawn piece finds
+            // the part of the curve that it stands for.
+            near_pieces.sort_by(|(a, ..), (b, ..)| a[0].min(a[1]).total_cmp(&b[0].min(b[1])));
+            for (reach, handle, [start, end]) in near_pieces {
+                if beaten(&hits, reach) {
+                    continue;
+                }
+                let segment = Line {
+                    start: [start.x, start.y],
+                    end: [end.x, end.y],
+                };
+                let curve = curve_drawn_by(blocks.curves(document, handle, plane), segment)
+                    .filter(|curve| !curve.is_straight())
+                    .and_then(|curve| curve.transformed(&Transform::translation([-c.x, -c.y])));
+                if let Some(curve) = curve {
+                    let middle = ((start + end) * 0.5 - c).truncate();
+                    let half = (end - start).truncate().length() * 0.5;
+                    for crossing in intersect(&line, &curve, Tolerance::new(1e-9)) {
+                        if DVec2::from_array(crossing.point).distance(middle) <= half + pad {
+                            reached(&mut hits, crossing.point[axis], Some(handle));
+                        }
+                    }
+                } else if let Some(offset) = Self::crossing(start, end, c, axis) {
+                    reached(&mut hits, offset, Some(handle));
                 }
             }
         }
         (hits, handles)
     }
 
+    /// Centre and radius of the arc a polyline segment `a`-`b` bulges into.
+    fn bulge_circle(a: DVec3, b: DVec3, bulge: f64) -> (DVec3, f64) {
+        let chord = b - a;
+        let left = DVec3::new(-chord.y, chord.x, 0.0);
+        let center = (a + b) * 0.5 + left * ((1.0 - bulge * bulge) / (4.0 * bulge));
+        let radius = chord.length() * (1.0 + bulge * bulge) / (4.0 * bulge.abs());
+        (center, radius)
+    }
+
     /// What QUICK shows of an object one of its lines reaches at `hit`
-    /// (world): a line or straight polyline segment's length, as that edge,
-    /// or an arc's or circle's radius, as a line from the centre. The edge
-    /// comes back too, for the distance between two parallel ones.
-    fn quick_object(
-        entity: &EntityType,
-        hit: DVec3,
-    ) -> Option<(Vec<DVec3>, String, Option<[DVec3; 2]>)> {
+    /// (world): a line or straight polyline segment's length, along that edge,
+    /// or an arc's or circle's radius, along a line from the centre.
+    fn quick_object(entity: &EntityType, hit: DVec3) -> Option<QuickObject> {
         let v = |p: document::Vector3| DVec3::new(p.x, p.y, p.z);
         let length = |a: DVec3, b: DVec3| {
-            let value = crate::entities::common::format_length(a.distance(b));
-            (
-                vec![a, b],
-                crate::tr!("measurement", "quick-length", value = value),
-                Some([a, b]),
-            )
+            let value = length_text(a.distance(b));
+            QuickObject {
+                line: [a, b],
+                message: crate::tr!("measurement", "quick-length", value = value.clone()),
+                label: value,
+                edge: true,
+            }
         };
-        let radius = |center: DVec3, r: f64| (vec![center, hit], Self::radius_msg(r), None);
+        let radius = |center: DVec3, r: f64| QuickObject {
+            // The hit is on a drawn chord at the cursor's elevation; the line
+            // ends on the true arc at the object's own.
+            line: [
+                center,
+                center + (hit.with_z(center.z) - center).normalize_or_zero() * r,
+            ],
+            message: Self::radius_msg(r),
+            label: format!("R{}", length_text(r)),
+            edge: false,
+        };
         match entity {
             EntityType::Line(line) => Some(length(v(line.start), v(line.end))),
             EntityType::Circle(c) if c.normal.z > 0.0 => Some(radius(v(c.center), c.radius)),
@@ -1356,10 +1573,22 @@ impl MeasureGeomCommand {
                     let p = pl.vertices[i % n].location;
                     DVec3::new(p.x, p.y, pl.elevation)
                 };
+                let is_arc = |i: usize| pl.vertices[i].bulge.abs() >= 1e-12;
                 let flat = DVec3::new(hit.x, hit.y, pl.elevation);
                 let nearest = (0..segments).min_by(|&i, &j| {
                     let d = |k: usize| {
                         let (a, b) = (at(k), at(k + 1));
+                        let bulge = pl.vertices[k].bulge;
+                        // An arc lies right of its chord for a positive bulge.
+                        // By its chord it would tie with the flat side of a
+                        // half disc.
+                        if is_arc(k) && (b - a).cross(flat - a).z * bulge <= 0.0 {
+                            let (center, r) = Self::bulge_circle(a, b, bulge);
+                            return (flat.distance(center) - r).abs();
+                        }
+                        if is_arc(k) {
+                            return flat.distance(a).min(flat.distance(b));
+                        }
                         let t = ((flat - a).dot(b - a) / (b - a).length_squared().max(1e-300))
                             .clamp(0.0, 1.0);
                         flat.distance(a + (b - a) * t)
@@ -1367,12 +1596,11 @@ impl MeasureGeomCommand {
                     d(i).total_cmp(&d(j))
                 })?;
                 let (a, b) = (at(nearest), at(nearest + 1));
-                let bulge = pl.vertices[nearest].bulge;
-                if bulge.abs() < 1e-12 {
-                    Some(length(a, b))
+                if is_arc(nearest) {
+                    let (center, r) = Self::bulge_circle(a, b, pl.vertices[nearest].bulge);
+                    Some(radius(center, r))
                 } else {
-                    let r = a.distance(b) * (1.0 + bulge * bulge) / (4.0 * bulge.abs());
-                    Some((Vec::new(), Self::radius_msg(r), None))
+                    Some(length(a, b))
                 }
             }
             _ => None,
@@ -1389,35 +1617,26 @@ impl MeasureGeomCommand {
         cursor: DVec3,
         hits: [Option<f64>; 4],
         handles: [Option<Handle>; 4],
-    ) -> (Vec<WireModel>, Vec<String>) {
+    ) -> (Vec<WireModel>, Vec<String>, Vec<MeasurementLabel>) {
         let c = plane.to_local(cursor);
         let mut wires = Vec::new();
         let mut lines: Vec<String> = Vec::new();
-        let mut edges: [Option<[DVec3; 2]>; 4] = [None; 4];
-        for slot in 0..4 {
-            let (Some(offset), Some(handle)) = (hits[slot], handles[slot]) else {
-                continue;
-            };
-            let Some(entity) = scene.session.document.get_entity(handle) else {
-                continue;
-            };
+        let mut labels: Vec<MeasurementLabel> = Vec::new();
+        let objects: [Option<QuickObject>; 4] = std::array::from_fn(|slot| {
             let mut local = c;
-            local[slot / 2] += offset;
-            let Some((points, line, edge)) = Self::quick_object(entity, plane.to_world(local))
-            else {
-                continue;
-            };
-            edges[slot] = edge;
-            if lines.contains(&line) {
-                continue;
+            local[slot / 2] += hits[slot]?;
+            let entity = scene.session.document.get_entity(handles[slot]?)?;
+            Self::quick_object(entity, plane.to_world(local))
+        });
+        for object in objects.iter().flatten() {
+            if !lines.contains(&object.message) {
+                lines.push(object.message.clone());
             }
-            if points.len() == 2 {
-                wires.push(Self::preview_wire("measuregeom_quick_object", points).into_halo(WireModel::hover()));
-            }
-            lines.push(line);
         }
+        let mut edges_done: Vec<[DVec3; 2]> = Vec::new();
         for axis in 0..2 {
-            let (Some([a, b]), Some([p, q])) = (edges[axis * 2], edges[axis * 2 + 1]) else {
+            let edge = |slot: usize| objects[slot].as_ref().filter(|o| o.edge).map(|o| o.line);
+            let (Some([a, b]), Some([p, q])) = (edge(axis * 2), edge(axis * 2 + 1)) else {
                 continue;
             };
             let Some(dir) = Self::direction(b - a) else {
@@ -1432,39 +1651,69 @@ impl MeasureGeomCommand {
             let foot = |x: DVec3, a: DVec3| a + dir * (x - a).dot(dir);
             let mid = foot(cursor, a);
             let across = foot(mid, p);
+            let value = length_text(mid.distance(across));
+            lines.push(crate::tr!(
+                "measurement",
+                "quick-parallel",
+                value = value.clone()
+            ));
+            // Both cast lines can reach the same two edges.
+            if edges_done.contains(&[a, b]) && edges_done.contains(&[p, q]) {
+                continue;
+            }
+            edges_done.extend([[a, b], [p, q]]);
             wires.push(Self::preview_wire(
                 "measuregeom_quick_parallel",
                 vec![mid, across],
             ));
-            let value = crate::entities::common::format_length(mid.distance(across));
-            lines.push(crate::tr!("measurement", "quick-parallel", value = value));
+            labels.push(MeasurementLabel {
+                text: value,
+                line: [mid, across],
+                away_from: None,
+            });
         }
-        (wires, lines)
+        // An equal value shows once, on the object nearest the cursor.
+        let mut nearest = [0, 1, 2, 3];
+        nearest.sort_by(|&a, &b| {
+            let reach = |slot: usize| hits[slot].map_or(f64::INFINITY, f64::abs);
+            reach(a).total_cmp(&reach(b))
+        });
+        let mut shown: Vec<&QuickObject> = Vec::new();
+        for object in nearest.iter().filter_map(|&slot| objects[slot].as_ref()) {
+            if !shown.iter().any(|other| other.message == object.message) {
+                shown.push(object);
+            }
+        }
+        // Lengths win a place on the screen before radii.
+        shown.sort_by_key(|object| !object.edge);
+        for object in shown {
+            wires.push(
+                Self::preview_wire("measuregeom_quick_object", object.line.to_vec())
+                    .into_halo(WireModel::hover()),
+            );
+            labels.push(MeasurementLabel {
+                text: object.label.clone(),
+                line: object.line,
+                away_from: Some(cursor),
+            });
+        }
+        (wires, lines, labels)
     }
 
     /// QUICK click: the area and perimeter of the closed region around `pt`.
     fn quick_area(&self, pt: DVec3) -> Option<String> {
         let sources = self.quick_sources.borrow();
+        let sources = sources.as_ref()?;
+        let blocks = &self.quick_blocks.borrow().blocks;
         let local = self.plane.to_local(pt);
         let xy = [local.x, local.y];
-        let faces = crate::scene::boundary_faces_around(sources.as_ref()?, xy, 0.0);
+        let faces = crate::scene::boundary_faces_around(sources, xy, 0.0);
         let rings = crate::modules::draw::draw::hatch::resolve_hatch_rings(&faces, xy)?;
-        let measure = |ring: &Vec<[f64; 2]>| {
-            let n = ring.len();
-            (0..n).fold((0.0, 0.0), |(area, perimeter), i| {
-                let (a, b) = (ring[i], ring[(i + 1) % n]);
-                (
-                    area + a[0] * b[1] - b[0] * a[1],
-                    perimeter + (b[0] - a[0]).hypot(b[1] - a[1]),
-                )
-            })
-        };
         let (outer, holes) = rings.split_first()?;
-        let (area, mut perimeter) = measure(outer);
-        let mut area = (area * 0.5).abs();
+        let (mut area, mut perimeter) = ring_measure(outer, sources, blocks, self.plane);
         for hole in holes {
-            let (a, p) = measure(hole);
-            area -= (a * 0.5).abs();
+            let (a, p) = ring_measure(hole, sources, blocks, self.plane);
+            area -= a;
             perimeter += p;
         }
         Some(Self::area_perimeter_msg(area, perimeter))
@@ -1475,10 +1724,11 @@ impl MeasureGeomCommand {
         plane: WorkingPlane,
         cursor: DVec3,
         hits: [Option<f64>; 4],
-    ) -> (Vec<WireModel>, Option<String>) {
+    ) -> (Vec<WireModel>, Option<String>, Vec<MeasurementLabel>) {
         let c = plane.to_local(cursor);
         let mut wires = Vec::new();
         let mut lines = Vec::new();
+        let mut labels = Vec::new();
         for axis in 0..2 {
             let (low, high) = (hits[axis * 2], hits[axis * 2 + 1]);
             if low.is_none() && high.is_none() {
@@ -1494,6 +1744,14 @@ impl MeasureGeomCommand {
                 vec![plane.to_world(start), plane.to_world(end)],
             ));
             let value = length_text(to - from);
+            // Beside the longer part, so that the two values do not meet at
+            // the cursor.
+            let far = if to >= -from { end } else { start };
+            labels.push(MeasurementLabel {
+                text: value.clone(),
+                line: [cursor, plane.to_world(far)],
+                away_from: None,
+            });
             lines.push(if axis == 0 {
                 crate::tr!("measurement", "quick-horizontal", value = value)
             } else {
@@ -1501,8 +1759,19 @@ impl MeasureGeomCommand {
             });
         }
         let readout = (!lines.is_empty()).then(|| lines.join("\n"));
-        (wires, readout)
+        (wires, readout, labels)
     }
+}
+
+/// What QUICK shows of one object: its value and the line that value is of.
+struct QuickObject {
+    line: [DVec3; 2],
+    /// As a click prints it.
+    message: String,
+    /// As it reads beside the line.
+    label: String,
+    /// The line is an edge of the drawing, not a radius.
+    edge: bool,
 }
 
 impl CadCommand for MeasureGeomCommand {
@@ -1550,6 +1819,11 @@ impl CadCommand for MeasureGeomCommand {
     }
 
     fn set_working_plane(&mut self, plane: WorkingPlane) {
+        if plane != self.plane {
+            // Both hold what is on the plane before.
+            *self.quick_sources.borrow_mut() = None;
+            self.quick_blocks.borrow_mut().seen.clear();
+        }
         self.plane = plane;
     }
 
@@ -1714,10 +1988,13 @@ impl CadCommand for MeasureGeomCommand {
         }
         if self.mode == Mode::Quick {
             if let Some(area) = self.quick_area(pt) {
+                // The report clears the preview lines the labels sit beside.
+                self.quick_labels.borrow_mut().clear();
                 return CmdResult::ReportMeasurement(area);
             }
             return match self.quick.borrow().clone() {
-                Some(text) => CmdResult::ReportMeasurement(text),
+                // Printed only: each value already sits beside its line.
+                Some(text) => CmdResult::ReportMessage(text),
                 None => CmdResult::NeedPoint,
             };
         }
@@ -1964,12 +2241,26 @@ impl crate::command::ObjectPointPick for MeasureGeomCommand {
             return Vec::new();
         }
         if self.quick_sources.borrow().is_none() {
-            *self.quick_sources.borrow_mut() =
-                Some(scene.boundary_sources_on_plane(self.plane, 1e-6));
+            let sources = scene.boundary_sources_on_plane(self.plane, 1e-6);
+            // A click has no drawing to read them from.
+            let document = &scene.session.document;
+            let blocks = &mut self.quick_blocks.borrow_mut().blocks;
+            for entity in sources
+                .keys()
+                .filter_map(|&handle| document.get_entity(handle))
+            {
+                blocks.read(document, entity);
+            }
+            *self.quick_sources.borrow_mut() = Some(sources);
         }
-        let (hits, handles) = Self::quick_hits(scene, self.plane, cursor);
-        let (mut wires, readout) = Self::quick_result(self.plane, cursor, hits);
-        let (object_wires, object_lines) =
+        let (hits, handles) = Self::quick_hits(
+            scene,
+            self.plane,
+            cursor,
+            &mut self.quick_blocks.borrow_mut(),
+        );
+        let (mut wires, readout, mut labels) = Self::quick_result(self.plane, cursor, hits);
+        let (object_wires, object_lines, object_labels) =
             Self::quick_objects(scene, self.plane, cursor, hits, handles);
         wires.extend(object_wires);
         let readout = match readout {
@@ -1978,7 +2269,9 @@ impl crate::command::ObjectPointPick for MeasureGeomCommand {
             }
             other => other,
         };
+        labels.extend(object_labels);
         *self.quick.borrow_mut() = readout;
+        *self.quick_labels.borrow_mut() = labels;
         wires
     }
     fn object_pick_miss_message(&self) -> &'static str {
@@ -1990,9 +2283,14 @@ impl crate::command::MeasurementReadout for MeasureGeomCommand {
     fn has_measurement_readout(&self) -> bool {
         true
     }
+    fn measurement_labels(&self) -> Vec<MeasurementLabel> {
+        self.quick_labels.borrow().clone()
+    }
+    fn hides_cursor_prompt(&self) -> bool {
+        self.mode == Mode::Quick
+    }
     fn measurement_readout(&self, cursor: DVec3) -> Option<String> {
         match self.mode {
-            Mode::Quick => self.quick.borrow().clone(),
             Mode::Distance if !self.points.is_empty() && !self.arc && cursor.is_finite() => {
                 Some(crate::tr!(
                     "measurement",
@@ -2068,6 +2366,30 @@ mod measurement_tests {
     }
     fn line(end: Vector3) -> EntityType {
         EntityType::Line(Line::from_points(Vector3::ZERO, end))
+    }
+
+    #[test]
+    fn curve_reach_is_never_past_the_curve() {
+        const FAR: f64 = f64::INFINITY;
+        let c = DVec3::new(100.0, 200.0, 0.0);
+        let reach = |a: (f64, f64), b: (f64, f64), axis: usize| {
+            let at = |(x, y): (f64, f64)| c + DVec3::new(x, y, 0.0);
+            MeasureGeomCommand::curve_reach([[at(a), at(b)]].into_iter(), c, axis)
+        };
+        // Each piece is 6 or 10 long, so the curve stays within 3 or 5 of it.
+        for (a, b, across, along) in [
+            ((10.0, -3.0), (10.0, 3.0), [FAR, 7.0], [FAR; 2]),
+            ((-10.0, 3.0), (-10.0, -3.0), [7.0, FAR], [FAR; 2]),
+            ((10.0, 2.0), (18.0, 8.0), [FAR, 5.0], [FAR; 2]),
+            ((10.0, -2.0), (18.0, -8.0), [FAR, 5.0], [FAR; 2]),
+            ((10.0, 6.0), (18.0, 12.0), [FAR; 2], [FAR; 2]),
+            ((10.0, -6.0), (18.0, -12.0), [FAR; 2], [FAR; 2]),
+            ((-3.0, 10.0), (3.0, 10.0), [FAR; 2], [FAR, 7.0]),
+            ((1.0, 1.0), (7.0, 1.0), [0.0, 0.0], [0.0, 0.0]),
+        ] {
+            assert_eq!(reach(a, b, 0), across, "{a:?} {b:?}");
+            assert_eq!(reach(a, b, 1), along, "{a:?} {b:?}");
+        }
     }
 
     #[test]

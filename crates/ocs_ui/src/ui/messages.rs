@@ -351,6 +351,7 @@ pub enum ModalKind {
     CorridorSection,
     /// SECTIONVOLUMES: cross sections, end-area volumes and the mass table.
     SectionVolumes,
+    SectionSheets,
     /// CONFORMSTRING: the string conformance report's settings.
     ConformString,
     /// EXTENDGRADE: carry an edge on at its grade.
@@ -458,6 +459,7 @@ pub struct SaveOutcome {
     pub purpose: SavePurpose,
     pub continuation: SaveContinuation,
     pub refreshed_preview: Option<Option<document::Preview>>,
+    pub own_folders: crate::io::own_folders::Carried,
     pub result: Result<(), crate::io::SaveFailure>,
 }
 

@@ -3110,6 +3110,11 @@ pub trait PickInjection {
     /// that need to read/modify it (e.g. DIMTEDIT, MLEADEREDIT).
     /// Default: no-op.
     fn inject_picked_entity(&mut self, _entity: document::EntityType) {}
+    /// Called after [`Self::inject_picked_entity`] for a click, with the layer
+    /// the part under the cursor is drawn on. In a block reference that is
+    /// the member's own layer, or for a member on layer 0 the layer of the
+    /// nearest reference around it that is not on 0. Default: no-op.
+    fn inject_picked_layer(&mut self, _layer: &str) {}
     /// Called right after [`Self::inject_picked_entity`] with the drawing the
     /// entity was picked in, for objects whose geometry lives elsewhere in
     /// it (a lot line's in its site). Default: no-op.
@@ -3857,6 +3862,17 @@ pub trait ObjectPointPick {
     }
 }
 
+/// One live measurement and the line it measures (MEASUREGEOM Quick).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeasurementLabel {
+    /// The value in the drawing's units.
+    pub text: String,
+    /// World line the text sits beside.
+    pub line: [DVec3; 2],
+    /// The text goes on the side away from this point; `None`: above or right.
+    pub away_from: Option<DVec3>,
+}
+
 /// A live inquiry readout beside the cursor (MEASUREGEOM).
 /// A command without it answers `None` from [`CadCommand::live_readout`].
 pub trait MeasurementReadout {
@@ -3868,6 +3884,16 @@ pub trait MeasurementReadout {
     /// Live inquiry text at the same full-precision point as the preview.
     fn measurement_readout(&self, _cursor: DVec3) -> Option<String> {
         None
+    }
+    /// Live values that each sit beside their own line, in the order in which
+    /// they win a place on the screen.
+    fn measurement_labels(&self) -> Vec<MeasurementLabel> {
+        Vec::new()
+    }
+    /// The step shows only its labels in the drawing: its prompt stays on the
+    /// command line, where it cannot cover them.
+    fn hides_cursor_prompt(&self) -> bool {
+        false
     }
 }
 

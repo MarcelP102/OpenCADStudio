@@ -1853,6 +1853,14 @@
           <CLICommand>SECTIONVOLUMES</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="sectionsheets">
+        <Macro>
+          <Name>Section Sheets</Name>
+          <Command>^C^C_SECTIONSHEETS</Command>
+          <Image ID="civil/sectionsheets"/>
+          <CLICommand>SECTIONSHEETS</CLICommand>
+        </Macro>
+      </MenuMacro>
       <MenuMacro UID="createparcellines">
         <Macro>
           <Name>Create Parcel</Name>
@@ -17662,6 +17670,7 @@
               <RibbonCommandButton MenuMacroID="sweptpath" ButtonStyle="LargeWithText" KeyTip="SW"/>
               <RibbonCommandButton MenuMacroID="createmasshaulline" ButtonStyle="LargeWithText" KeyTip="CH"/>
               <RibbonCommandButton MenuMacroID="sectionvolumes" ButtonStyle="LargeWithText" KeyTip="SV"/>
+              <RibbonCommandButton MenuMacroID="sectionsheets" ButtonStyle="LargeWithText" KeyTip="SH"/>
               <RibbonCommandButton MenuMacroID="addalignmentlabelgroup" ButtonStyle="LargeWithText" KeyTip="AA"/>
               <RibbonCommandButton MenuMacroID="addprofilelabelgroup" ButtonStyle="LargeWithText" KeyTip="AP"/>
               <RibbonCommandButton MenuMacroID="addsectionband" ButtonStyle="LargeWithText" KeyTip="AE"/>

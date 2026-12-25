@@ -32,6 +32,8 @@ pub mod model_import;
 pub mod obj;
 pub mod office;
 pub mod ole_embed;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod own_folders;
 pub use crate::catalog::paper_catalog;
 pub use crate::catalog::patterns;
 pub mod pdf_compact;
@@ -1810,7 +1812,7 @@ pub fn dropped_on_save(
 /// Stores the toolset records of `doc` as its version has them. The ones that
 /// cannot be stay as they are, and are dropped by the save.
 fn convert_toolset_records(doc: &mut document::Document) {
-    let _ = document::classes::arch::convert_native_records(doc);
+    let _ = document::classes::aec::convert_native_records(doc);
 }
 
 fn is_rebuilt_ole(entity: &document::EntityType) -> bool {

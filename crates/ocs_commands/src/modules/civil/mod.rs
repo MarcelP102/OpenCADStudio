@@ -30,6 +30,7 @@ pub mod quick_profile_clouds;
 pub mod quick_profile_steps;
 #[cfg(test)]
 mod quick_profile_steps_tests;
+pub mod section_sheets;
 pub mod section_volumes;
 pub mod sections;
 pub mod water_drop;
@@ -253,11 +254,11 @@ fn is_pipe_family(name: &str) -> bool {
 }
 
 fn structure_families() -> Vec<&'static str> {
-    document::classes::civil::network_part_families().into_iter().filter(|f| !is_pipe_family(f)).collect()
+    document::classes::aec::civil::network_part_families().into_iter().filter(|f| !is_pipe_family(f)).collect()
 }
 
 fn pipe_families() -> Vec<&'static str> {
-    document::classes::civil::network_part_families().into_iter().filter(|f| is_pipe_family(f)).collect()
+    document::classes::aec::civil::network_part_families().into_iter().filter(|f| is_pipe_family(f)).collect()
 }
 
 /// The kinds of breakline ADDSURFACEBREAKLINES adds.
@@ -347,7 +348,7 @@ const PIPE_NETWORK_OPTIONS: &[Opt] = &[
 ];
 
 fn pressure_pipe_sizes() -> Vec<&'static str> {
-    document::classes::civil::pressure_part_descriptions().into_iter().filter(|d| d.starts_with("pipe-")).collect()
+    document::classes::aec::civil::pressure_part_descriptions().into_iter().filter(|d| d.starts_with("pipe-")).collect()
 }
 
 const PRESSURE_NETWORK_OPTIONS: &[Opt] = &[
@@ -355,7 +356,7 @@ const PRESSURE_NETWORK_OPTIONS: &[Opt] = &[
 ];
 
 fn pressure_fittings() -> Vec<&'static str> {
-    document::classes::civil::pressure_part_descriptions().into_iter().filter(|d| !d.starts_with("pipe-")).collect()
+    document::classes::aec::civil::pressure_part_descriptions().into_iter().filter(|d| !d.starts_with("pipe-")).collect()
 }
 
 const PRESSURE_PART_OPTIONS: &[Opt] = &[

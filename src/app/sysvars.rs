@@ -2316,8 +2316,8 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_layout_switches,
     },
     CommandVar {
-        names: &["XREFOVERRIDE"],
-        run: setvar_xref_override,
+        names: &["XREFOVERRIDE", "GEOMARKERVISIBILITY"],
+        run: setvar_drawing_switch,
     },
     CommandVar {
         names: &[
@@ -3099,20 +3099,15 @@ fn setvar_osnapz(
     value: &Option<String>,
     cmd: &str,
 ) -> Option<Task<Message>> {
-    let current = i16::from(app.prefs.osnap_z);
+    let current = app.osnapz();
     let prompt = crate::ui::command_line::value_prompt("OSNAPZ", &current);
     match value
         .as_deref()
-        .map(|v| v.trim().parse::<i16>().ok().filter(|v| (0..=1).contains(v)))
+        .map(|v| v.trim().parse::<i16>().ok().filter(|v| (0..=2).contains(v)))
     {
-        Some(Some(mode)) => {
-            if app.prefs.osnap_z != (mode != 0) {
-                app.prefs.osnap_z = mode != 0;
-                app.persist_settings_if_changed();
-            }
-        }
+        Some(Some(mode)) => app.set_osnapz(mode),
         Some(None) => {
-            let (min, max) = (0, 1);
+            let (min, max) = (0, 2);
             app.command_line.push_rejection(&crate::tf!(
                 "Requires an integer between {min} and {max}."
             ));
@@ -4381,9 +4376,10 @@ fn setvar_layout_switches(
     Some(app.finish_dispatch(cmd))
 }
 
-/// XREFOVERRIDE, kept with the drawing: 1 draws every object of an xref
-/// with the properties of its layer, as if they were ByLayer.
-fn setvar_xref_override(
+/// Switches kept with the drawing. XREFOVERRIDE 1 draws every object of an
+/// xref with the properties of its layer, as if they were ByLayer;
+/// GEOMARKERVISIBILITY 0 hides the marker of the geographic location.
+fn setvar_drawing_switch(
     app: &mut OpenCADStudio,
     i: usize,
     name: &String,
@@ -4392,19 +4388,18 @@ fn setvar_xref_override(
 ) -> Option<Task<Message>> {
     let name = name.clone();
     let document = &app.tabs[i].scene.session.document;
-    let current = if crate::io::drawing_variable(document, "XREFOVERRIDE")
-        .is_some_and(|value| value.trim() == "1")
-    {
-        "1"
+    let on = if name == "GEOMARKERVISIBILITY" {
+        crate::scene::scene_markers::shows_geographic_marker(document)
     } else {
-        "0"
+        crate::io::drawing_variable(document, &name).is_some_and(|value| value.trim() == "1")
     };
+    let current = if on { "1" } else { "0" };
     match value.as_deref().map(str::trim) {
         Some(new @ ("0" | "1")) => {
             if new != current {
                 crate::io::set_drawing_variable(
                     &mut app.tabs[i].scene.session.document,
-                    "XREFOVERRIDE",
+                    &name,
                     new,
                 );
                 app.tabs[i].scene.bump_geometry();

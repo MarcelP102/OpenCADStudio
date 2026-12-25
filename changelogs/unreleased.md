@@ -38,8 +38,30 @@
 * **Your own help text in tooltips:** The Help text you give a command in the Customize window shows in its tooltip on the ribbon, the Quick Access Toolbar and toolbars, and toolbar buttons say what their command does, like the ribbon's. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Titles in your language:** The names of commands, toolbars, menus and ribbon panels now show in all 23 other languages; many were still English. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 
+## Cross sections on sheets
+
+- `SECTIONSHEETS` draws the cross sections along an alignment on numbered paper sheets, one layout a sheet: the surfaces, a table of levels, crossfalls, cut and fill, and where strings, pipes, services, IFC objects and solids cross. **Rebuild** makes the set again after the design changes (#5865).
+
 ## Fixes for scripts, plots and damaged files
 
+- A preset view and a click on the ViewCube turn about what is in view, so a drawing at its real height stays in sight (#5876). Walls of a shaded mesh stay flat up to their corners (#5879).
+- `IMAGEATTACH`: a typed number is the width of the image (#5878). `OSMODE` and `ORTHOMODE` answer what the status bar shows (#5874).
+- **Plugins:** `drawing.records@1` reads another open drawing (`tab_id`, API v101, #5882); `VIEWDIR` and `PERSPECTIVE` can be read (#5875); tabs stay in sight while their page scrolls (#5880); Escape empties a search field (#5881); a panel never takes over a command of the same name (#5873); after a change of language a plugin hears again what is on screen (#5877).
+- The surface of a grading group places the daylight points across from those of the footprint (#5883).
+- A 2D polyline of a DWG with a width on some vertices keeps the others thin in a DXF too (hakanaktt/acadrust#1877).
+- `DRAPEIMAGE` lays an image over a mesh as seen from above, such as an aerial photo over a terrain, and `Off` takes it off. A drawing opened from a DXF can take materials (#5885).
+- A plugin can say that a folder beside a drawing belongs to it, and a save in another folder takes it along. A save through automation adjusts relative reference paths, and a save on another drive keeps references working (#5887).
+- A grading infill is found inside a pad the drawing keeps as a grading of its own, and takes the site's lines inside it as breaklines (#5890).
+- In a wireframe and in a plot, the edges of meshes and solids follow the draw order (#5889).
+- A change to an object on a locked layer names that layer on the command line (#5886).
+- `LEADER` follows an annotative dimension style: the arrowhead has the size of the annotation scale, the text takes the style's text colour and stands the style's gap off the line, which meets the middle of its first line. EXPLODE keeps the arrowhead's size. A second line of its text is stored as a paragraph break (#4367).
+- Surface contours follow an edge between a rising face and a flat one, and a flat area gets one closed contour (#5867).
+- A grading whose daylight line runs into another grading's draws each piece with the styles of its own grading (#5866).
+- **DXF and older DWG:** solids, NURBS surfaces, tables, underlays, associative actions and attributes above the XY plane are written in the form of the file's version, so AutoCAD opens drawings it refused or read wrongly. A vertex of width 0 in a wide polyline keeps it (hakanaktt/acadrust#1879).
+- Splines made by JOIN: a short part keeps its shape, a hairpin too, and LENGTHEN, DIVIDE, MEASURE and the length and area in Properties count every part (#5859, #5863, #5864).
+- A DWG with a text whose background is only marked "use the window colour" (flag 2) opens in AutoCAD again after a save in the 2018 format (#5850).
+- The cone angles of a spotlight and the turn of a point symbol in a DXF are read and written in degrees (hakanaktt/acadrust#1826).
+- Zooming inside a layout viewport no longer stops for seconds on a large drawing whose references hold linetypes with text or shapes (`PSLTSCALE` 1). The view keeps the old pattern until the new one is made in the background (#5862).
 - The picture of a dimension in the saved file carries its tolerance (DIMTOL). It showed only the nominal value once the drawing was opened again (#5854).
 - **LISP:** `getvar` gives the variables SETVAR keeps in the program's settings, such as `MSLTSCALE`, `WIPEOUTFRAME`, `LWDEFAULT`, `UCSICON` and `POLARANG`, and `setvar` changes them in the program (#5849). `entmake` makes STYLE, LTYPE, APPID and UCS records (#5848), and an entity goes to the space its group 410 names, whatever tab is current (#5851).
 - `SETVAR` also takes `SNAPMODE`, `SNAPUNIT`, `SNAPTYPE`, `SNAPISOPAIR`, `POLARANG`, `FACETRES`, `UCSICON`, `LWDISPLAY` and `SAVETIME` (#5849).
@@ -67,6 +89,10 @@
 
 - `VPAREAS` (**View › Viewport Areas**) outlines in the Model tab what each layout viewport shows, with the layout name and the scale. A double-click on an outline opens its layout. The outlines do not plot and are not saved in the drawing (#5824).
 
+## Plugin API v100
+
+- `entity.graphics_set@1` takes `"mode": "replace"`: a plugin's symbol is shown in place of the line, polyline or text it hangs on. The hidden lines are not plotted, highlighted or picked; grips, properties and the file stay as they are (#5868).
+
 ## Plugin API v98
 
 - The plugin that owns a panel hears when the panel comes on screen and when it leaves it (#5823).
@@ -76,6 +102,10 @@
 - **IFC objects** in the pallet's Settings draws the outlines of the attached IFC files' objects where the line cuts them, with the drawing's 3D solids and the bodies of walls, doors, windows, stairs and multi-view blocks. Measuring snaps to them and the printed page has them (#5825).
 - The Quick Profile pallet shows the points of the attached point clouds in a slice along the line, in their colours. Measuring snaps to them and the printed page has them (#5819).
 - **Keep in drawing** turns a section along an alignment into surface profiles and a profile view at the chart's exaggeration, in one undo step (#4611). `CREATESURFACEPROFILE` along the alignment itself now stores the elevations too, so the profile shows at once.
+
+## Drawings with large corridors open faster
+
+A built corridor keeps millions of short texts in its record, the codes of every point and link at every station. Drawing one read the whole record several times over. It is now read once for its links, and its references are read without the texts.
 
 ## Architectural objects
 
@@ -242,3 +272,11 @@ A drawing that two references use is listed under both of them, at its own level
 ## External References palette
 
 The list and the tree can be filtered by name; matching branches open for the search and fold back afterwards. The host drawing folds with its own arrow, and Shift-click follows the order shown. Right-click a detail to copy it, or a path to open its folder (#5649).
+
+## Polylines and hatches
+
+In Quick mode `TRIM` takes the clicked segment out of a polyline that nothing crosses. `FILLET` rounds the corner between two segments of one polyline when one or both are arcs, and gives an arc that already rounds it a new radius. A hatch that is not associative has a grip in the middle of each side, with **Convert to Arc** and **Convert to Line** in its menu (#5906).
+
+## Erased objects
+
+A save leaves out the extension dictionary of an erased object, with everything in it (#5902).
