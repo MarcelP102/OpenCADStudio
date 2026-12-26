@@ -712,6 +712,8 @@ pub enum Msg {
     /// [`Msg::ToMadePartial`] loads the file and puts the element in it.
     ToNewPartial(What),
     ToMadePartial(What, Box<LoadedFile>),
+    /// A new partial file could not be written: its group, its path and why.
+    PartialUnwritten(String, String, String),
     /// The answer to [`Dialog::PartialChanged`] (`Some(true)` overwrites,
     /// `Some(false)` saves elsewhere) or [`Dialog::UnsavedPartial`]
     /// (`Some(true)` saves, `Some(false)` does not); `None` goes back.

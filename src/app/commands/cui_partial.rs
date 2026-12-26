@@ -100,7 +100,7 @@ impl OpenCADStudio {
                     Some(path.display().to_string())
                 },
                 move |path| match path {
-                    Some(path) => window(Msg::SavePartialTo(group.clone(), path, then.clone())),
+                    Some(path) => window(Msg::SavePartialTo(group, path, then)),
                     None => Message::Noop,
                 },
             )
@@ -130,17 +130,7 @@ impl OpenCADStudio {
         let written = crate::io::write_file_atomic(std::path::Path::new(path), text.as_bytes())
             .map_err(|e| e.to_string());
         if let Err(error) = written {
-            let line = crate::tr!(
-                "cui",
-                "partial-save-failed",
-                group = group.to_string(),
-                path = path.to_string(),
-                error = error
-            );
-            self.command_line.push_error(&line);
-            if let Some(state) = self.cui_editor.as_mut() {
-                state.error = Some(line);
-            }
+            self.partial_unwritten(group, path, error);
             let origin = self.cui.origins().get(&group.to_ascii_lowercase());
             let own = origin.is_some_and(|origin| origin.path.as_deref() == Some(path));
             return if own {
@@ -160,6 +150,22 @@ impl OpenCADStudio {
             path = path.to_string()
         ));
         self.after_partial(group, then)
+    }
+
+    /// The partial file of `group` was not written to `path`: said on the
+    /// command line and in the Customize window.
+    pub(in crate::app) fn partial_unwritten(&mut self, group: &str, path: &str, error: String) {
+        let line = crate::tr!(
+            "cui",
+            "partial-save-failed",
+            group = group.to_string(),
+            path = path.to_string(),
+            error = error
+        );
+        self.command_line.push_error(&line);
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.error = Some(line);
+        }
     }
 
     /// The open changes of the Customize window in effect, and what an

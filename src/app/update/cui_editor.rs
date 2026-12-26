@@ -835,6 +835,10 @@ impl OpenCADStudio {
                 Task::none()
             }
             Msg::ToNewPartial(what) => new_partial(Some(what)),
+            Msg::PartialUnwritten(group, path, error) => {
+                self.partial_unwritten(&group, &path, error);
+                Task::none()
+            }
             Msg::ToMadePartial(what, file) => {
                 let group = file.file.group.clone();
                 // One of that group with unsaved changes asks first: then
@@ -2185,18 +2189,24 @@ fn new_partial(what: Option<What>) -> Task<Message> {
                 ..CuiFile::default()
             };
             let text = crate::ui::cui::xml::write(&file);
-            std::fs::write(&path, &text).ok()?;
-            let print = crate::ui::cui::merge::print_of(text.as_bytes());
+            let written = crate::io::write_file_atomic(&path, text.as_bytes());
             let path = path.display().to_string();
-            Some(LoadedFile { path, file, print })
+            Some(match written {
+                Ok(()) => {
+                    let print = crate::ui::cui::merge::print_of(text.as_bytes());
+                    Ok(LoadedFile { path, file, print })
+                }
+                Err(e) => Err(Msg::PartialUnwritten(file.group, path, e.to_string())),
+            })
         },
-        move |made| match (made, what.clone()) {
-            (Some(file), Some(what)) => Message::Cui(crate::ui::cui::Msg::Editor(
+        move |made| match (made, what) {
+            (Some(Ok(file)), Some(what)) => Message::Cui(crate::ui::cui::Msg::Editor(
                 Msg::ToMadePartial(what, Box::new(file)),
             )),
-            (Some(LoadedFile { path, file, print }), None) => {
+            (Some(Ok(LoadedFile { path, file, print })), None) => {
                 Message::Cui(crate::ui::cui::Msg::Loaded(path, Ok((file, print))))
             }
+            (Some(Err(unwritten)), _) => Message::Cui(crate::ui::cui::Msg::Editor(unwritten)),
             (None, _) => Message::Noop,
         },
     )

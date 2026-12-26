@@ -119,7 +119,7 @@ impl OpenCADStudio {
             return;
         };
         let shown = path.display().to_string();
-        match std::fs::write(&path, text) {
+        match write_export(&path, &text) {
             Ok(()) => self
                 .command_line
                 .push_output(&crate::tr!("cui", "exported", path = shown)),
@@ -139,13 +139,21 @@ impl OpenCADStudio {
         keys.sort();
         let text: String = keys.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
         let count = keys.len();
-        match std::fs::write(path, text) {
+        match write_export(std::path::Path::new(path), &text) {
             Ok(()) => self.command_line.push_output(
                 crate::tf!("CUIEXPORT: wrote {count} shortcut(s) to \"{path}\".").as_ref(),
             ),
             Err(e) => self.push_export_error(path, &e.to_string()),
         }
     }
+}
+
+/// Write an export; a file already there stays whole when it fails.
+fn write_export(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return crate::io::write_file_atomic(path, text.as_bytes());
+    #[cfg(target_arch = "wasm32")]
+    return std::fs::write(path, text);
 }
 
 /// CUIEXPORT [path]: the user's own customizations to a file. Without a
