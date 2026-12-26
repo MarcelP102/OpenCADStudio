@@ -198,34 +198,31 @@ impl Incoming {
             let own = user.command(id);
             let here = known.commands.get(&id.to_ascii_lowercase());
             let here = here.map(|at| &resolved.commands[*at]);
-            return if theirs == here || own == theirs {
-                State::Same
-            } else if own.is_some() || (here.is_some() && !self.exported) {
-                State::Differs
-            } else {
-                State::New
-            };
+            let same = theirs == here || theirs == own;
+            return self.compared(same, own.is_some(), here.is_some());
         }
         let theirs = text_of(part, &self.file);
         let (own, here) = (text_of(part, user), text_of(part, resolved));
-        if theirs == own || theirs == here {
-            State::Same
-        } else if own.is_some() || (here.is_some() && !self.exported) {
-            State::Differs
-        } else {
-            State::New
-        }
+        let same = theirs == here || theirs == own;
+        self.compared(same, own.is_some(), here.is_some())
     }
 
     fn keys_state(&self, id: &str, user: &CuiFile, resolved: &CuiFile) -> State {
-        let theirs = self.file.keys_of(id);
+        let here = resolved.keys_of(id);
         let own = user
             .accelerators
             .iter()
             .any(|a| a.command.eq_ignore_ascii_case(id));
-        if theirs == resolved.keys_of(id) {
+        self.compared(self.file.keys_of(id) == here, own, !here.is_empty())
+    }
+
+    /// The state of a part that is the `same` here, that the user has an
+    /// `own` one of, or that is `here` in any file. An export holds the
+    /// user's own parts: what only OCS has is then no clash.
+    fn compared(&self, same: bool, own: bool, here: bool) -> State {
+        if same {
             State::Same
-        } else if own || (!self.exported && !resolved.keys_of(id).is_empty()) {
+        } else if own || (here && !self.exported) {
             State::Differs
         } else {
             State::New
@@ -448,27 +445,23 @@ impl Incoming {
     /// import. Beside the user's own, a key already in use stays as it is.
     fn take_keys(&self, user: &mut CuiFile, resolved: &CuiFile, taken: &Taken, clash: Clash) {
         for (part, ..) in &self.found {
-            let Part::Keys(id) = part else {
+            let Part::Keys(was) = part else {
                 continue;
             };
-            let state = self.keys_state(id, user, resolved);
-            let copied = taken.renames.commands.get(&id.to_ascii_lowercase());
-            let id = copied.unwrap_or(id);
+            let state = self.keys_state(was, user, resolved);
+            let copied = taken.renames.commands.get(&was.to_ascii_lowercase());
+            let id = copied.unwrap_or(was);
             let comes = taken.file.command(id).is_some();
             if !(comes || resolved.command(id).is_some())
                 || (state == State::Differs && clash == Clash::KeepBoth && copied.is_none())
             {
                 continue;
             }
-            let of_file = |a: &&super::Accelerator| match part {
-                Part::Keys(was) => a.command.eq_ignore_ascii_case(was),
-                _ => false,
-            };
             let mut keys: Vec<super::Accelerator> = self
                 .file
                 .accelerators
                 .iter()
-                .filter(of_file)
+                .filter(|a| a.command.eq_ignore_ascii_case(was))
                 .map(|a| super::Accelerator {
                     key: a.key.clone(),
                     command: id.clone(),
@@ -514,7 +507,7 @@ impl Incoming {
             workspace.default &= self.exported;
             let old = resolved
                 .workspace(&workspace.name)
-                .or_else(|| by_id(resolved, workspace.uid()));
+                .or_else(|| resolved.workspace_by_id(workspace.uid()));
             if let Some(old) = old {
                 workspace.id = old.id.clone();
                 workspace.default |= old.default;
@@ -524,7 +517,7 @@ impl Incoming {
                 });
             } else if workspace.id.trim().is_empty() {
                 workspace.id = ids::new_id(IdKind::Workspace, &workspace.name, |id| {
-                    by_id(resolved, id).is_some() || by_id(user, id).is_some()
+                    resolved.workspace_by_id(id).is_some() || user.workspace_by_id(id).is_some()
                 });
             }
             // An exported one knows what there was when it was made: a menu
@@ -705,7 +698,7 @@ impl Taken {
             workspace.id = ids::new_id(IdKind::Workspace, &workspace.name, |id| {
                 [resolved, file, &self.file]
                     .iter()
-                    .any(|f| by_id(f, id).is_some())
+                    .any(|f| f.workspace_by_id(id).is_some())
             });
         }
     }
@@ -764,12 +757,6 @@ fn can_copy(part: &Part) -> bool {
             part,
             Part::Qat | Part::TabRule(_) | Part::Toolbox(_) | Part::SwitchList
         )
-}
-
-fn by_id<'f>(file: &'f CuiFile, id: &str) -> Option<&'f super::Workspace> {
-    file.workspaces
-        .iter()
-        .find(|w| w.uid().eq_ignore_ascii_case(id))
 }
 
 fn lists(list: &[WsListEntry], name: &str) -> bool {

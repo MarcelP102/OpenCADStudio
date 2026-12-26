@@ -16,7 +16,7 @@ use super::edit::EditError;
 use super::edit_toolbox::Files;
 use super::merge::{group_alias, put, unprefixed, without_group};
 use super::rename::{menu_ids, renamed, Renames};
-use super::{CuiFile, Menu, Workspace};
+use super::{CuiFile, Menu, Workspace, WsRef};
 
 pub(super) fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
@@ -27,6 +27,17 @@ pub(super) fn owner(partials: &[CuiFile], alias: &str) -> Option<usize> {
     partials
         .iter()
         .position(|p| without_group(&p.group, alias).is_some())
+}
+
+/// The menus a workspace that lists none shows: all but those of the
+/// partial files.
+pub(super) fn own_menus(resolved: &CuiFile, partials: &[CuiFile]) -> Vec<WsRef> {
+    resolved
+        .menus
+        .iter()
+        .filter(|m| owner(partials, &m.alias).is_none())
+        .map(|m| WsRef::new(m.alias.clone()))
+        .collect()
 }
 
 /// The partial file the workspace `id` in effect comes from.
@@ -206,13 +217,11 @@ impl Settling<'_> {
     /// user's file keeps a copy it had (the layout it was left in lies over
     /// the file's), and one that marks where OCS starts.
     fn workspaces(&mut self, before: &CuiFile) {
-        let find =
-            |file: &CuiFile, id: &str| file.workspaces.iter().find(|w| same(w.uid(), id)).cloned();
         let mut kept = Vec::new();
         for workspace in std::mem::take(&mut self.user.workspaces) {
-            let had = find(before, workspace.uid());
+            let had = before.workspace_by_id(workspace.uid()).cloned();
             let at = workspace_owner(self.partials, workspace.uid());
-            let was = find(self.resolved, workspace.uid());
+            let was = self.resolved.workspace_by_id(workspace.uid()).cloned();
             let (Some(at), Some(was), true) = (at, was, had.as_ref() != Some(&workspace)) else {
                 kept.push(workspace);
                 continue;

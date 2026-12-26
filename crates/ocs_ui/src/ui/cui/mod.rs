@@ -856,9 +856,7 @@ pub fn workspace_title(name: &str) -> String {
 /// translated, until the user writes another.
 pub fn workspace_description(workspace: &Workspace) -> String {
     let shipped = main_cui()
-        .workspaces
-        .iter()
-        .find(|w| w.uid().eq_ignore_ascii_case(workspace.uid()))
+        .workspace_by_id(workspace.uid())
         .map(|w| w.description.as_str())
         .unwrap_or_default();
     if workspace.description.is_empty() || workspace.description == shipped {

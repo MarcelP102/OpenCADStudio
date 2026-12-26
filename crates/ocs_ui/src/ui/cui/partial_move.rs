@@ -12,7 +12,7 @@ use super::command;
 use super::edit::{self, EditError};
 use super::edit_toolbox::Files;
 use super::merge::{group_alias, unprefixed};
-use super::partial::{copy_own_commands, owner, plain_id, refers_wrongly, same};
+use super::partial::{copy_own_commands, own_menus, owner, plain_id, refers_wrongly, same};
 use super::rename::{menu_ids, renamed, Renames};
 use super::ribbon::MY_TOOLS;
 use super::workspace::new_workspace_id;
@@ -177,7 +177,7 @@ fn list_out(
         let of = |kind: Kind| moved.iter().any(|(k, _)| *k == kind);
         edit::edit_workspace(user, resolved, &workspace.name, |w| {
             if of(Kind::Menu) && w.menus.is_none() {
-                w.menus = Some(all_menus(resolved, partials));
+                w.menus = Some(own_menus(resolved, partials));
             }
             if of(Kind::Tab) && w.ribbon_tabs.is_none() {
                 w.ribbon_tabs = Some(all_tabs(resolved, partials));
@@ -185,17 +185,6 @@ fn list_out(
         })?;
     }
     Ok(())
-}
-
-/// The menus a workspace that lists none shows: all but those of the
-/// partial files.
-fn all_menus(resolved: &CuiFile, partials: &[CuiFile]) -> Vec<WsRef> {
-    resolved
-        .menus
-        .iter()
-        .filter(|m| owner(partials, &m.alias).is_none())
-        .map(|m| WsRef::new(m.alias.clone()))
-        .collect()
 }
 
 /// Workspace `name` as its copy `title`: everything it shows written out,
@@ -228,7 +217,7 @@ fn workspace_copy(
         ..from.clone()
     };
     if copy.menus.is_none() {
-        copy.menus = Some(all_menus(resolved, partials));
+        copy.menus = Some(own_menus(resolved, partials));
     }
     // Before OCS told its own tabs a list of them would leave those out.
     if copy.ribbon_tabs.is_none() && !resolved.shipped_tabs.is_empty() {

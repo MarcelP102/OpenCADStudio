@@ -682,11 +682,7 @@ fn workspace_props<'a>(
     entry: &WsListEntry,
     workspace: &'a Workspace,
 ) -> Vec<Prop<'a>> {
-    let was = ctx
-        .applied
-        .workspaces
-        .iter()
-        .find(|w| w.uid().eq_ignore_ascii_case(workspace.uid()));
+    let was = ctx.applied.workspace_by_id(workspace.uid());
     let was_entry = ctx
         .applied
         .switch_list()

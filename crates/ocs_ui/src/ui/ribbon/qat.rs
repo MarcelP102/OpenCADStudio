@@ -1790,17 +1790,6 @@ mod tests {
         assert!(!ribbon.layout.qat_has(&layer));
     }
 
-    /// More Commands closes its menu and asks for the toolbar's page of
-    /// Customize; the toolbar itself does not change.
-    #[test]
-    fn more_commands_opens_customize() {
-        let mut ribbon = Ribbon::default();
-        ribbon.toggle_dropdown(QAT_CUSTOMIZE_ID);
-        let out = ribbon.on_qat(QatMsg::MoreCommands);
-        assert!(out.customize && !out.save);
-        assert!(ribbon.open_dropdown.is_none());
-    }
-
     #[test]
     fn a_command_items_look_is_worked_out_once_and_forgotten_with_the_tabs() {
         let mut ribbon = Ribbon::default();

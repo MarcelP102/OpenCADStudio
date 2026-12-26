@@ -215,11 +215,6 @@ impl Item {
         self
     }
 
-    /// Whether the item destroys something (see [`Item::danger`]).
-    pub fn is_danger(&self) -> bool {
-        matches!(self, Item::Action { danger: true, .. })
-    }
-
     /// The item with a dirty dot after its label.
     pub fn dirty(mut self, on: bool) -> Self {
         if let Item::Action { dirty, .. } = &mut self {

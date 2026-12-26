@@ -16,6 +16,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 
 use super::command::{self, CommandDef, Kept};
+use super::partial::{own_menus, owner};
 use super::rename::{menu_ids, renamed, Renames};
 use super::{CuiFile, ToolbarItem, ToolboxIndex};
 use crate::ui::popup::context_menu::MenuCustomization;
@@ -152,7 +153,7 @@ impl Cui {
     /// Whether `alias` (a menu, toolbar or tab) comes from a partial file:
     /// it has that file's group in front (`ET:Blocks`).
     pub fn from_partial(&self, alias: &str) -> bool {
-        from_partial(&self.partials, alias)
+        owner(&self.partials, alias).is_some()
     }
 
     /// Load a partial file, replacing a loaded one of the same group.
@@ -799,7 +800,7 @@ fn user_toolboxes(out: &mut CuiFile, user: &[super::Toolbox], partials: &[CuiFil
                 let place = out
                     .toolboxes
                     .iter()
-                    .rposition(|t| !from_partial(partials, &t.name))
+                    .rposition(|t| owner(partials, &t.name).is_none())
                     .map_or(0, |p| p + 1);
                 let mut toolbox = mine.clone();
                 toolbox.name = toolbox.name.trim().to_string();
@@ -811,13 +812,6 @@ fn user_toolboxes(out: &mut CuiFile, user: &[super::Toolbox], partials: &[CuiFil
         toolbox.was.clear();
         toolbox.deleted = false;
     }
-}
-
-/// Whether `alias` has the group of one of `partials` in front.
-fn from_partial(partials: &[CuiFile], alias: &str) -> bool {
-    partials
-        .iter()
-        .any(|partial| without_group(&partial.group, alias).is_some())
 }
 
 /// A workspace of the main or the user's file that shows every menu shows
@@ -837,12 +831,7 @@ fn own_menus_for_all(out: &mut CuiFile, partials: &[CuiFile]) {
                 .map(|w| (keyed(w.clone()).id, p.group.as_str()))
         })
         .collect();
-    let ours: Vec<super::WsRef> = out
-        .menus
-        .iter()
-        .filter(|m| !from_partial(partials, &m.alias))
-        .map(|m| super::WsRef::new(m.alias.clone()))
-        .collect();
+    let ours = own_menus(out, partials);
     // The last file loaded with a workspace of that id is the one in effect.
     let own = |id: &str| -> Vec<super::WsRef> {
         let Some((_, group)) = theirs

@@ -2016,7 +2016,7 @@ fn large_item<'a>(
                 Vec::new(),
                 super::keytips::label_anchor(
                     || super::keytips::label_id(combo_id),
-                    list_label(active.clone(), false),
+                    list_label(active, false),
                 ),
                 is_open,
                 Fill,
